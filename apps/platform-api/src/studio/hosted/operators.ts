@@ -12,6 +12,7 @@ import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { isMoment } from '../../http/moments.ts'
 import { TRIAL_STEP_JOB, TRIALS_FLAG } from './service.ts'
 import type { TrialsConfig } from './settings.ts'
 import { DAY } from './steps.ts'
@@ -43,7 +44,7 @@ const json = ({ orgId: _, since, createdAt, endsAt, endedAt, ...row }: Row): Tri
 
 const signedIn = async (ctx: RequestContext) => (ctx.principal.kind === 'user' ? 'allow' : 'deny')
 const nothing = () => new ApiError('not_found')
-const CURSOR = /^([01]) (\d{4}-[0-9T:.Z-]{16,30}) ([0-9a-f-]{36})$/
+const CURSOR = /^([01]) (\S{20,30}) ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/
 const cursorOf = ({ endedAt, createdAt, id }: Row): string => Buffer.from(`${endedAt ? 1 : 0} ${createdAt.toISOString()} ${id}`).toString('base64url')
 
 /** Whether the settings name them, in a transaction for this person. The address of their account has to be proved. */
@@ -88,7 +89,7 @@ export function trialOperatorHandlers(deps: AppDeps): Handlers<typeof TRIAL_OPER
         const { config } = await requireOperator(ctx)
         const at = new Date(deps.now())
         const [, isOver, since, last] = query.after ? (CURSOR.exec(Buffer.from(query.after, 'base64url').toString()) ?? []) : []
-        if (query.after && !last) throw new ApiError('validation_failed', undefined, { details: [{ path: 'after', message: 'is not from this list' }] })
+        if (query.after && !(last && isMoment(since))) throw new ApiError('validation_failed', undefined, { details: [{ path: 'after', message: 'is not from this list' }] })
         const find = lookedForIn(query.find)
         return deps.db.system(
           'studio.trials',

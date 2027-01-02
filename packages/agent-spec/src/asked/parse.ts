@@ -8,6 +8,7 @@ import { withoutEmpty } from './empty.ts'
 import { FUNCTIONS, MEASURES } from './functions.ts'
 import { QueryError, type QueryProblem } from './problem.ts'
 import { tokensOf, type Token } from './tokens.ts'
+import { isMadeOfAll } from './walk.ts'
 
 export type CompareSign = '=' | '<>' | '<' | '<=' | '>' | '>='
 export type AskedExpr = Spot &
@@ -33,6 +34,8 @@ export type AskedExpr = Spot &
     | { kind: 'rows'; of: Extract<AskedExpr, { kind: 'name' }> | null; query: AskedQuery }
     /** `sum(turnover) OVER (PARTITION BY region ORDER BY month)`: out of several lines of the answer. `of`: null for `count(*)`. Only where `mayWorkOn` is given. */
     | { kind: 'over'; name: string; of: AskedExpr | null; isDistinct: boolean; by: AskedExpr[]; upTo: { expr: AskedExpr; isDescending: boolean } | null }
+    /** `rank() OVER (PARTITION BY region ORDER BY turnover DESC)`: the place of a line among those of its region. Only where `mayWorkOn` is given. */
+    | { kind: 'place'; name: string; by: AskedExpr[]; order: Array<{ expr: AskedExpr; isDescending: boolean }> }
   )
 
 export interface AskedItem extends Spot {
@@ -50,6 +53,8 @@ export interface AskedJoin extends AskedTableName {
   /** No JOIN names it: a column with this table in front of it brought it along (`beside.ts`). */
   isBeside?: true
 }
+/** What stands around a SELECT. `isOne`: one line comes out of all of them. `before`: what stands between the two. */
+export interface AskedAround { items: AskedItem[]; where: AskedExpr | null; orderBy: AskedQuery['orderBy']; limit: number | null; isOne: boolean; before?: AskedAround }
 export interface AskedQuery {
   isDistinct: boolean
   items: AskedItem[]
@@ -61,8 +66,10 @@ export interface AskedQuery {
   having: AskedExpr | null
   orderBy: Array<Spot & { expr: AskedExpr; isDescending: boolean }>
   limit: number | null
-  /** `SELECT avg(turnover) FROM (this query)`: what is made of its lines. Only where `mayWorkOn` is given. */
-  around?: AskedItem[]
+  /** `QUALIFY rank() OVER (…) <= 3`: which of its lines stay, when all of them are there. Only where `mayWorkOn` is given. */
+  kept?: AskedExpr
+  /** `SELECT avg(turnover) FROM (this query)`: what is made of its lines, or which of them are chosen. Only where `mayWorkOn` is given. */
+around?: AskedAround
 }
 
 /** So deep may one thing stand in another. */
@@ -91,6 +98,10 @@ class Reader {
   private at = 0
   private depth = 0
   private isInside = false
+  /** How many SELECTs stand around the one that is read. */
+  private deep = 0
+  /** What `WITH name AS (…)` has put there and nothing has taken yet. */
+  private readonly selects = new Map<string, AskedQuery>()
 
   private readonly tokens: readonly Token[]
   private readonly mayChoose: boolean
@@ -188,8 +199,10 @@ class Reader {
     const joins: AskedJoin[] = []
     let from: AskedTableName | null = null
     if (this.word('from')) {
-      if (this.mayWorkOn && this.isSign('(') && this.isWord('select', this.ahead(1))) return this.around(items, { isDistinct, limit, isInner })
+      if (this.mayWorkOn && this.isSign('(') && this.isWord('select', this.ahead(1))) return this.around(items, isDistinct, limit)
       from = this.table()
+      const named = this.selects.get(from.name.toLowerCase())
+      if (named) { this.selects.delete(from.name.toLowerCase()); return this.aroundIt(named, items, isDistinct, limit) }
       while (this.isJoin()) joins.push(this.join())
       if (joins.length > MAX_JOINS) this.fail('too_large', `A query joins at most ${MAX_JOINS} tables to the first one.`, joins[MAX_JOINS])
     }
@@ -197,6 +210,7 @@ class Reader {
     const where = this.word('where') ? this.expr() : null
     const groupBy = this.word('group', 'by') ? this.groups() : []
     const having = this.word('having') ? this.expr() : null
+    const kept = this.mayWorkOn && this.word('qualify') ? this.expr() : null
     const orderBy = this.word('order', 'by') ? this.list(() => this.order(), MAX_ITEMS, 'columns') : []
     if (this.word('limit')) {
       if (!this.word('all')) limit = this.rows()
@@ -210,40 +224,45 @@ class Reader {
       this.need('word', 'only', 'Write LIMIT 10.')
     }
     if (isInner && !this.isSign(')')) { this.end(); this.fail('unfinished', 'The SELECT inside of the query has no end.') }
-    return { isDistinct, items, from, joins, where, groupBy, having, orderBy, limit }
+    return { isDistinct, items, from, joins, where, groupBy, having, orderBy, limit, ...(kept !== null && { kept }) }
   }
 
-  /** `FROM (SELECT …)`: a program makes one line of its lines. */
-  private around(items: AskedItem[], { isDistinct, limit, isInner }: { isDistinct: boolean; limit: number | null; isInner: boolean }): AskedQuery {
-    if (isInner) this.fail('more_than_one', ONE_INSIDE)
+  /** `FROM (SELECT …)`: a program makes one line of its lines, or chooses among them. */
+  private around(items: AskedItem[], isDistinct: boolean, limit: number | null): AskedQuery {
+    const { next } = this
     this.take()
+    if (++this.deep > MOST_AROUND) this.fail('more_than_one', ONE_INSIDE, next)
     const inner = this.select(true)
     this.take()
     this.name(this.word('as'))
-    return this.aroundIt(inner, items, isDistinct || limit !== null)
+    return this.aroundIt(inner, items, isDistinct, limit)
   }
   /** `WITH months AS (SELECT …) SELECT avg(turnover) FROM months`, which says the same. */
   private named(): AskedQuery {
     this.take()
-    const name = this.name(true)
-    this.need('word', 'as', 'Write WITH months AS (SELECT …) SELECT avg(turnover) FROM months.')
-    this.need('sign', '(', 'Write WITH months AS (SELECT …) SELECT avg(turnover) FROM months.')
-    const inner = this.select(true)
-    this.take()
-    if (this.isSign(',')) this.fail('more_than_one', ONE_INSIDE)
-    this.need('word', 'select', 'Behind WITH and its brackets stands SELECT.')
-    const isDistinct = this.word('distinct')
-    const items = this.list(() => this.item(), MAX_ITEMS, 'columns')
-    this.need('word', 'from', `Behind SELECT stands FROM ${name}.`)
-    const { next: of } = this
-    if (this.table().name.toLowerCase() !== name!.toLowerCase()) this.fail('more_than_one', ONE_INSIDE, of)
-    return this.aroundIt(inner, items, isDistinct)
+    const begin = this.next
+    do {
+      const name = this.name(true)!
+      this.need('word', 'as', 'Write WITH months AS (SELECT …) SELECT avg(turnover) FROM months.')
+      this.need('sign', '(', 'Write WITH months AS (SELECT …) SELECT avg(turnover) FROM months.')
+      this.selects.set(name.toLowerCase(), this.select(true))
+      this.take()
+    } while (this.sign(','))
+    if (!this.isWord('select')) this.fail('unexpected', 'Behind WITH and its brackets stands SELECT.')
+    const query = this.select(false)
+    if (this.selects.size > 0) this.fail('more_than_one', ONE_INSIDE, begin)
+    return query
   }
-  private aroundIt(inner: AskedQuery, items: AskedItem[], isMore: boolean): AskedQuery {
-    // one line comes out, so LIMIT 1 takes nothing away
-    if (this.isWord('limit') && this.ahead(1).kind === 'number') { this.take(); this.rows() }
-    if (isMore || this.isSign(',') || ['join', 'inner', 'left', 'where', 'group', 'having', 'order'].some((word) => this.isWord(word))) this.fail('not_allowed', ONE_LINE_OF_ALL)
-    return { ...inner, around: items }
+  private aroundIt(inner: AskedQuery, items: AskedItem[], isDistinct: boolean, first: number | null): AskedQuery {
+    const chosen = this.word('where') ? this.expr() : null
+    if (chosen !== null && this.isWord('qualify')) this.fail('not_allowed', 'Around a SELECT stands either WHERE or QUALIFY. Write both conditions into one of them, with AND.')
+    const where = this.word('qualify') ? this.expr() : chosen
+    // one line comes out of all of them, so nothing of it is sorted, and LIMIT 1 takes nothing away
+    const isOne = items.some(({ expr }) => isMadeOfAll(expr))
+    if (isDistinct || this.isSign(',') || ['join', 'inner', 'left', 'group', 'having', ...(isOne ? ['order'] : [])].some((word) => this.isWord(word)) || (isOne && first !== null)) this.fail('not_allowed', ONE_LINE_OF_ALL)
+    const orderBy = this.word('order', 'by') ? this.list(() => this.order(), MAX_ITEMS, 'columns') : []
+    const limit = this.isWord('limit') && this.ahead(1).kind === 'number' && this.word('limit') ? this.rows() : first
+    return { ...inner, around: { items, where, orderBy, limit: isOne ? null : limit, isOne, ...(inner.around && { before: inner.around }) } }
   }
 
   /** What stands where the query should be over. */
@@ -607,17 +626,21 @@ class Reader {
   private over(token: Extract<Token, { kind: 'word' }>, args: AskedExpr[], isDistinct: boolean, only: AskedExpr | null): AskedExpr {
     const [of] = args
     const spot = { from: token.from, to: this.ahead(1).to }
-    if (!Object.hasOwn(FUNCTIONS, token.text) && token.text !== 'median') this.fail('not_allowed', `Only sum, avg, min, max, median and count stand in front of OVER, and not "${token.written}". For the first ones, or the place of one, sort with ORDER BY and take LIMIT. How one time differs from the one before it, the answer says by itself.`, spot)
+    const isPlace = PLACES.has(token.text)
+    if (!isPlace && !Object.hasOwn(FUNCTIONS, token.text) && token.text !== 'median') this.fail('not_allowed', `Only sum, avg, min, max, median and count stand in front of OVER, and not "${token.written}". For the first ones, sort with ORDER BY and take LIMIT, and for the first ones of each group write ${BEST_OF_EACH}. How one time differs from the one before it, the answer says by itself.`, spot)
     if (only !== null) this.fail('not_allowed', 'OVER takes every line, so no FILTER stands in front of it. Put FILTER behind the number itself: sum(turnover FILTER (WHERE …)) OVER ().', spot)
-    if (args.length > 1 || of === undefined) this.fail('wrong_arguments', 'In front of OVER stands one number in brackets: sum(turnover) OVER ().', spot)
+    if (isPlace && (of !== undefined || isDistinct)) this.fail('wrong_arguments', `Nothing stands in the brackets of ${token.text}(): ${BEST_OF_EACH}.`, spot)
+    if (!isPlace && (args.length > 1 || of === undefined)) this.fail('wrong_arguments', 'In front of OVER stands one number in brackets: sum(turnover) OVER ().', spot)
     this.at += 2
     const by = this.word('partition', 'by') ? this.list(() => this.expr(), MAX_ITEMS, 'columns') : []
     const order = this.word('order', 'by') ? this.list(() => this.order(), MAX_ITEMS, 'columns') : []
-    if (order.length > 1) this.fail('not_allowed', 'Behind ORDER BY in OVER stands one column.', order[1])
+    if (isPlace && order.length === 0) this.fail('wrong_arguments', `Say what gives the first place: ${BEST_OF_EACH}.`, spot)
+    if (!isPlace && order.length > 1) this.fail('not_allowed', 'Behind ORDER BY in OVER stands one column.', order[1])
     if (this.isWord('rows') || this.isWord('range') || this.isWord('groups')) this.untilHere()
     const end = this.next
     this.need('sign', ')', 'The brackets behind OVER have no end.')
-    return { kind: 'over', name: token.text, of: of.kind === 'all' ? null : of, isDistinct, by, upTo: order[0] ? { expr: order[0].expr, isDescending: order[0].isDescending } : null, from: token.from, to: end.to }
+    if (isPlace) return { kind: 'place', name: token.text, by, order: order.map(({ expr, isDescending }) => ({ expr, isDescending })), from: token.from, to: end.to }
+    return { kind: 'over', name: token.text, of: of!.kind === 'all' ? null : of!, isDistinct, by, upTo: order[0] ? { expr: order[0].expr, isDescending: order[0].isDescending } : null, from: token.from, to: end.to }
   }
   /** `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`, which is what ORDER BY means without it. */
   private untilHere(): void {
@@ -667,8 +690,13 @@ class Reader {
   }
 }
 
-const ONE_INSIDE = 'Only one SELECT stands inside of another one: SELECT avg(turnover) FROM (SELECT date_trunc(\'month\', order_day) AS month, turnover FROM order GROUP BY 1).'
-const ONE_LINE_OF_ALL = 'Around another SELECT stands only what is made of all its lines: SELECT avg(x) FROM (SELECT …), also with sum, min, max, median and count(*). Conditions, groups and the order stand inside.'
+/** More than the answer of any question takes: what is counted, the place of each line, and what is made of them. */
+const MOST_AROUND = 3
+const ONE_INSIDE = 'Two SELECTs never stand beside each other, and at most three around one: SELECT avg(turnover) FROM (SELECT date_trunc(\'month\', order_day) AS month, turnover FROM order GROUP BY 1). For a part and the whole of the same lines, write one of them: SELECT 100 * sum(turnover) FILTER (WHERE place <= 10) / sum(turnover) FROM (SELECT region, turnover, rank() OVER (ORDER BY turnover DESC) AS place FROM order GROUP BY region).'
+const ONE_LINE_OF_ALL = 'Around another SELECT stands what is made of all its lines: SELECT avg(x) FROM (SELECT …), also with sum, min, max, median and count(*), or which of them stay: SELECT region, x FROM (SELECT …) WHERE x > 5. Joins, groups and the order stand inside.'
+const PLACES: ReadonlySet<string> = new Set(['rank', 'dense_rank', 'row_number'])
+/** How the first ones of each group are asked for. */
+export const BEST_OF_EACH = 'QUALIFY rank() OVER (PARTITION BY region ORDER BY turnover DESC) = 1, behind GROUP BY region, product'
 /** A model takes signs and zeros off a number that people typed, so that it fits the one of another table. The link of the map does that. */
 export const AS_THEY_STAND = 'When they have to fit a column of another table, write the two as they stand, such as ticket.customer = customer.number: the link of the map says how the two are made alike, such as without zeros or signs in front.'
 const negatedIf = (isNot: boolean, of: AskedExpr): AskedExpr => (isNot ? { kind: 'not', of, from: of.from, to: of.to } : of)

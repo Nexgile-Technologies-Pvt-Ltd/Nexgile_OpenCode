@@ -1200,7 +1200,7 @@ actions:
         messages: { each: messages, fields: { message: message, kind: kind, subject: subject, text: text, from: from, mail: mail, to: to, isFromCustomer: isFromCustomer, isPublic: isPublic, hasFiles: hasFiles, at: { time: at } } }
 
   answer-case:
-    version: "1"
+    version: "2"
     title: { en: "Answer the customer by mail", de: "Dem Kunden per Mail antworten" }
     about:
       en: "It goes to the customer of the case, or to the person at the company whom the case names, and to nobody else. The queue that sends it needs a mailbox. An answer to it comes back to the case."
@@ -1220,6 +1220,7 @@ actions:
       properties:
         case: { type: string, title: Number of the case, maxLength: 36 }
         text: { type: string, title: Text, minLength: 1, maxLength: 30000 }
+        marked: &marked_text { type: boolean, title: "The text is Markdown: headings, bold, lists, tables, links. Without it, every sign stays as it is" }
         subject: { type: string, title: "Subject. Without it, \"Re:\" and that of the case", maxLength: 200 }
         from: { type: string, title: "Number of the queue that sends it. Without it, the one to which the customer wrote last", maxLength: 36 }
       required: [case, text]
@@ -1228,7 +1229,7 @@ actions:
     answer: { fields: { message: mail } }
 
   write-note:
-    version: "1"
+    version: "2"
     title: { en: "Write an internal note on a record", de: "Eine interne Notiz zu einem Datensatz schreiben" }
     about:
       en: "Only colleagues see it. The customer gets nothing."
@@ -1248,6 +1249,7 @@ actions:
         record: { type: string, title: "Number of the record, such as a case", maxLength: 36 }
         object: &about { type: string, title: "Kind of record: its name in an address of Dynamics 365, such as contacts or new_machines. Without it, a case", maxLength: 128 }
         text: { type: string, title: Text, minLength: 1, maxLength: 50000 }
+        marked: *marked_text
         title: { type: string, title: Title, maxLength: 500 }
       required: [record, text]
     output: { type: object, properties: { note: { type: string, title: Number of the note } }, required: [note] }
@@ -1656,3 +1658,59 @@ starts:
         mergedAt: { type: string, format: date-time, title: "Put together at" }
       required: [object, gone, record, mergedAt]
     ask: { every: 5m, id: "{gone}/{record}", time: mergedAt, code: records-merged, answer: { list: merges } }
+
+older:
+  # they knew no text with a form, and every sign stayed as it was typed
+  answer-case:
+    - version: "1"
+      answered: { code: answered-since, shown_by: [read-case-messages] }
+      title: { en: "Answer the customer by mail", de: "Dem Kunden per Mail antworten" }
+      about:
+        en: "It goes to the customer of the case, or to the person at the company whom the case names, and to nobody else. The queue that sends it needs a mailbox. An answer to it comes back to the case."
+        de: "Sie geht an den Kunden des Vorgangs oder an die Person, die er bei der Firma nennt, und an niemand sonst. Die Warteschlange, die sie sendet, braucht ein Postfach."
+      words:
+        en: [reply to a customer, send an answer, write back, mail from a case, tell the customer by mail]
+        de: [dem Kunden antworten, Antwort senden, zurückschreiben, Mail aus einem Vorgang, den Kunden per E-Mail informieren]
+      docs: https://learn.microsoft.com/en-us/power-apps/developer/data-platform/email-activity-entities
+      changes: true
+      undo: null
+      no_way_back: sent
+      repeat: key
+      right: user_impersonation
+      input:
+        type: object
+        properties:
+          case: { type: string, title: Number of the case, maxLength: 36 }
+          text: { type: string, title: Text, minLength: 1, maxLength: 30000 }
+          subject: { type: string, title: "Subject. Without it, \"Re:\" and that of the case", maxLength: 200 }
+          from: { type: string, title: "Number of the queue that sends it. Without it, the one to which the customer wrote last", maxLength: 36 }
+        required: [case, text]
+      output: { type: object, properties: { message: { type: string, title: Number of the message }, to: { type: string, title: To whom it went } }, required: [message, to] }
+      code: answer-case
+      answer: { fields: { message: mail } }
+  write-note:
+    - version: "1"
+      title: { en: "Write an internal note on a record", de: "Eine interne Notiz zu einem Datensatz schreiben" }
+      about:
+        en: "Only colleagues see it. The customer gets nothing."
+        de: "Nur Kollegen sehen sie. Der Kunde bekommt nichts."
+      words:
+        en: [internal note, comment for colleagues, note on a case, note on a customer]
+        de: [interne Notiz, Kommentar für Kollegen, Notiz zu einem Vorgang, Notiz zu einem Kunden]
+      docs: https://learn.microsoft.com/en-us/power-apps/developer/data-platform/attachment-annotation-files
+      changes: true
+      undo: null
+      no_way_back: by_hand
+      repeat: key
+      right: user_impersonation
+      input:
+        type: object
+        properties:
+          record: { type: string, title: "Number of the record, such as a case", maxLength: 36 }
+          object: *about
+          text: { type: string, title: Text, minLength: 1, maxLength: 50000 }
+          title: { type: string, title: Title, maxLength: 500 }
+        required: [record, text]
+      output: { type: object, properties: { note: { type: string, title: Number of the note } }, required: [note] }
+      code: write-note
+      answer: { fields: { note: annotationid } }

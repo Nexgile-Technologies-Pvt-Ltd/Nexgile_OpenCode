@@ -445,6 +445,19 @@ describe('what is in a source', () => {
     expect((await m.call(m.P.editor, 'GET', m.sourcesAt('machines/tables'), undefined, 200)).items.map(({ name }: { name: string }) => name)).toEqual(['orders'])
   })
 
+  test('a name whose small letters the database and JavaScript write in two ways is there once, and so is what stands beside it', async () => {
+    const house = await m.runtime('House')
+    const names = ['İNSAN', 'ISIK', 'IZGARA', 'ΟΔΟΣ', 'ΟΔΟΣ 2', 'ΟΔΟΤ', 'ÄRZTE', 'Zoo']
+    for (const [n, name] of names.entries()) await m.call(m.P.admin, 'POST', m.sourcesAt(), { name, ways: [await m.tells(house, `db-${n}`, place(`db-${n}.${NETWORK}`, 'x'))] }, 201)
+    const shown: string[] = []
+    for (let cursor: string | null = ''; cursor !== null && shown.length <= 2 * names.length; ) {
+      const page: Awaited<ReturnType<typeof m.list>> = await m.list(m.P.admin, `limit=1${cursor && `&cursor=${cursor}`}`)
+      shown.push(...page.items.map(({ name }) => name))
+      cursor = page.nextCursor
+    }
+    expect(shown.sort()).toEqual([...names].sort())
+  })
+
   test('300 sources, one with 10,000 tables: pages, a search, and an answer in time', async () => {
     const house = await m.runtime('House')
     const tables = Array.from({ length: 10_000 }, (_, n) => ({ schema: `s${n % 20}`, name: `table_${String(n).padStart(5, '0')}`, columns: [{ name: 'id', type: 'int', about: null }] }))

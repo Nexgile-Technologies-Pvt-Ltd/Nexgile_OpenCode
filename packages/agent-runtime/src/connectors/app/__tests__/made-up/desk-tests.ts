@@ -173,7 +173,8 @@ export function deskTests(system: DeskSystem): void {
       await good(system.answer(state(), text))
       expect(system.sentOut(state())).toEqual([...before, text])
     })
-    test.if(Object.values(app.actions).some((one) => one.answered !== undefined))('the system says who else has answered the customer since, in words of its reads, and a note and what we have written do not count', async () => {
+    const answers = Object.values(app.actions).filter((one) => one.answered !== undefined)
+    for (const marked of [false, ...(answers.some(({ input }) => 'marked' in input.properties) ? [true] : [])]) test.if(answers.length > 0)(`the system says who else has answered the customer since, in words of its reads, and a note and what we have written do not count${marked ? ', with a form' : ''}`, async () => {
       const since = time.toISOString()
       const look = async (ours: readonly OwnWrite[] = []): Promise<AnsweredSince> => {
         const wants = callOf(system.answer(state(), 'The second answer'))
@@ -187,18 +188,18 @@ export function deskTests(system: DeskSystem): void {
       if (note) await good(note.write(state(), 'Be careful'))
       expect((await look()).answers).toEqual([])
       later(2_000)
-      const text = 'Guten Tag,\n\nes kommt morgen an & ist bezahlt.'
-      const wants = callOf(system.answer(state(), text), { attemptId: attempt(1), key: 'run-1/two' })
+      const [action, input] = system.answer(state(), `Guten Tag,\n\nes kommt ${marked ? '**morgen**' : 'morgen'} an & ist bezahlt.`)
+      const wants = callOf([action, { ...input, ...(marked && { marked }) }], { attemptId: attempt(1), key: 'run-1/two' })
       const at = time.toISOString()
       const { output } = (await connector.write(wants)) as { output: Json }
       later(2_000)
-      const { answers, conversation, shownBy } = await look()
-      expect(answers).toMatchObject([{ text: expect.stringContaining('es kommt morgen an & ist bezahlt.') }])
-      expect(Math.abs(Date.parse(answers[0]!.at) - Date.parse(at))).toBeLessThan(2_000)
+      const { answers: [first, ...others], conversation, shownBy } = await look()
+      expect([first!.text, others]).toEqual([expect.stringContaining('es kommt morgen an & ist bezahlt.'), []])
+      expect(Math.abs(Date.parse(first!.at) - Date.parse(at))).toBeLessThan(2_000)
       // the read that it names shows the message under the same number
       const [field] = Object.keys(wants.input)
-      expect(JSON.stringify((await good([shownBy[0]!, { [field!]: conversation }])).output)).toContain(JSON.stringify(answers[0]!.message))
-      expect(await look([{ key: wants.key, attemptId: wants.attemptId, input: wants.input, at, output }])).toMatchObject({ answers: [], oursAt: answers[0]!.at })
+      expect(JSON.stringify((await good([shownBy[0]!, { [field!]: conversation }])).output)).toContain(JSON.stringify(first!.message))
+      expect(await look([{ key: wants.key, attemptId: wants.attemptId, input: wants.input, at, output }])).toMatchObject({ answers: [], oursAt: first!.at })
     })
     test('when nobody knows whether it went out, it is looked for and not sent again', async () => {
       const before = system.sentOut(state())

@@ -106,6 +106,46 @@ test('the largest, the middle and the average of more lines than an answer shows
   } finally { await a.erpShop.admin.query('delete from sales.invoices where no > 100000') }
 }, 120_000)
 
+test('the best customers of each region, and who has more than a share of everything: over two systems and with the number of the company', async () => {
+  const byCustomer = by(({ customer }) => String(customer).padStart(10, '0')).map(([no, cents]) => ({ no, region: regionOf(Number(no)), cents }))
+  const best = (most: number) => [...Map.groupBy(byCustomer, ({ region }) => region)].flatMap(([region, all]) => all.toSorted((x, y) => y.cents - x.cents).slice(0, most).map(({ no, cents }) => [region, no, shown(cents / 100, 2)]))
+  const sorted = (rows: readonly (readonly unknown[])[]) => rows.map((row) => row.join(' ')).toSorted()
+  // a source that gives a few lines at once is asked again, until all of them are there
+  await a.limits(a.erp, { rows: 50 })
+  const FROM = 'FROM invoice i JOIN customer c ON c.customer_no = i.customer_no GROUP BY c.region, i.customer_no'
+  for (const number of ['turnover', 'sum(i.amount)']) {
+    for (const [most, query] of [
+      [1, `SELECT c.region, i.customer_no, ${number} AS bought ${FROM} QUALIFY rank() OVER (PARTITION BY c.region ORDER BY bought DESC) = 1`],
+      [3, `SELECT region, no, bought FROM (SELECT c.region AS region, i.customer_no AS no, ${number} AS bought, row_number() OVER (PARTITION BY c.region ORDER BY ${number} DESC) AS place ${FROM}) WHERE place <= 3 ORDER BY region, bought DESC`],
+    ] as const) {
+      const { question, answer } = await a.ask(query)
+      expect([query, question.message, sorted(answer?.rows ?? []), answer?.isCut]).toEqual([query, null, sorted(best(most)), false])
+    }
+    // the edge is the share of the one in the middle
+    const edge = ((100 * byCustomer.toSorted((x, y) => x.cents - y.cents)[byCustomer.length >> 1]!.cents) / ALL).toFixed(6)
+    const more = byCustomer.filter(({ cents }) => (100 * cents) / ALL > Number(edge))
+    expect(Math.abs(more.length - byCustomer.length / 2)).toBeLessThan(5)
+    expect(await rowsOf(`SELECT count(*) AS n FROM (SELECT i.customer_no, 100 * ${number} / sum(${number}) OVER () AS share FROM invoice i GROUP BY i.customer_no) WHERE share > ${edge}`)).toEqual([null, [[String(more.length)]]])
+  }
+}, 60_000)
+
+test('what the two largest regions have of all, and the place of one of them: over two systems and with the number of the company', async () => {
+  const regions = by(({ customer }) => regionOf(customer)).toSorted(([, x], [, y]) => y - x)
+  const [, [name, cents]] = regions as [[string, number], [string, number]]
+  for (const [of, query, number] of REGIONS) {
+    const placed = query.replace('c.region, %s', 'c.region AS region, %s').replace('%s', `${number} AS t, rank() OVER (ORDER BY ${number} DESC) AS place`).replace(/ ORDER BY (?:c\.)?region$/, '')
+    expect([of, await rowsOf(`SELECT 100 * sum(t) FILTER (WHERE place <= 2) / sum(t) AS share FROM (${placed}) x`)]).toEqual([of, [null, [[shown((100 * (regions[0]![1] + cents)) / ALL)]]]])
+    expect([of, await rowsOf(`SELECT region, place, t FROM (${placed}) x WHERE region = '${name.replaceAll("'", "''")}'`)]).toEqual([of, [null, [[name, '2', shown(cents / 100, 2)]]]])
+  }
+})
+
+test('a table that the rows lead to needs no JOIN: the same as with one, and no row is lost', async () => {
+  const all = by(({ customer }) => regionOf(customer)).toSorted().map(([region, sum]) => [region, shown(sum / 100, 2)])
+  for (const query of ['SELECT customer.region, sum(invoice.amount) AS t FROM invoice GROUP BY customer.region ORDER BY 1', 'SELECT customer.region, sum(amount) AS t FROM invoice JOIN customer ON TRUE GROUP BY 1 ORDER BY 1']) expect([query, await rowsOf(query)]).toEqual([query, [null, all]])
+  const { question } = await a.ask('SELECT region, sum(amount) FROM invoice GROUP BY region')
+  expect([question.reason, question.message]).toEqual(['not_understood', expect.stringContaining('customer.region')])
+})
+
 test('what means nothing is refused with the way to ask it, and no source is asked', async () => {
   const { question } = await a.ask('SELECT sum(share) FROM (SELECT c.region, 100 * sum(i.amount) FILTER (WHERE i.amount > 100) / sum(i.amount) AS share FROM invoice i JOIN customer c ON c.customer_no = i.customer_no GROUP BY c.region)')
   expect([question.state, question.reason, question.message, question.parts]).toEqual(['refused', 'not_understood', expect.stringContaining('cannot be added up'), []])
@@ -125,8 +165,14 @@ const AS_THE_DATABASE = [
   'SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY s) AS m FROM (SELECT customer_no, sum(amount) AS s FROM %t GROUP BY customer_no) x',
   "SELECT max(s) - min(s) AS d, 100 * max(s) / sum(s) AS p FROM (SELECT date_trunc('month', sent_on) AS m, sum(amount) AS s FROM %t GROUP BY 1) x",
   'WITH few AS (SELECT customer_no, sum(amount) AS s FROM %t GROUP BY customer_no ORDER BY s DESC, customer_no LIMIT 7) SELECT avg(s) AS a, sum(s) AS b FROM few',
+  'SELECT 100 * sum(s) FILTER (WHERE place <= 10) / sum(s) AS p, count(*) FILTER (WHERE place > 10) AS n, max(s) FILTER (WHERE place > 10) AS m FROM (SELECT customer_no, sum(amount) AS s, rank() OVER (ORDER BY sum(amount) DESC) AS place FROM %t GROUP BY customer_no) x',
+  'WITH a AS (SELECT customer_no, sum(amount) AS s FROM %t GROUP BY customer_no), b AS (SELECT customer_no, s, 100 * s / sum(s) OVER () AS p FROM a), c AS (SELECT customer_no, p, dense_rank() OVER (ORDER BY s) AS place FROM b) SELECT customer_no, p, place FROM c WHERE place BETWEEN 20 AND 29 ORDER BY place, customer_no',
+  "SELECT customer_no, s, place FROM (SELECT customer_no, sum(amount) AS s, rank() OVER (ORDER BY sum(amount) DESC) AS place FROM %t GROUP BY customer_no) x WHERE customer_no IN ('0000000007', '0000000011') ORDER BY 1",
   'SELECT sum(p) AS together FROM (SELECT customer_no, 100 * sum(amount) / sum(sum(amount)) OVER () AS p FROM %t GROUP BY customer_no ORDER BY p DESC, customer_no LIMIT 25) x',
   'SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY amount) AS m FROM %t',
+  "SELECT * FROM (SELECT customer_no, date_trunc('month', sent_on) AS m, sum(amount) AS s, rank() OVER (PARTITION BY date_trunc('month', sent_on) ORDER BY sum(amount) DESC) AS p FROM %t GROUP BY 1, 2) x WHERE p <= 3 ORDER BY m, p, customer_no",
+  'SELECT customer_no, s, p FROM (SELECT customer_no, sum(amount) AS s, dense_rank() OVER (ORDER BY count(*) DESC, sum(amount)) AS p FROM %t GROUP BY customer_no) x WHERE p BETWEEN 5 AND 9 OR s IS NULL ORDER BY p, customer_no',
+  'SELECT avg(s) AS a, count(*) AS n FROM (SELECT customer_no, sum(amount) AS s, 100 * sum(amount) / sum(sum(amount)) OVER () AS p FROM %t GROUP BY customer_no) x WHERE NOT (p < 0.5)',
   'SELECT avg(n) AS a FROM (SELECT sent_on, count(*) AS n FROM %t GROUP BY sent_on) x',
   'SELECT sum(s) AS none FROM (SELECT customer_no, sum(amount) AS s FROM %t WHERE amount < 0 GROUP BY customer_no) x',
 ]

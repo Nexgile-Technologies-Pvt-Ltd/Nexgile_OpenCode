@@ -118,9 +118,9 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   const mayErase = useFlag('specs.knowledge_removals', orgId) && canErase
   const { headingRef, focusNext, focusHere } = useMiddleHeading()
   const where: KnowledgeWhere = {
-    client, orgId, orgSlug, projectId, projectKey, canManage, canConnect, canAsk, isGuest,
+    client, orgId, orgSlug, projectId, projectKey, canManage, canConnect, canAsk, isGuest, isOnlyRead: project.switchedOff !== undefined,
     canDecide: canDecideKnowledge({ projectRole: project.myRole }),
-    canApprove: canConnectPlaces(org),
+    canApprove: canConnectPlaces(org) && project.switchedOff === undefined,
     headingRef,
   }
 
@@ -709,7 +709,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
 
   const tree = (
     <KnowledgeTree
-      place={{ orgSlug, projectKey, projectId }}
+      place={{ orgSlug, projectKey, projectId, isOnlyRead: where.isOnlyRead }}
       data={data}
       store={store}
       isFlat={isPart}

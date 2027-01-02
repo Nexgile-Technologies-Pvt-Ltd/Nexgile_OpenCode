@@ -51,7 +51,8 @@ export interface TreeLevel {
 export type TreeLevels = ReadonlyMap<string, TreeLevel>
 
 /** A connected source in the tree, of the project or shared with it. */
-export type TreeSource = { source: KnowledgeSource; isShared: false } | { source: KnowledgeSharedSource; isShared: true }
+/** `rests`: nothing is copied from it, as the project can only be read (RPL-9). */
+export type TreeSource = { source: KnowledgeSource; isShared: false; rests?: boolean } | { source: KnowledgeSharedSource; isShared: true }
 
 interface NodeBase {
   key: string

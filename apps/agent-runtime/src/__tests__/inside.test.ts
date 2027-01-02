@@ -11,7 +11,7 @@ test('what this machine asks itself does not go to its proxy; every name of befo
 
 test('a program whose only way out is a proxy reaches itself, and nothing else without the proxy', async () => {
   const code = `
-    import { askThisMachineDirectly } from ${JSON.stringify(new URL('../inside.ts', import.meta.url).pathname)}
+    import { askThisMachineDirectly } from ${JSON.stringify(new URL('../inside.ts', import.meta.url).href)}
     const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response('here') })
     const ask = (address) => fetch(address).then((res) => res.text(), () => 'refused')
     const before = await ask(server.url)

@@ -18,6 +18,7 @@ import { asHtml, attemptAt, CLOCKS_MS, filled, inAnswer, isNotThere, isSameText,
 import { type FieldType, type KindName, noKind, type RecordField, type RecordKind, writtenFields } from './fields.ts'
 import { type Answered, answersOf } from './answered.ts'
 import type { AppFunction, FieldReader, FunctionParts, Prepare, PrepareParts } from './index.ts'
+import { htmlIn, isOurs, wordsIn } from './texts/letter.ts'
 
 type Asks = Pick<FunctionParts, 'ask'>
 const isObject = (value: Json | undefined): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -262,15 +263,15 @@ const PATHS: Readonly<Record<Place, string>> = { conversation: '/conversations/{
 const isNote = ({ part_type: kind }: Part): boolean => kind.startsWith('note')
 const partsIn = (place: Place, value: Json | undefined): Part[] =>
   place === 'ticket' ? (value as unknown as { ticket_parts: { ticket_parts: Part[] } }).ticket_parts.ticket_parts : (value as unknown as { conversation_parts: { conversation_parts: Part[] } }).conversation_parts.conversation_parts
-const isOurText = (text: Json | undefined) => ({ body }: Part): boolean => squeezed(asText(body ?? '')) === squeezed(String(text))
+const isOurText = (input: JsonObject) => ({ body }: Part): boolean => isOurs(input, asText(body ?? ''))
 
 const say = (place: Place, isPrivate: boolean): AppFunction => async (parts) => {
   const { input, ask } = parts
   const text = written(input.text)
   const admin = await adminOf(parts)
-  const { value } = await ask({ method: 'POST', path: `${PATHS[place]}/reply`, body: { message_type: isPrivate ? 'note' : 'comment', type: 'admin', admin_id: '${input.admin}', body: '${input.html}' } }, { ...input, admin, html: asHtml(text) })
+  const { value } = await ask({ method: 'POST', path: `${PATHS[place]}/reply`, body: { message_type: isPrivate ? 'note' : 'comment', type: 'admin', admin_id: '${input.admin}', body: '${input.html}' } }, { ...input, admin, html: isPrivate ? htmlIn({ ...input, text }) : asHtml(wordsIn({ ...input, text })) })
   // a ticket answers with the message, a conversation with everything in it
-  const made = place === 'ticket' ? (value as unknown as Part) : partsIn(place, value).findLast((one) => isNote(one) === isPrivate && isOurText(text)(one))
+  const made = place === 'ticket' ? (value as unknown as Part) : partsIn(place, value).findLast((one) => isNote(one) === isPrivate && isOurText({ ...input, text })(one))
   if (!made) throw new TypeError('The answer of Intercom does not have the message.')
   return { message: textOrNull(made.id) }
 }
@@ -281,7 +282,7 @@ const said = (place: Place, isPrivate: boolean): AppFunction => async (parts) =>
   // the last 500 messages come by themselves, and ours can only be among them
   const { value } = await ask({ method: 'GET', path: PATHS[place] })
   const young = partsIn(place, value).filter((one) => one.body !== null && one.author.type === 'admin' && isNote(one) === isPrivate && one.created_at * 1000 >= from)
-  const ours = young.filter(isOurText(input.text))
+  const ours = young.filter(isOurText(input))
   if (ours.length > 0) return { found: ours.map(({ id }) => ({ message: textOrNull(id) })) }
   if (young.length > 0) {
     const admin = await adminOf(parts)

@@ -32,6 +32,64 @@ describe('which tables keep a row for each time', () => {
   ])('not %s', (_, one) => expect(historyOf(one)).toBeNull())
 })
 
+describe('versions of one thing that have a key of their own', () => {
+  const [flag, count, moment] = [{ type: 'boolean', agents_may: ['show', 'group'] }, { type: 'integer', agents_may: ['show', 'add_up'] }, { ...text, format: 'date-time' }] as const
+  const table = (name: string, key: string[], fields: Record<string, object>) => ({ name, key, fields }) as unknown as Parameters<typeof historyOf>[0]
+  test.each([
+    ['with a column for the newest one', table('carriers', ['carrier_key'], { carrier_key: count, carrier_no: text, region: text, valid_from: day, valid_to: day, is_current: flag }), { of: ['carrier_no'], from: 'valid_from', until: 'valid_to', isToday: 'is_current' }],
+    ['whose key is only called id', table('dim_customers', ['id'], { id: count, customer_id: text, region: text, effective_date: day, expiry_date: day, current_flag: flag }), { of: ['customer_id'], from: 'effective_date', until: 'expiry_date', isToday: 'current_flag' }],
+    ['without a key at all', table('kunden', [], { kundennr: text, ort: text, gueltig_ab: day, gueltig_bis: day, ist_aktuell: flag }), { of: ['kundennr'], from: 'gueltig_ab', until: 'gueltig_bis', isToday: 'ist_aktuell' }],
+    ['as a tool writes them', table('customers_snapshot', ['dbt_scd_id'], { dbt_scd_id: text, customer_id: text, dbt_valid_from: moment, dbt_valid_to: moment, dbt_updated_at: moment }), { of: ['customer_id'], from: 'dbt_valid_from', until: 'dbt_valid_to' }],
+    ['with a key of the warehouse, and no column for the newest one', table('dim_product', ['product_sk'], { product_sk: count, product_code: text, valid_from: day, valid_to: day }), { of: ['product_code'], from: 'valid_from', until: 'valid_to' }],
+    ['with a day of something else beside them', table('dim_employee', ['employee_key'], { employee_key: count, employee_no: text, start_date: day, end_date: day, valid_from: day, valid_to: day, is_current: flag }), { of: ['employee_no'], from: 'valid_from', until: 'valid_to', isToday: 'is_current' }],
+  ])('%s', (_, one, history) => expect(historyOf(one)).toEqual(history))
+  test.each([
+    ['contracts with a first and a last day', table('contracts', ['contract_no'], { contract_no: text, customer_no: text, valid_from: day, valid_to: day })],
+    ['contracts with a number beside their id', table('contracts', ['id'], { id: count, contract_no: text, customer_no: text, valid_from: day, valid_to: day })],
+    ['contracts of which some are active', table('contracts', ['id'], { id: count, contract_no: text, valid_from: day, valid_to: day, is_active: flag })],
+    ['campaigns with a made-up key', table('campaigns', ['campaign_key'], { campaign_key: count, campaign_code: text, start_date: day, end_date: day })],
+    ['a table that names nothing of which a row is a version', table('carriers', ['carrier_key'], { carrier_key: count, region: text, valid_from: day, valid_to: day, is_current: flag })],
+    ['the newest one, without the days', table('documents', ['document_key'], { document_key: count, document_no: text, is_latest: flag, created_on: day })],
+  ])('not %s', (_, one) => expect(historyOf(one)).toBeNull())
+})
+
+describe('a customer with several versions beside an amount', () => {
+  const amount = { type: 'string', format: 'decimal', agents_may: ['show', 'add_up'] } as const
+  const own = company()
+  own.objects['carrier'] = object('carrier', 'erp', ['carrier_key'], { carrier_key: text, carrier_no: text, region: text, valid_from: day, valid_to: { ...day, nullable: true }, is_current: { type: 'boolean', agents_may: ['show', 'group'] } })
+  own.objects['freight'] = object('freight', 'erp', ['bill_no'], { bill_no: text, carrier_no: text, billed_on: day, amount })
+  own.links['freight-carrier'] = { ...link('freight-carrier', 'freight', 'carrier_no', 'carrier', 'carrier_no'), many: 'both' }
+  const askable = askableOf({ ...own, examples: {} } as MapForNumbers & { examples: {} }, Object.keys(own.objects), () => true, ['sales'], { things: Object.keys(own.things), connections: ['crm', 'erp', 'support', 'warehouse'] })
+  const check = (query: string) => checkQuestion(query, askable, { today: '2026-12-31', limit: 100 })
+  const JOIN = 'SELECT c.region, sum(f.amount) FROM freight f JOIN carrier c ON f.carrier_no = c.carrier_no'
+  test.each([
+    ['the newest version', `${JOIN} WHERE c.is_current GROUP BY c.region`],
+    ['the newest one, as a condition of the link', `${JOIN} AND c.is_current GROUP BY c.region`],
+    ['the one of the day of the bill', `${JOIN} AND c.valid_from <= f.billed_on AND (c.valid_to IS NULL OR c.valid_to > f.billed_on) GROUP BY c.region`],
+    ['the same, the other way round', `${JOIN} WHERE f.billed_on >= c.valid_from AND (f.billed_on < c.valid_to OR c.valid_to IS NULL) GROUP BY c.region`],
+    ['that of today', `${JOIN} WHERE c.valid_from <= today() AND (c.valid_to IS NULL OR c.valid_to >= today()) GROUP BY c.region`],
+    ['the one without an end', `${JOIN} WHERE c.valid_to IS NULL GROUP BY c.region`],
+  ])('%s: each amount counts once', (_, query) => {
+    const found = check(query)
+    expect(found.ok ? [] : found.problems.map(({ message }) => message)).toEqual([])
+    expect(found.ok && found.question.notes.filter((one) => one.startsWith(EVERY_TIME))).toEqual([])
+  })
+  test.each([
+    ['every version', `${JOIN} GROUP BY c.region`],
+    ['those that had begun', `${JOIN} WHERE c.valid_from <= today() GROUP BY c.region`],
+    ['two different days', `${JOIN} WHERE c.valid_from <= today() AND c.valid_to >= f.billed_on GROUP BY c.region`],
+    ['the versions that are over', `${JOIN} WHERE NOT c.is_current GROUP BY c.region`],
+  ])('%s: refused, because an amount would count twice', (_, query) => {
+    const found = check(query)
+    expect(found.ok ? [] : found.problems.map(({ code }) => code)).toContain('counted_twice')
+  })
+  test('how many there are says that every version counts, and how it is today', () => {
+    const found = check('SELECT region, count(*) FROM carrier GROUP BY region')
+    expect(found.ok && found.question.notes.find((one) => one.startsWith(EVERY_TIME))).toContain('How it is today: carrier.is_current.')
+    expect(tellTables(askable, ['How many carriers are there?']).text).toContain('so one carrier_no can have several. How it is today: carrier.is_current. How it was on another day: carrier.valid_from <= that day AND')
+  })
+})
+
 test('a model reads before its query that one partner can have several rows, and how it is today', () => {
   expect(tellTables(over, ['How many orders are there in each town?']).text).toContain('One row for each buyer_no, valid_from. Each row says what held from valid_from until valid_until, so one buyer_no can have several. How it is today: address.valid_from <= today() AND (address.valid_until IS NULL OR address.valid_until >= today()).')
 })

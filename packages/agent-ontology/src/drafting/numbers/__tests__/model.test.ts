@@ -56,7 +56,7 @@ test('what is not paid yet is overdue only when its days are over until today', 
 test('a unit says what is counted, and never what the rows of an amount are', () => {
   const unit = (number: Record<string, unknown>, more?: Parameters<typeof read>[1]) => one(number, more).said.unit ?? null
   const fees = { title: 'Lesson value', formula: 'sum(part.pieces)' }
-  for (const said of ['lessons', 'Lesson']) expect([said, unit({ ...fees, unit: said })]).toEqual([said, null])
+  for (const said of ['lessons', 'Lesson', 'quantity', 'amount']) expect([said, unit({ ...fees, unit: said })]).toEqual([said, null])
   for (const said of ['pieces', 'hours', '%']) expect([said, unit({ ...fees, unit: said })]).toEqual([said, said])
   expect([unit({ title: 'Lessons', unit: 'lessons' }), unit({ title: 'Lessons for each pupil', formula: 'count() / count_different(pupil.pupil_no)', unit: 'lessons' })]).toEqual(['lessons', 'lessons'])
   // a company that writes Japanese calls them as it does everywhere, and no "lessons"

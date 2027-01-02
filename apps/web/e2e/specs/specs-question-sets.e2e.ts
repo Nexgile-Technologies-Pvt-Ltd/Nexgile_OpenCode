@@ -22,6 +22,7 @@ import { literal, systemSql } from './support/chat-turns.ts'
 import { documentText, editorSpec, openDocument, seedDocument, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
 import { expectNoProjectTab, expectProjectTab } from './support/project-tabs.ts'
+import { switchOffSystem } from './support/switched-off.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { waitsAtHome } from './support/waits.ts'
 import { pressTool } from './support/own-bar.ts'
@@ -480,6 +481,27 @@ test('somebody outside the organisation reads their questions and the introducti
     for (const path of [`spec-projects/${target.project.id}`, `spec-projects/${target.project.id}/question-sets`, `spec-projects/${target.project.id}/question-answers`, `question-sets/${setId}/mine`, `guest/documents/${target.documents.requirements}`]) {
       expect((await page.request.get(`/api/v1/orgs/${team.orgId}/${path}`)).status(), path).toBeGreaterThanOrEqual(403)
     }
+  })
+
+  await test.step('the system is switched off while they answer: they read why nothing can be answered, and go on once it is opened', async () => {
+    await page.locator('[data-answer-option="1"]').check()
+    // the Owner's page of this set is open beside it, and is read again
+    team.owner.consoleGuard.allow(/status of 403/)
+    const open = await switchOffSystem(team.orgId, target.project.id)
+    await page.locator('[data-answer-next]').click()
+    await expect(page.locator('[data-answer-closed]')).toHaveText(en('specs.questionSets.mine.resting'))
+    await expect(page.locator('[data-answer-overview-of]')).toContainText(HOW_LONG)
+    await expect(page.locator('[data-answer-next], [data-answer-change], [data-answer-go-on]')).toHaveCount(0)
+    await expectNoOverflow(page)
+    await expectNoSeriousViolations(page)
+    await page.goto(`/shared/${team.orgSlug}`)
+    await expect(page.locator('[data-guest-list="guest-questions-resting"] [data-guest-questions-row]')).toHaveCount(1)
+    await expect(page.locator('[data-guest-list="guest-questions"]')).toHaveCount(0)
+    await expectNoOverflow(page)
+    await open()
+    await page.goto(`/shared/${team.orgSlug}/questions/${setId}`)
+    await expect(page.locator('[data-answer-text]')).toHaveText(HOW_LONG)
+    await expect(page.locator('[data-answer-option="1"]')).not.toBeChecked()
   })
 
   await test.step('they answer one, and name who knows the other: the Owner reads it and asks that person', async () => {

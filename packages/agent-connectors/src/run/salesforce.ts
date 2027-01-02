@@ -32,6 +32,7 @@ import * as reports from './salesforce/reports.ts'
 import * as ask from './salesforce/ask.ts'
 import * as search from './salesforce/search.ts'
 import * as work from './salesforce/work.ts'
+import { htmlIn, isOurs, pageOf } from './texts/letter.ts'
 
 // ── A case and its customer ────────────────────────────────────────────────────────────────
 
@@ -96,8 +97,8 @@ const answerCase: AppFunction = async (parts) => {
   const isOurs = isText(input.from)
   const { value } = await parts.ask({
     method: 'POST', path: '/actions/standard/emailSimple',
-    body: { inputs: [{ recipientAddresses: '${input.to}', emailSubject: '${input.subject}', emailBody: '${input.text}', relatedRecordId: '${input.id}', logEmailOnSend: true, addThreadingTokenToSubject: true, ...(isOurs && { senderType: 'OrgWideEmailAddress', senderAddress: '${input.from}' }) }] },
-  }, { to, id, text: input.text!, subject: isText(input.subject) ? input.subject : /^re:/i.test(subject) ? subject : `Re: ${subject}`, ...(isOurs && { from: input.from! }) })
+    body: { inputs: [{ recipientAddresses: '${input.to}', emailSubject: '${input.subject}', emailBody: '${input.text}', ...(input.marked === true && { sendRichBody: true }), relatedRecordId: '${input.id}', logEmailOnSend: true, addThreadingTokenToSubject: true, ...(isOurs && { senderType: 'OrgWideEmailAddress', senderAddress: '${input.from}' }) }] },
+  }, { to, id, text: input.marked === true ? pageOf(htmlIn(input)) : input.text!, subject: isText(input.subject) ? input.subject : /^re:/i.test(subject) ? subject : `Re: ${subject}`, ...(isOurs && { from: input.from! }) })
   const [first] = value as unknown as Array<{ isSuccess?: boolean }>
   if (first?.isSuccess !== true) throw new TypeError('no word that it was sent')
   return { to }
@@ -110,9 +111,8 @@ async function writtenSince(parts: FunctionParts, all: (more: string) => Promise
   return { found: found ? [found] : [] }
 }
 const answered: AppFunction = async (parts) => {
-  const text = squeezed(String(parts.input.text))
   const id = idOf(parts.input.case, 'case')
-  const { found } = await writtenSince(parts, (more) => mailsOf(parts, id, ['Incoming = false', more], 200), (one) => squeezed(textOf(one)).startsWith(text)) as { found: JsonObject[] }
+  const { found } = await writtenSince(parts, (more) => mailsOf(parts, id, ['Incoming = false', more], 200), (one) => isOurs(parts.input, textOf(one), true)) as { found: JsonObject[] }
   return { found: found.map(({ ToAddress: to }) => ({ to: to ?? null })) }
 }
 /** https://developer.salesforce.com/docs/platform/object-reference/references/standard-objects/object-emailmessage.html */

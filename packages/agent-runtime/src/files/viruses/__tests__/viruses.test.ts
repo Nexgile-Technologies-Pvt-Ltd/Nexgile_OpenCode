@@ -63,7 +63,8 @@ const saying = (answer: string, end = true) => rough((socket) => {
 const problem = (promise: Promise<unknown>) => promise.then(() => 'no problem', (error: Error) => `${error.name}: ${error.message}`)
 
 for (const [what, start] of [['ClamAV over the network', () => testClamd()], ['ClamAV over a socket of this machine', () => testClamd(join(folder, `clamd-${servers.length}.sock`))], ['ICAP', testIcap]] as const) {
-  describe(what, () => {
+  // there is none on Windows: a program for viruses answers there over the network
+  describe.skipIf(process.platform === 'win32' && what.includes('a socket'))(what, () => {
     const at = (address: string) => scannerAt(address.startsWith('icap') ? 'icap' : 'clamd', address)
 
     test('a clean file is clean, and arrives there as it is, whatever its size and its pieces', async () => {

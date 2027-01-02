@@ -438,10 +438,12 @@ export const GuestChangeRequest = z.strictObject({
   totals: ChangeEffect.shape.totals,
   version: z.number().int().min(1),
   verdict: z.strictObject({ decision: z.enum(CHANGE_REQUEST_DECISIONS), reason: z.string().max(L.reasonChars * 4), at: Timestamp }).nullable(),
+  /** RPL-9: the system of its project was switched off, so nobody decides it; it is read as before. */
+  readOnly: z.literal(true).optional(),
 })
 export type GuestChangeRequest = z.infer<typeof GuestChangeRequest>
 export const GuestChangeRequestList = z.strictObject({
-  items: z.array(GuestChangeRequest.pick({ id: true, key: true, projectName: true, title: true, state: true, decision: true, sentAt: true })).max(200),
+  items: z.array(GuestChangeRequest.pick({ id: true, key: true, projectName: true, title: true, state: true, decision: true, sentAt: true, readOnly: true })).max(200),
 })
 export type GuestChangeRequestList = z.infer<typeof GuestChangeRequestList>
 

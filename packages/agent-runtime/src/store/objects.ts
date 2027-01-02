@@ -6,8 +6,9 @@
  * once for a run, and what belongs to a run is deleted with its folder.
  */
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
+import { mkdir, open, readdir, readFile, rm, stat } from 'node:fs/promises'
 import ownPaths, { dirname, join, resolve, sep } from 'node:path'
+import { takePlace } from '../own-process/take-place.ts'
 import { StoreError } from './errors.ts'
 
 export interface ObjectStore {
@@ -146,7 +147,7 @@ export class FolderObjects implements ObjectStore {
       } finally {
         await file.close()
       }
-      await rename(making, path)
+      await takePlace(making, path)
       // a loss of power takes away a name that only the memory knows, also that of a new folder, and the bytes with it
       for (const folder of foldersWithNames(dirname(path), made)) await this.keepNames(folder)
     } catch (err) {

@@ -21,7 +21,7 @@ import { useNow } from '../../shell/use-now'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { TONES } from '../knowledge/model'
+import { RESTS, TONES } from '../knowledge/model'
 import { whenWords } from '../knowledge/sources-model'
 import type { SpecsProblem } from '../specs-errors'
 import { AddFigmaFileDialog, RemoveFigmaFileDialog } from './FigmaDialogs'
@@ -35,6 +35,7 @@ export interface FigmaFileCardProps {
   now: number
   canChoose: boolean
   canManage: boolean
+  isOnlyRead?: boolean
   /** False while the kill switch is off: nothing asks Figma. */
   enabled: boolean
   /** **Ask now** is on its way. */
@@ -45,11 +46,13 @@ export interface FigmaFileCardProps {
 }
 
 /** One file in words. Its name comes from Figma: it is shown as text. */
-export function FigmaFileCard({ file, locale, now, canChoose, canManage, enabled, asking, problem, onAsk, onRemove }: FigmaFileCardProps) {
+export function FigmaFileCard({ file, locale, now, canChoose, canManage, isOnlyRead, enabled, asking, problem, onAsk, onRemove }: FigmaFileCardProps) {
   const { t } = useTranslation()
-  const status = STATE_WORDS[file.state]
+  // nobody asks Figma there, whatever it answered at last
+  const rests = isOnlyRead === true && file.state !== 'disconnected'
+  const status = rests ? RESTS : STATE_WORDS[file.state]
   const when = (iso: string) => whenWords(iso, now, locale)
-  const hint = stateSentence(file, when)
+  const hint = rests ? null : stateSentence(file, when)
   const due = isDue(file, now)
   const askable = enabled && canAsk(file) && !due
   return (
@@ -71,11 +74,11 @@ export function FigmaFileCard({ file, locale, now, canChoose, canManage, enabled
       <dl className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-3 text-label-sm sm:grid-cols-3">
         <Fact label={t('specs.figma.frames')}><span data-figma-file-frames={file.frames}>{formatNumber(file.frames, { locale })}</span></Fact>
         <Fact label={t('specs.figma.lastAsked')}><span data-figma-file-asked={file.askedAt ?? ''}>{file.askedAt ? when(file.askedAt) : t('specs.figma.never')}</span></Fact>
-        {file.state !== 'paused' && file.state !== 'disconnected' && (
+        {file.state !== 'paused' && file.state !== 'disconnected' && !rests && (
           <Fact label={t('specs.figma.nextAsked')}><span data-figma-file-next="">{file.nextAskAt === null ? t('specs.figma.whenShown') : due ? t('specs.figma.soon') : when(file.nextAskAt)}</span></Fact>
         )}
       </dl>
-      {file.hears && <p className="text-label-sm text-foreground/70" data-figma-file-hears="">{t('specs.figma.hears')}</p>}
+      {file.hears && !rests && <p className="text-label-sm text-foreground/70" data-figma-file-hears="">{t('specs.figma.hears')}</p>}
       {(canManage || canChoose) && (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {canManage && file.state !== 'disconnected' && (
@@ -237,6 +240,9 @@ export function FigmaSettings({ org, project, client, onNotAllowed }: { org: Cur
   }
 
   const canChoose = figma?.allowed.includes('choose') ?? false
+  // its system was switched off: a file can be removed there, and none is added or asked for any more
+  const isOnlyRead = project.switchedOff !== undefined
+  const canAdd = canChoose && !isOnlyRead
   const canManage = figma?.allowed.includes('manage') ?? false
   const close = () => {
     setDialog(null)
@@ -250,13 +256,13 @@ export function FigmaSettings({ org, project, client, onNotAllowed }: { org: Cur
       <p role="status" className="sr-only" data-figma-announcement="">{announcement}</p>
       {!figma && !loadProblem && <SkeletonRows rows={2} label={t('specs.figma.loading')} />}
       {loadProblem && <SpecsProblemNotice problem={loadProblem} onRetry={() => void refresh()} />}
-      {figma?.enabled && canChoose && (
+      {figma?.enabled && canAdd && (
         <PrimaryButton className="min-h-9 w-fit gap-2" onClick={() => { setNotice(null); setDialog({ kind: 'add' }) }} data-figma-add="">
           <Plus aria-hidden="true" className="size-4 shrink-0" />
           {t('specs.figma.add.button')}
         </PrimaryButton>
       )}
-      {figma && figma.files.length === 0 && <p className="text-label-sm text-foreground/70" data-figma-none="">{t(canChoose ? 'specs.figma.none' : 'specs.figma.noneReader')}</p>}
+      {figma && figma.files.length === 0 && <p className="text-label-sm text-foreground/70" data-figma-none="">{t(canChoose || isOnlyRead ? 'specs.figma.none' : 'specs.figma.noneReader')}</p>}
       {figma && figma.files.length > 0 && (
         <ul aria-label={t('specs.figma.list')} className="flex min-w-0 flex-col divide-y divide-border rounded-xl border border-border bg-sunken">
           {figma.files.map((file) => (
@@ -267,6 +273,7 @@ export function FigmaSettings({ org, project, client, onNotAllowed }: { org: Cur
               now={now}
               canChoose={canChoose}
               canManage={canManage}
+              isOnlyRead={isOnlyRead}
               enabled={figma.enabled}
               asking={asking === file.id}
               problem={problems[file.id] ?? null}

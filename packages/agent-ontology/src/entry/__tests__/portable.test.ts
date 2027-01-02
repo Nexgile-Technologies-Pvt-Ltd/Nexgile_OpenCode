@@ -1,5 +1,6 @@
 /** The same answers in Bun, in Node.js and in a browser: the package is built for a browser, and this very bundle also runs in Node.js. */
 import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { expect, test } from 'bun:test'
 import { approve, diffMaps, EMPTY_MAP, entryDigest, mergeDrafts, newEntry } from '../index.ts'
 
@@ -16,7 +17,7 @@ async function story(entry: Pick<typeof import('../index.ts'), 'approve' | 'diff
 }
 
 test('a bundle for a browser has no module of Node.js or Bun in it, and answers the same in Node.js', async () => {
-  const built = await Bun.build({ entrypoints: [new URL('../index.ts', import.meta.url).pathname], target: 'browser', format: 'esm' })
+  const built = await Bun.build({ entrypoints: [fileURLToPath(new URL('../index.ts', import.meta.url))], target: 'browser', format: 'esm' })
   expect(built.logs.map(String)).toEqual([])
   const code = await built.outputs[0]!.text()
   expect(code).not.toMatch(/\bfrom\s*["'](node:|bun)|\brequire\(|\bprocess\.|\bBuffer\b|\bBun\./)

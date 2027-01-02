@@ -136,6 +136,9 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a read that shows what would come of it', (a) => { a.actions['read-task'].shows = 'what-comes' }, 'actions.read-task.shows: It changes nothing, so nobody has to see before what it would do.'],
   ['a function that shows it with a name that is none', (a) => { a.actions['make-task'].shows = 'What comes' }, 'actions.make-task.shows'],
   ['a person who is asked for a reason that nobody knows', (a) => { a.actions['make-task'].asks_first = [{ because: 'odd' }] }, 'actions.make-task.asks_first.0.because'],
+  ['a read that says who has answered already', (a) => { a.actions['read-task'].answered = { code: 'answered-since', shown_by: ['read-task'] } }, 'actions.read-task.answered: It writes to nobody, so nobody can have been faster.'],
+  ['an answer that nobody can read afterwards', (a) => { a.actions['make-task'].answered = { code: 'answered-since', shown_by: ['read-talk'] } }, 'actions.make-task.answered.shown_by: There is no read "read-talk".'],
+  ['an answer that is shown by an action that changes something', (a) => { a.actions['make-task'].answered = { code: 'answered-since', shown_by: ['make-task'] } }, 'actions.make-task.answered.shown_by: There is no read "make-task".'],
   ['a person who is asked for no reason', (a) => { a.actions['make-task'].asks_first = [] }, 'actions.make-task.asks_first'],
   ['a condition on a field that is not there', (a) => { withAsks(a)[0]!.when.field = 'seen_by' }, 'asks_first.0.when: The input has no field "seen_by".'],
   ['a condition that counts a text', (a) => { withAsks(a)[1]!.when.field = 'title' }, 'asks_first.1.when: "title" is no number and no list'],
@@ -383,6 +386,7 @@ test.each(REFUSED)('refuses %s', (_, change, words) => {
 const withSoap = (a: Record<string, any>): Record<string, any> => {
   a.soap = { docs: 'https://developer.example.com/soap', space: 'urn:partner.example.com', session: ['SessionHeader', 'sessionId'] }
   a.actions['make-task'].repeat = 'never'
+  delete a.actions['make-task'].prepare
   return (a.actions['make-task'].request = { method: 'POST', path: '/x', as: 'soap', body: { make: { title: '${input.title}' } } })
 }
 const inParts = (a: Record<string, any>): void => {

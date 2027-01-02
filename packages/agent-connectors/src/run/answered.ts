@@ -7,8 +7,9 @@
  */
 import { startOf } from '@nexgile/agent-spec/cut'
 import type { Json, JsonObject } from '../json.ts'
-import { CLOCKS_MS, squeezed } from './common.ts'
+import { CLOCKS_MS } from './common.ts'
 import type { PrepareParts } from './index.ts'
+import { isOurs as isOurText } from './texts/letter.ts'
 
 /** Something that the customer has got, or can read. */
 export interface WrittenThere {
@@ -58,13 +59,11 @@ export interface FoundThere extends Omit<WrittenThere, 'at'> {
 
 /** By the number that stands on it, by the number that we have got for it, or by its words and its time. */
 function isOurs({ message, text, at, mark }: FoundThere, ours: readonly WrittenByUs[]): boolean {
-  const words = squeezed(text)
   return ours.some(({ attempt, uuid, at: then, input, output }) => {
     if (mark !== undefined && mark !== null) return mark === attempt || mark === uuid
     if (typeof output === 'object' && output !== null && !Array.isArray(output) && (output.message === message || output.mail === message)) return true
-    const said = squeezed(String(input.text ?? ''))
     // some systems put words of their own below it, and some give only how it begins
-    return said !== '' && words !== '' && (words.startsWith(said) || (words.length >= 100 && said.startsWith(words))) && at >= Date.parse(then) - CLOCKS_MS
+    return String(input.text ?? '').trim() !== '' && text.trim() !== '' && isOurText(input, text, true, true) && at >= Date.parse(then) - CLOCKS_MS
   })
 }
 

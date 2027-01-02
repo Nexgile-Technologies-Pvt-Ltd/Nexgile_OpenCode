@@ -164,6 +164,15 @@ test('a day or a number that can be read in two ways stands there with both, and
   ])
 })
 
+test('small ones are added up, and this one is too much with those that went out before', () => {
+  const inParts = { before: { sum: '998', count: 2, since: '2027-01-04T09:00:00.000Z' }, over: '500.00', currency: 'EUR', withinMs: 1, same: ['C-1\nAmount: 1'] }
+  const said = (change: object) => shownText({ ...request, inParts: { ...inParts, ...change } }).split('\n')[4]
+  expect(said({})).toBe('Small ones are added up: 998 EUR for C-1\\nAmount: 1 went out without a yes since 2027-01-04T09:00:00.000Z, in 2 actions. With this one it is more than 500.00 EUR.')
+  expect(said({ currency: null, same: [], before: { ...inParts.before, count: 1 } })).toBe('Small ones are added up: 998 went out without a yes since 2027-01-04T09:00:00.000Z, in 1 action. With this one it is more than 500.00.')
+  expect(said({ before: { sum: '0', count: 0, since: null } })).toBe('Nothing above 500.00 EUR goes out without a yes.')
+  expect(said({ before: null })).toBe('Small ones are added up, and nobody can tell what this one belongs to. Nothing above 500.00 EUR together goes out without a yes.')
+})
+
 test('whoever decided read that somebody had answered the customer already, so the record has it too', () => {
   const at = '2027-01-04T09:12:00.000Z'
   const answered = [{ message: '12', by: 'Kim\nCase: other', at, text: 'Dear customer,\nit is on its way.' }, { message: '13', by: null, at, text: '' }]

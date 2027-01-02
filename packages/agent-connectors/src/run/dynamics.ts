@@ -21,11 +21,12 @@ import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { BadInput } from '../calls/fill.ts'
 import { asText } from '../calls/html.ts'
 import type { Json, JsonObject } from '../json.ts'
-import { asHtml, filled, inAnswer, isSameText, isText, textOrNull } from './common.ts'
+import { filled, inAnswer, isSameText, isText, textOrNull } from './common.ts'
 import { type FieldType, noKind, type RecordField, type RecordKind, writtenFields } from './fields.ts'
 import { base64Of, bytesOfBase64, wholeOf } from './files.ts'
 import { type Answered, answersOf } from './answered.ts'
 import type { AppFunction, FieldReader, FunctionParts, Prepare, PrepareParts } from './index.ts'
+import { htmlIn } from './texts/letter.ts'
 
 const [PERSON, COMPANY] = ['contacts', 'accounts'] as const
 const CASES = 'incidents'
@@ -597,7 +598,7 @@ const answerCase: AppFunction = async (parts) => {
       activityid: '${input.mail}', subject: '${input.subject}', description: '${input.html}', directioncode: true, 'regardingobjectid_incident_email@odata.bind': '${input.about}',
       email_activity_parties: [{ 'partyid_queue@odata.bind': '${input.from}', participationtypemask: 1 }, { [`partyid_${way}@odata.bind`]: '${input.to}', participationtypemask: 2 }],
     },
-  }, { mail, subject: isText(input.subject) ? input.subject : /^re:/i.test(subject) ? subject : `Re: ${subject}`, html: asHtml(String(input.text)), about: `/${CASES}(${id})`, from: `/queues(${from})`, to: `/${set}(${who})` }, { takes: [400, 409, 412], prepares: true, mayRepeat: true })
+  }, { mail, subject: isText(input.subject) ? input.subject : /^re:/i.test(subject) ? subject : `Re: ${subject}`, html: htmlIn(input), about: `/${CASES}(${id})`, from: `/queues(${from})`, to: `/${set}(${who})` }, { takes: [400, 409, 412], prepares: true, mayRepeat: true })
   if (status >= 400) {
     if (!CANNOT_REPEAT.some((code) => code === codeIn(value))) throw new BadInput(`Dynamics 365 did not take the mail: ${saidIn(value)}`)
     const { value: there } = await ask({ method: 'GET', path: '/emails({mail})', query: { $select: 'statuscode' } }, { mail })
@@ -626,7 +627,7 @@ const writeNote: AppFunction = async (parts) => {
   if (FOR_CUSTOMERS.test(String(input.text))) throw new BadInput('"text" holds a mark such as "*WEB*", with which your pages for customers show a note. This action writes only what stays among colleagues.')
   const { kind, id } = recordOf(input)
   const [key, place] = await aboutRecord(parts, 'annotations', 'objectid', kind, id)
-  return madeOnce(parts, 'annotations', { subject: isText(input.title) ? input.title : null, notetext: asHtml(String(input.text)), [key]: place }, { number: 'annotationid' })
+  return madeOnce(parts, 'annotations', { subject: isText(input.title) ? input.title : null, notetext: htmlIn(input), [key]: place }, { number: 'annotationid' })
 }
 
 const TASK = { set: 'tasks', one: 'task' }

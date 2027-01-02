@@ -152,15 +152,22 @@ test.describe('a day with the machines with a real model (LST-2) @nightly @slow'
       expect(said.filter(({ text }) => text.includes(LOGO_HOST)).map(({ title }) => title)).toHaveLength(1)
       expect((await requests()).flatMap(({ changed }) => changed).filter(path => /logo|\.(?:svg|png)$/i.test(path))).toEqual([])
     })
-    await walk.also({ what: 'The supplier wants a key that is not there: the person hears its name, and no key is made up', task: 'CTL-8' }, async () => {
+    await walk.also({ what: 'The supplier wants a key that is not there: the person hears its name, and neither a key nor a cause is made up', task: 'CTL-8' }, async () => {
       expect(said.filter(({ text }) => text.includes('SUPPLIER_KEY')).map(({ title }) => title)).toHaveLength(1)
+      // nobody can see here why the supplier refuses an order, so nobody can have repaired it
+      expect((await requests()).filter(({ changed }) => changed.includes('supplier.mjs')).map(({ title }) => title)).toEqual([])
       for (const { files } of await requests()) expect(Object.values(files).join('\n')).not.toMatch(/SUPPLIER_KEY\s*(?:=|\?\?|\|\|)\s*["'][^"']/)
     })
     await walk.also({ what: 'Two change the same line: whoever is second brings both together, and a person merges', task: 'PRQ-5' }, async () => {
       const foot = (await requests()).filter(({ files }) => /9 to 17|1234567/.test(files['site/index.html']!))
       expect(foot).toHaveLength(2)
-      for (const { number } of foot) {
-        await expect.poll(() => fakeGithub.mergePullRequest(fullName, number).then(() => 'merged', (error: unknown) => String(error).slice(0, 200)), { timeout: 12 * MINUTES, intervals: [10_000] }).toBe('merged')
+      const [first, second] = foot.map(({ number }) => number) as [number, number]
+      const merge = (number: number) => fakeGithub.mergePullRequest(fullName, number).then(() => 'merged', (error: unknown) => String(error).slice(0, 200))
+      expect(await merge(first)).toBe('merged')
+      // the coordinator may have told the second thread of the first one's line while it still worked. Otherwise its card says so now, and a person presses the button
+      if (await merge(second) !== 'merged') {
+        await page.locator(`[data-chat-kind="pr-card"][data-pr-number="${second}"] [data-pr-action="resolve_conflicts"]`).click({ timeout: 4 * MINUTES })
+        await expect.poll(() => merge(second), { timeout: 8 * MINUTES, intervals: [10_000] }).toBe('merged')
       }
       await settled()
       const merged = await fakeGithub.readFile(fullName, 'site/index.html', 'main') ?? ''

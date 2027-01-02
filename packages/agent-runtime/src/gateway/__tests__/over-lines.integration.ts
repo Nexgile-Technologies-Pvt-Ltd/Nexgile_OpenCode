@@ -78,6 +78,24 @@ test('a sum that grows, and the average and the middle one of the months, with a
   expect((await w.events(one.scope.runId)).find(({ type }) => type === 'action.done')).toMatchObject({ output: { rows: one.rows } })
 })
 
+test('the best month of each region, the place of one region and the share of the two largest, of what this person may see', async () => {
+  for (const person of ['olivia', 'mia']) {
+    const { rows: all } = await asked(person, "select region, date_trunc('month', order_day) as month, turnover from order where during(order_day, 'last year') group by 1, 2")
+    const best = new Map<string, number>()
+    for (const [region, , value] of all) if (value !== null) best.set(region!, Math.max(best.get(region!) ?? -Infinity, Number(value)))
+    const { rows, result } = await asked(person, "select region, date_trunc('month', order_day) as month, turnover from order where during(order_day, 'last year') group by 1, 2 qualify rank() over (partition by region order by turnover desc) = 1")
+    expect(new Map(rows.map(([region, , value]) => [region!, Number(value)]))).toEqual(best)
+    expect(result.kind).toBe('done')
+
+    const regions = (await asked(person, BY_REGION.replace('%s', ''))).rows.toSorted((a, b) => Number(b[1] ?? 0) - Number(a[1] ?? 0))
+    const placed = 'select region, turnover, rank() over (order by turnover desc) as place from order group by region'
+    const { rows: [[share]] } = await asked(person, `select 100 * sum(turnover) filter (where place <= 2) / sum(turnover) as share from (${placed})`) as unknown as { rows: [[string]] }
+    expect(Math.abs(Number(share) - (100 * sumOf(regions.slice(0, 2))) / sumOf(regions))).toBeLessThan(0.0001)
+    const at = regions.findIndex(([name]) => name !== null)
+    expect((await asked(person, `select region, place from (${placed}) where region = '${regions[at]![0]}'`)).rows).toEqual([[regions[at]![0]!, String(at + 1)]])
+  }
+})
+
 test('of more lines than the read lets through there is no number, of one system and of two', async () => {
   for (const query of ['select median(net_amount) from order', "select median(o.net_amount) from order o join customer c on o.customer = c.customer_no where c.segment is not null"]) {
     const { result } = await w.ask('olivia', query)

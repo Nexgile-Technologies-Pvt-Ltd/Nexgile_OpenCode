@@ -16,6 +16,7 @@ import { inAnswer, isText, withId } from '../common.ts'
 import { DISCLOSURE } from '../disclosure.ts'
 import { answersElsewhere, noteSenders, type SenderIs, senderOf } from '../sender.ts'
 import { listed } from './common.ts'
+import { letterOf, pageOf } from '../texts/letter.ts'
 import { textFrom } from '../texts/mime.ts'
 import { textOfPage, withoutNames } from '../texts/page.ts'
 import { describedMail, fromBase64, mailOf, peopleIn } from './mime.ts'
@@ -194,6 +195,12 @@ async function answerTo(parts: Asks, id: string): Promise<{ thread: string; subj
   }
 }
 
+const wordsOf = ({ text, marked }: JsonObject): { text: string; html?: string } => {
+  if (marked !== true) return { text: String(text ?? '') }
+  const { words, html } = letterOf(String(text ?? ''))
+  return { text: words, html: pageOf(html) }
+}
+
 /** `isOnWay`: only until it is sent. Otherwise the draft is what somebody wanted. */
 async function makeDraft(parts: FunctionParts, mark: string, answered: unknown, isOnWay: boolean): Promise<{ id: string; message: Mail }> {
   const { input } = parts
@@ -201,7 +208,7 @@ async function makeDraft(parts: FunctionParts, mark: string, answered: unknown, 
   const files = await filesFor(parts)
   const answer = isText(answered as Json) ? await answerTo(parts, answered as string) : null
   const line = `nexgile_${mark}`
-  const mail = mailOf({ to, cc, bcc, subject: answer?.subject ?? String(input.subject ?? ''), text: String(input.text ?? ''), head: [[MARK, mark], ...(parts.aiWords ? [[DISCLOSURE.name, DISCLOSURE.value] as const] : []), ...(answer?.head ?? [])], files }, line)
+  const mail = mailOf({ to, cc, bcc, subject: answer?.subject ?? String(input.subject ?? ''), ...wordsOf(input), head: [[MARK, mark], ...(parts.aiWords ? [[DISCLOSURE.name, DISCLOSURE.value] as const] : []), ...(answer?.head ?? [])], files }, line)
   const { value } = await parts.ask({ method: 'POST', at: 'mail-upload', path: '/users/me/drafts', query: { uploadType: 'multipart' } }, {}, {
     bytes: { data: describedMail(JSON.stringify({ message: answer === null ? {} : { threadId: answer.thread } }), mail, `upload_${line}`), type: `multipart/related; boundary="upload_${line}"` }, ...(isOnWay && { prepares: true }),
   })

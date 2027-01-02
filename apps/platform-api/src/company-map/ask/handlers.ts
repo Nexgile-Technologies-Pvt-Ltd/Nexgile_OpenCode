@@ -13,6 +13,7 @@ import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { isMoment } from '../../http/moments.ts'
 import { chatConnection } from '../../modules/ai-settings/cowork.ts'
 import { askTheMap } from './answer.ts'
 import { mayComeWithAToken, placesToAsk } from './places.ts'
@@ -37,7 +38,7 @@ export function decodeCursor(cursor: string | undefined): { at: string; id: stri
   if (cursor === undefined) return undefined
   try {
     const [at, id] = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown[]
-    if (typeof at === 'string' && typeof id === 'string' && Number.isFinite(Date.parse(at)) && UUID.test(id)) return { at, id }
+    if (isMoment(at) && typeof id === 'string' && UUID.test(id)) return { at, id }
   } catch {
     // said below
   }

@@ -28,11 +28,27 @@ export class CarefulTokenizer extends Tokenizer {
   private read = 0
 
   override emStrong(src: string, maskedSrc: string, prevChar?: string): ReturnType<Tokenizer['emStrong']> {
-    return this.within(src, /^[*_]/, () => super.emStrong(src, maskedSrc, prevChar))
+    return this.canEnd(src, maskedSrc) ? this.within(src, /^[*_]/, () => super.emStrong(src, maskedSrc, prevChar)) : undefined
   }
 
   override del(src: string, maskedSrc: string, prevChar?: string): ReturnType<Tokenizer['del']> {
-    return this.within(src, /^~/, () => super.del(src, maskedSrc, prevChar))
+    return this.canEnd(src, maskedSrc) ? this.within(src, /^~/, () => super.del(src, maskedSrc, prevChar)) : undefined
+  }
+
+  /** In which paragraph, and where the last stroke of each kind stands that can end something. One behind a space only begins. */
+  private last = { masked: '', at: new Map<string, number>() }
+  /** Whether a stroke that can end something stands behind the one that `src` begins with: without one, marked reads the whole rest for nothing. */
+  private canEnd(src: string, masked: string): boolean {
+    const sign = src[0]
+    if (sign !== '*' && sign !== '_' && sign !== '~') return false
+    if (this.last.masked !== masked) this.last = { masked, at: new Map() }
+    let at = this.last.at.get(sign)
+    if (at === undefined) {
+      at = masked.length - 1
+      while (at > 0 && !(masked[at] === sign && masked[at - 1] !== sign && /\S/.test(masked[at - 1]!))) at--
+      this.last.at.set(sign, at)
+    }
+    return at > masked.length - src.length
   }
 
   override tag(src: string): ReturnType<Tokenizer['tag']> {

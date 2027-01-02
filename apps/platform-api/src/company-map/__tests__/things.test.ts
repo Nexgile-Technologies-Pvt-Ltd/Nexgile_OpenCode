@@ -38,6 +38,9 @@ test('a part needs the source that it says and those of its object: saying anoth
   const both = thing({ in: { crm: { object: 'account', key: 'no' }, erp: { object: 'pay', key: 'no' } }, leading: 'crm' })
   expect([sees(both, 'crm'), sees(both, 'erp'), sees(both, 'payroll'), sees(both, 'erp', 'payroll')]).toEqual([true, false, false, true])
   expect(Object.keys(cutThing(both, open('crm', 'erp'), objects).content.in as object)).toEqual(['crm'])
+  // the table of the other part lies in the source that has the name of the hidden one, and they may ask that. The part is hidden all the same, with every word about it
+  const named = thing({ in: { crm: { object: 'kna1', key: 'no' }, erp: { object: 'pay', key: 'no' } }, leading: 'erp', leads: { name: 'crm', country: 'erp' } })
+  expect(cutThing(named, open('crm', 'erp'), objects)).toEqual({ content: thing({ in: { crm: { object: 'kna1', key: 'no' } }, leads: { name: 'crm' } }), more: true, elsewhere: ['country'] })
   // so many parts of this kind that the conditions would be too many: then whoever sees it has to be allowed to ask all of them
   const many = thing({ in: Object.fromEntries(Array.from({ length: 10 }, (_, n) => [`s${n}`, { object: 'pay', key: 'no' }])), leading: 's0' })
   expect([sees(many, 's0', 'erp', 'payroll'), sees(many, 'erp', 'payroll', ...Array.from({ length: 10 }, (_, n) => `s${n}`))]).toEqual([false, true])

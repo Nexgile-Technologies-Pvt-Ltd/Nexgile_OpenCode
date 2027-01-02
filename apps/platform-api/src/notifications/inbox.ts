@@ -7,6 +7,7 @@
  * the person by itself they can open, whatever the project is to them.
  */
 import type { Db, Tx } from '@nexgile/db'
+import { isMoment } from '../http/moments.ts'
 import { isNotificationType, NOTIFICATION_TYPES, notificationTypeSpec, type NotificationChannel, type NotificationType } from './catalogue.ts'
 import { namesOf } from './names.ts'
 import { NOTIFICATIONS_CHANNEL, NOTIFICATIONS_READ } from './notify.ts'
@@ -81,9 +82,8 @@ export function decodeListCursor(cursor: string | undefined): ListCursor | null 
   if (!cursor) return null
   const raw = Buffer.from(cursor, 'base64url').toString('utf8')
   const [at, id] = raw.split('|')
-  const createdAt = new Date(at ?? '')
-  if (Number.isNaN(createdAt.getTime()) || !id || !/^[0-9a-f-]{36}$/.test(id)) return null
-  return { createdAt, id }
+  if (!isMoment(at) || !id || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) return null
+  return { createdAt: new Date(at), id }
 }
 
 /** The types that only somebody gets who may open the project they are about. The others are for people without a role on it too: whoever is asked, or stands in for somebody. */

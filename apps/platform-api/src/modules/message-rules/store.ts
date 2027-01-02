@@ -272,7 +272,7 @@ interface HitRow {
 }
 /** The page says "10,000 or more" there: an exact number would take longer than the page itself. */
 export const MOST_COUNTED = 10_000
-const PLACE = /^(\d{1,16})_([0-9a-f-]{36})$/
+const PLACE = /^(\d{1,15})_([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/
 
 export interface HitsAsked {
   ruleId?: string | undefined

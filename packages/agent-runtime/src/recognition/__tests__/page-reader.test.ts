@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { zipFile } from '@nexgile/file-readers/testing/archive-file'
 import { madeUpPicture } from '@nexgile/text-recognition/testing'
+import { given } from '../../own-process/__tests__/of-windows.ts'
 import { pdfFile } from '../../testing/made-up-documents.ts'
 import { createPageReader, linesOf, type PageAnswer, type PageForm } from '../index.ts'
 
@@ -26,7 +27,7 @@ describe('the process', () => {
     delete process.env.MADE_UP_SECRET
     const { names, ...rest } = (answer as { read: unknown }).read as { names: string[] }
     expect(rest).toEqual({ order: order('pdf', 7), text: 'a picture' } as never)
-    expect(names.filter((name) => !/^(BUN_RUNTIME_TRANSPILER_CACHE_PATH|SystemRoot)$/.test(name))).toEqual([])
+    expect(given(names).filter((name) => name !== 'BUN_RUNTIME_TRANSPILER_CACHE_PATH')).toEqual([])
   })
 
   test('is ended when it takes too long, and by whoever ends the step', async () => {

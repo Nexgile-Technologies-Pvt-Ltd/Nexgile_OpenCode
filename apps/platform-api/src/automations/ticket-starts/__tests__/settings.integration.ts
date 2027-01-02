@@ -5,6 +5,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { TicketStartsDetails, TicketStartsList } from '@nexgile/platform-client'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import type { Answer } from '../../../../test/helpers/two-orgs.ts'
 import { add, choicesOf, closed, connect, drain, server } from '../../../trackers/__tests__/trackers-world.ts'
 import { set } from '../../../trackers/sync/__tests__/sync-world.ts'
@@ -106,6 +107,20 @@ describe('who and what is refused', () => {
     const seen = await list(P.editor)
     expect(seen).toMatchObject({ total: 1, mayChange: false })
     expect(seen.items.map((i) => i.name)).toEqual(['Web shop'])
+  })
+
+  test('RPL-9: a project whose system was switched off has no line and is not changed; opened again it is as it was', async () => {
+    const s = await shop({ on: { assigned: true, mentioned: false } })
+    const before = (await read(s.trackerId)).item
+    const turnOn = await switchOff(w.t.admin, A, project)
+    try {
+      expect(await list()).toMatchObject({ total: 0, items: [] })
+      expect((await app.call(P.owner, 'GET', settingsPath(s.trackerId))).status).toBe(404)
+      for (const body of [{ mentioned: true }, { assigned: false }]) expect((await app.call(P.owner, 'PATCH', settingsPath(s.trackerId), { ...body, version: before.version })).status).toBe(404)
+    } finally {
+      await turnOn()
+    }
+    expect((await read(s.trackerId)).item).toEqual(before)
   })
 
   test('wrong bodies change nothing', async () => {

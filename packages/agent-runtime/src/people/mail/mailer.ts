@@ -3,9 +3,10 @@
  * every other error is tried again. No error holds an address.
  */
 import { startOf } from '@nexgile/agent-spec/cut'
-import { mkdir, rename, writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import nodemailer from 'nodemailer'
+import { takePlace } from '../../own-process/take-place.ts'
 
 export interface Mail {
   /** The same for the same mail, also when it is sent twice: it becomes the `Message-ID`. */
@@ -195,7 +196,7 @@ const alone = ({ html = '', pictures = [] }: Mail): string => pictures.reduce((p
 async function writeWhole(file: string, is: string | Uint8Array): Promise<void> {
   const part = `${file}.${crypto.randomUUID()}.part`
   await writeFile(part, is)
-  await rename(part, file)
+  await takePlace(part, file)
 }
 
 /** For a developer's machine: each mail becomes a file in `folder`. Beside it stand its page when it has a design, and what goes along with it as `<id>-<name>`. */

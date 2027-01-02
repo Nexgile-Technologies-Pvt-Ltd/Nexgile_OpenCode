@@ -38,6 +38,11 @@ export interface WrittenPipeline {
   values: string[]
   /** The names of the fields that come back. */
   names: string[]
+  /**
+   * Those of them that MongoDB works out without dividing. It keeps 34 digits of a number and rounds the rest away without a word, so a large one that has all 34 may be nearly
+   * right only, and nobody gets it. Beside a sum of products stands the sum of their sizes without a sign: where that one is small enough, nothing was rounded on the way either.
+   */
+  counted: string[]
   /** A line of the answer, one value for each column of the question. Null: the condition of the question leaves it away. */
   read(cells: ReadonlyArray<string | null>): Array<string | null> | null
   /** What a question about all rows gives when there is none. Null: no line. */
@@ -149,7 +154,7 @@ export function writePipeline(question: CheckedQuestion, tables: ReadonlyMap<str
   const brief = briefOf(stages, question.limit).split('  ')
   // a list is taken apart by the step that reads the fields, which says nothing to a person
   brief.splice(look ? 1 : 0, 0, ...new Set(lists.map((list) => `$unwind ${withoutLists(list)}`)))
-  return { collection, stages, first: look, others: beside, values, names: lines.names, read: lines.read, nothing: lines.nothing, brief: brief.join('  '), way: wayOf(question, values, asking.most), early: lines.before.length === 0 ? null : { isWholeTo: !lines.isCut ? null : isList(first.as) || same.size > 1 ? 0 : ENOUGH_ROWS } }
+  return { collection, stages, first: look, others: beside, values, names: lines.names, counted: lines.counted, read: lines.read, nothing: lines.nothing, brief: brief.join('  '), way: wayOf(question, values, asking.most), early: lines.before.length === 0 ? null : { isWholeTo: !lines.isCut ? null : isList(first.as) || same.size > 1 ? 0 : ENOUGH_ROWS } }
 }
 
 /** The keys of another source are only looked for in the filter in front, where an index can help. What it lets through is not looked at again, and may be too much. */
@@ -228,6 +233,8 @@ interface Function {
   kind: FunctionKind
   /** The field with what it takes of each row. */
   of: string
+  /** Without the sign. */
+  isSize?: true
 }
 interface Outer {
   part: Part
@@ -268,11 +275,15 @@ class Lines {
   readonly isCut: boolean = false
   readonly stages: Stage[]
   readonly names: string[] = []
-  readonly read: WrittenPipeline['read']
+  readonly counted: string[] = []
+  readonly read:WrittenPipeline['read']
   readonly nothing: WrittenPipeline['nothing']
 
   private readonly functions: Function[] = []
   private readonly known = new Map<string, number>()
+  /** The sums of products, each with the name of its size. */
+  private readonly sizes = new Map<number, string>()
+  private readonly isCounted = new Set<string>()
   private readonly taken = new Map<string, string>()
   /** What each row has. */
   private readonly inner: { [name: string]: Part } = {}
@@ -285,7 +296,7 @@ class Lines {
 
   constructor(question: CheckedQuestion, rows: DocumentRows, before: Before | null) {
     this.rows = rows
-    const keys = question.keys.map((key) => { const name = this.own.add(nameOf(key)); this.inner[name] = this.keyOf(key); this.madeOf.set(name, fieldsOf(key)); return name })
+    const keys = question.keys.map((key) => { const name = this.own.add(nameOf(key)); this.inner[name] = this.keyOf(key); this.madeOf.set(name, fieldsOf(key)); if (key.kind === 'number' && isProduct(key.expr)) this.isCounted.add(name); return name })
     const asks = question.columns.map((column) => ('key' in column.from ? null : this.formula(column.from.formula)))
     // one line about all rows is there without a row too, so its condition is held against the numbers that come back
     const isOne = question.isGrouped && keys.length === 0
@@ -310,6 +321,7 @@ class Lines {
       return (cells: ReadonlyArray<string | null>) => numberRead(column, read((value) => cells[functionPlaces.get(value)!] ?? null), uses.isDivided, question.isPart)
     })
     for (const one of [...asks, keeps]) for (const index of one?.uses.functions ?? []) functionPlaces.set(index, place(this.functions[index]!.name, `$${this.functions[index]!.name}`))
+    for (const [index, size] of this.sizes) if (functionPlaces.has(index)) place(size, `$${size}`)
 
     const [sorts, by]: [Stage, Stage] = [{}, {}]
     ordered.forEach(({ part, mayBeEmpty, isDescending }, index) => {
@@ -341,6 +353,7 @@ class Lines {
       ...(question.isGrouped ? [{ $project: { _id: 0, ...Object.fromEntries(back) } }] : []),
     ]
     this.names = [...back.keys()]
+    this.counted = this.names.filter((name) => this.isCounted.has(name))
     const lineOf = (cells: ReadonlyArray<string | null>): Array<string | null> | null => (keeps && !keeps.read((value) => cells[functionPlaces.get(value)!] ?? null) ? null : readers.map((read) => read(cells)))
     this.read = lineOf
     const empty = this.names.map((name) => { const one = this.functions.find((own) => own.name === name); return one && (one.kind === 'min' || one.kind === 'max') ? null : '0' })
@@ -399,7 +412,7 @@ class Lines {
     const { kind, name } = one
     if (this.early.has(one)) return { [kind === 'count' ? '$sum' : `$${kind}`]: `$${name}` }
     if (kind === 'count') return { $sum: at === '' ? 1 : chosen(isThere(at), 1, 0) }
-    return kind === 'count_different' ? { $addToSet: at } : { [`$${kind}`]: at }
+    return kind === 'count_different' ? { $addToSet: at } : { [`$${kind}`]: one.isSize ? { $abs: at } : at }
   }
 
   /** The groups. With one number of different values there are two steps, so that no group has to remember all of its values at once. */
@@ -441,6 +454,13 @@ class Lines {
         : this.value(name, [of, when], () => only(() => (of ? this.rows.number(of) : { $literal: 1 })))
     const index = this.functions.push({ kind, of: taken, name: this.own.add(kind === 'count' || kind === 'count_different' ? 'count' : `${kind}_${name}`) }) - 1
     this.known.set(same, index)
+    if (of && ((kind === 'sum' && !isDivided(of)) || ((kind === 'min' || kind === 'max') && isProduct(of)))) this.isCounted.add(this.functions[index]!.name)
+    if (of && kind === 'sum' && isProduct(of)) {
+      const size = this.own.add(`sum_size_${name}`)
+      this.functions.push({ kind, of: taken, name: size, isSize: true })
+      this.isCounted.add(size)
+      this.sizes.set(index, size)
+    }
     return index
   }
   private formula(expr: Expr): ReadFormula {
@@ -483,6 +503,11 @@ class Lines {
     }
   }
 }
+const hasSign = (expr: Expr, op: '*' | '/'): boolean => (expr.kind === 'math' ? expr.op === op || hasSign(expr.left, op) || hasSign(expr.right, op) : expr.kind === 'minus' && hasSign(expr.of, op))
+/** What is divided is rounded in every database. */
+const isDivided = (expr: Expr): boolean => hasSign(expr, '/')
+/** Two numbers of 18 digits have a product of 36. Nothing else that a question does with one row makes so many out of few. */
+const isProduct = (expr: Expr): boolean => hasSign(expr, '*') && !isDivided(expr)
 /** The fields out of which a key is made. */
 const fieldsOf = (key: CheckedKey): string[] => (key.kind === 'field' || key.kind === 'part' ? [key.field] : key.kind === 'number' ? columnsIn(key.expr) : key.cases.flatMap(({ when }) => columnsIn(when)))
 const MATH = { '+': '$add', '-': '$subtract', '*': '$multiply' } as const

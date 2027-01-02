@@ -261,6 +261,8 @@ it** on the Workspaces page.
 - **Also for builds** (organisation secrets, off by default, shown with the switch `cloud.environments`): a build of an
   [environment](environments.md#secrets) may use it when its description names it. Whatever a build writes to its disk is in
   every workspace that starts from it, so each build is searched for these values before it is used.
+- **When one is missing**, the agent says its exact name and where to add it. It knows that a secret which is not set is nowhere in the
+  workspace, so it does not look for one in old commits or other repositories.
 - **Expires** (optional): from the start of that day workspaces no longer get the secret. The table shows it as
   "Expired: no longer given to workspaces".
 - **Add secret** never replaces one: if the name exists, even if someone else created it a moment ago, the dialog says

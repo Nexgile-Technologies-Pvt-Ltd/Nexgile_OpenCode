@@ -62,7 +62,7 @@ function Behind({ id, piece: { is, missing, says, by, deed }, isHere }: { id: st
   return (
     <div id={id} role="group" aria-label={t(is === 'held' ? 'studio.sentences.passages' : 'studio.sentences.about')} className="my-2 flex min-w-0 flex-col gap-2 rounded-md bg-sunken px-3 py-2 text-label-sm leading-normal" data-sentence-sources={sources.length}>
       {missing.length > 0 && <p className="wrap-anywhere">{t(deed ? 'studio.sentences.work.missing' : 'studio.sentences.missing', { missing: written(formatList(missing)) })}</p>}
-      {is !== 'held' && says !== '' && <p className="wrap-anywhere">{t('studio.sentences.says', { says: written(says) })}</p>}
+      {is !== 'held' && says !== '' && <p className="wrap-anywhere">{t(deed ? 'studio.sentences.work.says' : 'studio.sentences.says', { says: written(says) })}</p>}
       {isEmpty && <p className="text-secondary">{t(is === 'unknown' ? (isHere ? 'studio.sentences.notHereAbout' : 'studio.sentences.unknownAbout') : deed ? 'studio.sentences.work.nothing' : 'studio.sentences.nothingAbout')}</p>}
       {sources.map(([name, passages]) => (
         <div key={name} className="min-w-0">

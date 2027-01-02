@@ -16,6 +16,7 @@ import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { isMoment } from '../../http/moments.ts'
 import { packageFile } from '../projects/files.ts'
 import { conflict, givenEnv, type GivenEnv } from './env.ts'
 import { tellMaker, tellReporter } from './notices.ts'
@@ -92,11 +93,11 @@ const LISTS: Readonly<Record<GivenCheckList, { which(tx: Tx): ReturnType<Tx['fra
     at: (tx) => tx.fragment`p.ended_at`, oldestFirst: false,
   },
 }
-const CURSOR = /^(\d{4}-[0-9T:.Z-]{16,30}) ([0-9a-f-]{36})$/
+const CURSOR = /^(\S{20,30}) ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/
 
 async function listFor(tx: Tx, userId: string, list: GivenCheckList, after: string | undefined): Promise<GivenForCheckers> {
   const [, since, last] = after ? (CURSOR.exec(Buffer.from(after, 'base64url').toString()) ?? []) : []
-  if (after && !last) throw new ApiError('validation_failed', undefined, { details: [{ path: 'after', message: 'is not from this list' }] })
+  if (after && !(last && isMoment(since))) throw new ApiError('validation_failed', undefined, { details: [{ path: 'after', message: 'is not from this list' }] })
   const { which, at, oldestFirst } = LISTS[list]
   const beyond = !last ? tx.fragment`true` : oldestFirst ? tx.fragment`(date_trunc('milliseconds', ${at(tx)}), p.id) > (${since!}::timestamptz, ${last}::uuid)` : tx.fragment`(date_trunc('milliseconds', ${at(tx)}), p.id) < (${since!}::timestamptz, ${last}::uuid)`
   const order = oldestFirst ? tx.fragment`order by date_trunc('milliseconds', ${at(tx)}), p.id` : tx.fragment`order by date_trunc('milliseconds', ${at(tx)}) desc, p.id desc`

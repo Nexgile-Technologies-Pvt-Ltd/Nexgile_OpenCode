@@ -262,7 +262,7 @@ export const byFunction = action('by-function', {
   keySentAs: 'none',
   check: { read: oneOrder, expect: 'true' },
   limit: { sumOf: ({ input }) => input.amount, max: money('1.00', 'USD'), per: 'month', for: 'agent' },
-  approval: { when: 'never', reason: 'Nobody has to.' },
+  approval: { when: ({ input }) => input.amount.above('0.50'), by: LEAD, deadline: '1m', standIn: HEAD, inParts: { over: 'none', reason: 'Each one stands by itself.' } },
   ...TESTED,
 })
 
@@ -278,7 +278,10 @@ export const byTool = action('by-tool', {
   keySentAs: { header: 'X-Request-Id' },
   check: { read: oneOrder, expect: 'true' },
   limit: { countOf: 'actions', max: 1, per: 'case', for: 'workflow' },
-  approval: { when: ({ input }) => input.amount.is('1.00'), by: LEAD, deadline: '1m', standIn: HEAD },
+  approval: {
+    when: ({ input }) => input.amount.is('1.00'), by: LEAD, deadline: '1m', standIn: HEAD,
+    inParts: { sumOf: 'amount', over: money('10.00', 'USD'), within: '7d', same: ({ run, input }) => [run.caseId, input.amount], name: 'sums' },
+  },
   ...TESTED,
 })
 

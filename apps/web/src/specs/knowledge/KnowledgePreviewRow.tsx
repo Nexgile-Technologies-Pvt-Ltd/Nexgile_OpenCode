@@ -16,7 +16,8 @@ export interface KnowledgePreviewRowProps {
   locale: string
   busy: boolean
   problem: SpecsProblem | null
-  onReview(): void
+  /** Absent where nothing can be begun any more, in a project that can only be read. */
+  onReview?(): void
   onDiscard(): void
 }
 
@@ -43,9 +44,9 @@ export function KnowledgePreviewRow({ source, now, locale, busy, problem, onRevi
           </p>
         </div>
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-          <SecondaryButton className="min-h-9" aria-label={t(failed ? 'specs.knowledge.choose.whyOf' : 'specs.knowledge.choose.reviewOf', { source: source.name })} onClick={onReview} disabled={busy} data-knowledge-review="">
+          {onReview && <SecondaryButton className="min-h-9" aria-label={t(failed ? 'specs.knowledge.choose.whyOf' : 'specs.knowledge.choose.reviewOf', { source: source.name })} onClick={onReview} disabled={busy} data-knowledge-review="">
             {t(failed ? 'specs.knowledge.choose.why' : 'specs.knowledge.choose.review')}
-          </SecondaryButton>
+          </SecondaryButton>}
           <SecondaryButton className="min-h-9" aria-label={t('specs.knowledge.choose.discardOf', { source: source.name })} onClick={onDiscard} disabled={busy} data-knowledge-discard="">
             {t('specs.knowledge.choose.discard')}
           </SecondaryButton>

@@ -58,6 +58,9 @@ const MORE_ROWS = [
   // an agent is stopped, and its cases wait
   `insert into stopped_runs (area_id, run_id, step, stop_id, since) select r.area_id, r.id, 'held', s.id, now() from runs r join stops s on s.area_id = r.area_id and s.target = 'held-for-days'
     where r.area_id = 'finance' and r.parent_run_id is null and r.ended_at is null and r.workflow not like 'chat:%' on conflict do nothing`,
+  // where every part is on from the start (`all-parts.ts`), nobody has turned one on
+  like('area_settings', "(select * from area_settings where area_id = 'finance' order by number limit 1) t, generate_series(0, 4) k where not exists (select from area_settings where area_id = 'finance' and starts_with(name, 'parts.'))",
+    "jsonb_build_object('number', 3000000 + k, 'name', 'parts.flows', 'value', k % 2 = 0, 'replaces', case when k > 0 then 3000000 + k - 1 end, 'back_to', null)"),
   // five people leave, and a secret is given again and again
   like('area_events', "(select * from area_events where type = 'role.taken' limit 1) t, (select id, row_number() over () as n from people order by id limit 5) p", "jsonb_build_object('number', 900000 + p.n, 'details', jsonb_build_object('role', 'operator', 'person', p.id, 'hasLeft', true))"),
   like('area_events', "area_events t, generate_series(1, 60) k where t.type = 'connection.secret_stored'", "jsonb_build_object('number', 1000000 + t.number * 100 + k)"),

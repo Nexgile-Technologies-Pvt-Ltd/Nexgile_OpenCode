@@ -44,7 +44,7 @@ fields:
 
 | `agents_may` | An answer may |
 | --- | --- |
-| `show` | show its values, and give the average of a number: a list price has one |
+| `show` | show its values, and give the average of a number: a list price has one. A day also has one line for each month, quarter or weekday, unless the column is `personal` |
 | `group` | have one line for each of its values: "by region" |
 | `add_up` | add its values up. Only for numbers, and only when a sum means something: a list price has none. Without `show` beside it there are a sum and an average, and nobody sees a single value |
 | `join` | bring this table and another one together by it, along a [link](package-format.md#links) of the map |
@@ -342,7 +342,7 @@ FROM customer GROUP BY region
 - **An explanation that nobody looked at.** The map says of `state`: "void: entered by mistake, it does not count", and `count(*)` takes the void ones too, or a number of the company does that somebody approved before. The answer repeats what the map says and adds "Nothing here looks at that, and every row counts", with how many of these rows have each value. Write `WHERE state <> 'void'`, or put it into the `where` of the number. When all rows are meant, say so in the `description` of the number with the name of the column, such as "All jobs, whatever their state is". An explanation that takes no row away, such as "10: web, 20: shop", is never repeated, and neither is one of which most numbers of the table say it already.
 - **An amount in cents.** `net_ct`, "Net in cents" and "what was billed, in cents" say that the source keeps whole cents, and 11,414,244 looks like eleven million euros. What a question makes of such a column has the unit `cents` until it is divided by 100, as in `sum(net_ct) / 100`, and the answer adds "“net” is an amount in cents" where no unit stands beside it. This holds for a number of the company as well: one over cents with the unit "EUR" is shown in cents, and its page says what is wrong. `visit_ct` is a count, because its name says nothing of money. A limit is held against the same cents: "more than 10,000 euros" as `net_ct > 10000` begins at 100 euros. Ask tells it to the model once, and when it stays so, the answer says "“Net in cents” is held against 10,000 cents here, and that is 100 in the currency itself".
 - **What is taken off with `CASE`.** `sum(CASE WHEN kind = 'G' THEN -1 ELSE 1 END * net)` is how SQL usually takes credit notes off. It counts as `sum(net) - 2 * sum(net) FILTER (WHERE kind = 'G')`, which is the same also where `kind` is empty. Several `WHEN` are possible when each holds the same column against another value, so that no row is in two of them.
-- **A split that only the lines have.** "Turnover by product" is refused when the number goes over invoices, because an invoice has several products. The refusal names the table whose rows are parts of an invoice and have one product each (`invoice_line`, whose key begins with the number of the invoice), and its amount.
+- **A split that only the lines have.** "Turnover by product" is refused when the number goes over invoices, because an invoice has several products. The refusal names the table whose rows are parts of an invoice and have one product each (`invoice_line`, whose key begins with the number of the invoice), and writes the whole question with its amount, as far as the links go.
 - **A value that the question forgets.** The map says of `status`: "AN: an offer, no contract yet. ST: cancelled, the machine never went out", and `WHERE status <> 'AN'` keeps the cancelled ones. The answer repeats what the map says of `ST` and adds "Such rows count here too", with how many they are. Write `WHERE status NOT IN ('AN', 'ST')`. The other way round, `WHERE kind = 'R'` leaves out the credit notes, of which the map says "its amount is taken off": a sum then stands there with "Such rows are left out here, and nothing is taken off for them". Take them off, as in `sum(net) FILTER (WHERE kind = 'R') - sum(net) FILTER (WHERE kind = 'G')`. This is read from descriptions that name each value with a colon, a dash or an equals sign, or with "is" or "means", and it is silent about a value that the question names itself.
 - **A day that says what is over.** The map explains that `disposed_on` is the day on which a machine was sold, and `count(*)` takes the sold ones too. An answer that names no time and does not look there says that this day "says which ones are gone or over, and they count here too". Write `WHERE disposed_on IS NULL` when those that are still there are meant.
 - **An amount without a currency, beside a column that has one.** A system that keeps whole cents writes `12900` in `net_ct` and `CHF` in `currency`. A whole number has no currency in the map, so `sum(net_ct)` adds francs to euros. The answer says that the amount "is added up as it stands, whatever currency" that column names. The lines of an invoice have the currency of their invoice, and an answer that adds up lines says it of them too. Look which currencies there are, and change each amount with its rate inside of the sum, as in `sum(net_ct * rate)`, or take one currency. An answer that looks at the currency, or that takes an exchange rate, says nothing. Neither does one whose amounts are all in the same currency: the source is asked for that beside the question, and only when it gives no answer does the sentence stay.
@@ -521,6 +521,10 @@ select avg(turnover) from (select date_trunc('month', order_day) as month, turno
 select sum(share) from (select customer, 100 * turnover / sum(turnover) over () as share from order group by customer order by share desc limit 10)
 select median(net_amount) from order
 select max(turnover) from (select order_no, turnover from order group by order_no)
+select region, product, turnover from order group by region, product qualify rank() over (partition by region order by turnover desc) <= 3
+select customer, 100 * turnover / sum(turnover) over () as share from order group by customer qualify share > 5
+select region, place from (select region, rank() over (order by turnover desc) as place from order group by region) where region = 'South'
+select 100 * sum(turnover) filter (where place <= 10) / sum(turnover) from (select customer, turnover, rank() over (order by turnover desc) as place from order group by customer)
 ```
 
 | In a query | What it does |
@@ -529,6 +533,10 @@ select max(turnover) from (select order_no, turnover from order group by order_n
 | `… over (partition by region)` | out of the lines with the same region alone |
 | `… over (order by month)` | out of the lines up to this one. Lines with the same month count together |
 | `select avg(x) from (select …)`, or `with lines as (select …) select avg(x) from lines` | one number out of all lines. A `limit` inside takes the first ones of its order |
+| `rank() over (order by x desc)`, also `dense_rank` and `row_number`, with `partition by` or without | the place of each line. Two with the same value share one, also with `row_number`, and a line without a value has none |
+| `qualify …`, behind `having` | which lines stay, when all of them are there: the three best of each region, whoever has more than 5 % |
+| `select a, b from (select …) where …` | the same, around the lines. A column is held against a number, or against a name as it stands there. At most three `select` stand around one |
+| `sum(x) filter (where place <= 10)` around the lines | one number out of some of them, beside one out of all |
 | `median(x)`, `percentile_cont(0.5) within group (order by x)` | the middle one, or the average of the two in the middle. Alone it goes over the rows |
 
 - **All lines, or none.** When there are more lines than the read lets through, there is no number: an average of a part would be a wrong one. The answer then says to take a shorter time or larger groups.
@@ -539,7 +547,20 @@ select max(turnover) from (select order_no, turnover from order group by order_n
   answer says that each line counts the same (`packages/agent-spec/src/asked/same-weight.ts`). Not of sums or of how many there are.
 - **The largest order** is one number out of all orders, so the key of the order may stand inside also where it may only be shown. `select turnover from order order by turnover desc limit 1` would be the turnover of all orders
   together, so it is refused with the way to write it. In the cloud product one number can come out of up to 50,000 lines, in an agent out of as many as its read lets through.
-- Other functions over a window, such as `row_number`, `rank` and `lag`, are refused. For the first ones, sort and take `limit`. For a change, ask for both times in one line: `turnover filter (where during('this year'))`.
+- **A place among one line is refused.** `where region = 'South'` beside `rank()` would leave the South alone, and it would always come first. Its place is worked out among all regions, and the condition stands around them.
+- Other functions over a window, such as `lag` and `ntile`, are refused. For a change, ask for both times in one line: `turnover filter (where during('this year'))`.
+
+### Tables in between
+
+"The best product group in each region" names the customer and the product, and the lines of the orders lead to both, over the order. Whoever names a table in front of a column need not join it:
+
+```sql
+select customer.region, product.group, sum(order_line.pieces) from order_line group by 1, 2
+```
+
+- The tables in between are brought along as with `left join`, so no row is lost and none counts twice. The answer names them.
+- Only over the shortest way, and only where each row leads to at most one behind it. Where two ways are equally short, the map does not say which one is meant, and the answer asks for the `join`.
+- A column without its table is never looked for in another one. Somebody who writes `created_on` for orders that have no such day would get the day on which their customers were created. The answer says where there is one: `customer.created_on`.
 
 ### Days of the week, and months of every year
 
@@ -647,6 +668,36 @@ This was tried with a program that works the days out on its own, for each month
 Questions belong to the part `questions` of the Runtime. An administrator [turns it on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or whoever runs the Runtime writes `features: [questions]` in the [settings of the area](runtime.md#new-parts-of-an-area). Until then, a
 release with such a read is not active there.
 
+### The stock of each day, and the versions of a customer
+
+Two kinds of tables hold the same thing several times, and a sum over them looks right and is wrong. Nobody has to say in the map that a table is one of them: its key and the names of its columns say it.
+
+**How it stood on each day.** A table of the stock has a row for each product on each day, and one of the balances has a row for each account at the end of each month. Whoever adds them up counts the same
+pallet once for each day on which it stood there. So a sum takes the last day:
+
+| Question | What counts |
+|---|---|
+| `SELECT sum(pieces) FROM stock` | the last day up to today. What is planned for later does not stand there yet |
+| `… WHERE during(day, '2026-11')` | the last day of November that there is, also when it is the 27th |
+| `… GROUP BY date_trunc('month', day)` | the last day of each month |
+| `… WHERE day = '2026-11-03'` or `GROUP BY day` | each day by itself, as it is written |
+| `average(pieces)`, `max(pieces)`, `sum(pieces) / count(DISTINCT day)` | all days: an average or the highest stock |
+| `SELECT product FROM stock WHERE pieces = 0` | the last day too, so "what has run out?" is about today |
+
+It is the last day among the rows that the person may see. The answer says so, with the day: "Each row of "Stock" says how it stood on one day, so the days are not added up. The last day that there is counts:
+2026-12-14." A number of the map counts the same way, in an answer, on its page, and beside its known answer, also when it is made of several sources.
+
+- **How it is known.** The key has one day, or the table has one that is called "snapshot", "month end" or "Stichtag". And a name says that the amount stands there: stock, level, balance, backlog, headcount and
+  their like, in the nine languages of the product. What came in or went out on a day is added up as before: "sales", "pieces received", "change of the stock". So is every amount of which no name says anything.
+- **What is not known.** A table with the year and the month as two numbers in place of a day, and one with a time of day for each reading.
+- **MongoDB and apps** cannot find the last day by themselves. The model is told to name one day, or to ask for a line for each day.
+
+**From when until when something held.** The customers of a data warehouse have a new row each time that one moves, with a key of its own, and the number of the customer stands beside it. The model reads
+which columns say from when until when a row held, and how it is today: `carrier.is_current`, or the two days. When nothing in the question chooses a time, the answer says that every row counts.
+A join to such a table counts each amount once when its condition leaves one version: the one of today, the one without an end, or the one of a day (`c.valid_from <= b.billed_on AND (c.valid_to IS NULL OR c.valid_to > b.billed_on)`).
+
+A model that writes SQL itself, for a database that no map describes, reads the same beside the comment of the table.
+
 ### Up to when a table goes
 
 A warehouse or a copy is often filled at 02:00, once a week, or when the month is closed, and some nights the filling fails. "How much did we sell today?" then gets a 0 that is right for the database and
@@ -660,8 +711,8 @@ wrong for the person. So when a question asks for days up to today, or for days 
   days, such as those of an invoice run, up to two more questions look at the days before. In an answer with a line for each month or
   week, the last line counts as such a time. "This month" and "the month before" in one question are two of them.
 - **Which day counts** is the field by which the question chooses its rows or makes its lines, such as the day of the order. Of a field for which there are rows behind today, such as a day of delivery, nothing is
-- **A list that keeps a row for each time** says nothing of it: the addresses of partners, each from a day until another one. The newest "valid from" is the day on which somebody moved last, and no day up to which the table goes.
   said: people plan with it. What another table of the question lacks is not said either, unless the question names a day of it.
+- **A list that keeps a row for each time** says nothing of it: the addresses of partners, each from a day until another one. The newest "valid from" is the day on which somebody moved last, and no day up to which the table goes.
 - **Whose rows.** They are those that the person may see, and the sentence says so when that is not all of them.
 - **What it costs.** One more small question, for the newest 100 values of one column within a year. An index on the day answers it at once. Its answer is kept, so a table that is up to date is asked again
   after an hour at the earliest, or when the newest row is too old for a question. It has two seconds (ten in a warehouse) and the limits of the connection. When it does not get through, the
@@ -827,6 +878,8 @@ fields:
 - **A field is read by what the map says it is.** One document has `total` as a number, the next one as the text `"1204.50"`: both count. A day can be a `Date`, or a text such as
   `2027-03-04`. What cannot be read so, such as `03.04.2027` for a day or "n/a" for an amount, is an empty value, and never an error or a guess.
 - Text without a letter, `null` and a field that is not there are all the same: empty.
+- **A number has 34 digits at most.** MongoDB rounds away what is behind them and does not say so. A sum or a product that is so large that one of its first twelve digits
+  behind the point could be lost is refused, and nobody gets one that is nearly right. It takes two amounts of 17 digits each to come there.
 - A list inside of documents is for questions. [A read with its own call](databases.md#databases-of-documents) takes the documents, and reads `lines.sku` as a list.
 
 **A draft** comes from the documents, because MongoDB has no list of its fields. The Runtime looks at up to 1,000 of them, the oldest and the newest ones, and at the rule for

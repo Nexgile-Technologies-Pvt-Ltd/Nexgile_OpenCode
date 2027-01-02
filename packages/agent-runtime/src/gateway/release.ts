@@ -9,7 +9,7 @@ import type { CheckedExpression, CheckedTemplate, CheckedValue, RunPersonField }
 import { checkPlace, type Place, placesOfAction } from '@nexgile/agent-spec/places'
 import { isForVisitors, type PublicAgent } from '@nexgile/agent-spec/public-agents'
 import {
-  type Action, type AgentPackage, type ConnectionKind, connectionsOfRead, type CountLimit, type DataSchema, type DocumentUse, durationMs, limitsOf, mayFindNothing, type NeededApproval, needsApproval, type ObjectData, promptReadsOf, type Read, type SumLimit,
+  addedUpIn, type Action, type AgentPackage, type ConnectionKind, connectionsOfRead, type CountLimit, type DataSchema, type DocumentUse, durationMs, limitsOf, mayFindNothing, type NeededApproval, needsApproval, type ObjectData, promptReadsOf, type Read, type SumLimit,
   isAppCall, personFieldsOf, thingsSearched, personIn, personNeededBy, type ToolKind, toolOf, useOf, walkSteps,
 } from '@nexgile/agent-spec/schema'
 import type { ClassDesk } from '../classes/index.ts'
@@ -87,6 +87,17 @@ export interface PreparedLimit {
   name: string
 }
 
+/** What goes out without a yes is added up, and a person is asked when it is too much together (`approval.in_parts`). */
+export interface PreparedParts {
+  amount: CheckedExpression
+  same: CheckedTemplate[]
+  currency: string | null
+  over: string
+  withinMs: number
+  /** Of the sum: actions with the same one are added up with each other. */
+  name: string
+}
+
 export interface PreparedAction extends Tool {
   kind: 'action'
   id: string
@@ -97,7 +108,7 @@ export interface PreparedAction extends Tool {
   takesKey: boolean
   limits: PreparedLimit[]
   /** Null: the package needs none. */
-  approval: { asks: NeededApproval; when: CheckedExpression | 'always'; words: ReadonlyMap<string, CheckedTemplate> } | null
+  approval: { asks: NeededApproval; when: CheckedExpression | 'always'; parts: PreparedParts | null; words: ReadonlyMap<string, CheckedTemplate> } | null
   check: { read: PreparedRead; with: CheckedValue | null; expect: CheckedExpression; times: CheckedExpression | null; lateMs: number | null }
 }
 
@@ -332,6 +343,7 @@ export class PreparedRelease {
     const isList = Array.isArray(action.limit)
     const names = limitNames(this.name, id, limitsOf(action))
     const limits = limitsOf(action).map((limit, index): PreparedLimit => ({ limit, name: names[index]!, amount: 'sum_of' in limit ? at(isList ? `limit.${index}.sum_of` : 'limit.sum_of', 'expression') : null }))
+    const added = addedUpIn(action.approval)
     const late = action.check.late ?? factsOfCall(action.call, this.connection(action.connection))?.late
     return {
       kind: 'action',
@@ -352,6 +364,10 @@ export class PreparedRelease {
       approval: needsApproval(action.approval)
         ? {
             asks: action.approval, when: action.approval.when === 'always' ? 'always' : at('approval.when', 'expression'),
+            parts: added && {
+              amount: at('approval.in_parts.sum_of', 'expression'), same: added.same.map((_, index) => at(`approval.in_parts.same.${index}`, 'template')),
+              currency: added.currency ?? null, over: added.over, withinMs: durationMs(added.within)!, name: `${this.name}/${added.name === undefined ? `action:${id}` : `name:${added.name}`}`,
+            },
             words: new Map([...places.keys()].flatMap((path) => (/^approval\.(?:mail|outside)\./.test(path) ? [[path.slice('approval.'.length), at(path, 'template')] as const] : []))),
           }
         : null,

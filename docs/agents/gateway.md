@@ -26,7 +26,7 @@ The code is `packages/agent-runtime/src/gateway`, and the ledger is `packages/ag
 | 6. Questions of the system | A person did not want to answer what the system [asked back](mcp.md#a-server-that-asks-back), or nobody did in time. While the question is open, the result is `needs_access` | `not_answered` |
 | 6. Proof | The result of the read says something about a person, and the [visitor](public-agents.md#something-about-a-person-needs-a-proof) for whom the agent works has not yet proven that it is them. The system was asked, but nobody gets the result, it stands in no record, and whether there is such an entry is said to nobody | `needs_proof` |
 | 7. Key | It was done before: the first result comes back, and nothing else happens. The same key with another input is refused. [After a restore](restore.md) the business system is asked too, and what it does not show waits for an operator with the result `needs_access` | `key_reused` |
-| 8. Approval | The package wants one, or a check of the content does, or [the system itself](approvals.md#what-a-system-asks-for-by-itself), such as for a post that everybody can see, or the action rests on [documents](knowledge.md#before-something-is-done) that nobody has held to approved ones: the result is `waiting`. With the approval, the request begins at check 1 again | `approval_refused` |
+| 8. Approval | The package wants one, also because [several small ones are a large one together](approvals.md#a-large-amount-in-small-parts), or a check of the content does, or [the system itself](approvals.md#what-a-system-asks-for-by-itself), such as for a post that everybody can see, or the action rests on [documents](knowledge.md#before-something-is-done) that nobody has held to approved ones: the result is `waiting`. With the approval, the request begins at check 1 again | `approval_refused` |
 | 9. Data | [What the decision rests on](observations.md) is read again and has changed, or cannot be read any more. Of documents, the version and the [approval](knowledge.md#before-something-is-done) are asked for | `data_changed` |
 | 9. Data | Somebody of the company [has answered the customer already](observations.md#when-somebody-else-has-answered-the-customer), and whoever decides here has not read it. Where nobody can read it again, a person decides: the result is `waiting` | `data_changed` |
 | 9. Data | The read, or the connection it goes through, is stopped, so nobody can look | `stopped` |
@@ -158,7 +158,7 @@ A limit counts a sum in one currency, or the number of actions, for each hour, d
 - The amount is taken before the call. Only a proven failure gives it back; an `unknown` attempt keeps it.
 - Another currency than that of the limit is refused. Nothing is converted.
 - An amount below zero is refused, so nobody makes room with it. This is found before a person is asked for an approval, and so is another currency.
-- Each action has counters of its own. Two actions that call the same thing do not share one.
+- Each action has counters of its own. Two actions that call the same thing do not share one. What goes out [without a yes](approvals.md#a-large-amount-in-small-parts) can be added up over several actions, and then a person is asked.
 - An action that is taken back does not give its amount back.
 - `for: person` needs a person, and is refused without one.
 

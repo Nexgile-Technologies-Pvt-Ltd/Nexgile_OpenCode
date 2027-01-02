@@ -3,7 +3,7 @@ import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
 import { costOfEach, expectedCost, judgingRoles, type JudgeResult, withLast } from '@nexgile/agent-spec/judges'
 import { oneAgentOf } from '@nexgile/agent-spec/one-agent'
 import { packPackage } from '@nexgile/agent-spec/release'
-import { type AgentPackage, type PackageTest, testedBy } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, dateProblem, momentProblem, type PackageTest, testedBy } from '@nexgile/agent-spec/schema'
 import { comparedLevels, type TestReportFile, writeReport } from '@nexgile/agent-spec/test-report'
 import type { Call, Command, Result, Surroundings } from '../command.ts'
 import { runsCode } from '../dev/boxes.ts'
@@ -46,6 +46,7 @@ export const test: Command = {
     runs: { value: '<number>', says: 'How often each test runs. A model answers differently each time, so 3 and more say something. Without it: 1, and 3 to compare.' },
     'at-once': { value: '<number>', says: 'How many run at the same time. Without it: 20.' },
     minutes: { value: '<number>', says: 'How long one test may take. Without it: 5.' },
+    at: { value: '<day>', says: 'Run every test that does not say what day it is as if it were this one, such as 2028-02-29. With a time: 2028-02-29T23:58:00Z.' },
     with: { value: '<package>', many: true, says: 'Another package whose flows or agents this one uses, a folder or an archive. It runs too, where a test has no answer in its place.' },
     before: { value: '<package>', says: 'The version that is in use now, as a folder or an archive. It runs the same tests, and the two are compared.' },
     against: { value: 'one-agent', says: 'Let one agent alone run the same tests too, in the place of all that work on a case, and compare the two.' },
@@ -72,6 +73,7 @@ A test that could not run has not passed: then nobody knows. The log of the Runt
     { line: 'ANTHROPIC_API_KEY=... nexgile-agents test', says: 'Runs every test of the package in this folder, with a small model of Anthropic.' },
     { line: 'nexgile-agents test refund --only above-the-limit --runs 5', says: 'One test, five times.' },
     { line: 'nexgile-agents test refund --before refund-1.0.0.release.tar.gz', says: 'Is the new version better than 1.0.0, worse, or can nobody tell?' },
+    { line: 'nexgile-agents test refund --at 2028-02-29', says: 'Are the tests still green on another day? So you know it before that day comes.' },
     { line: 'nexgile-agents test new-offer --with ../credit-check', says: 'With the other package that it uses, in place of a double.' },
     { line: 'nexgile-agents test complaints --against one-agent', says: 'Is it worth it that several agents and steps work together?' },
     { line: 'nexgile-agents test refund --report refund.report.json --before refund-1.0.0.release.tar.gz --by person:mia@acme.test', says: 'The runs before a release, and the report for "sign".' },
@@ -90,6 +92,8 @@ A test that could not run has not passed: then nobody knows. The log of the Runt
     const numbers = numbersIn(call)
     const isForRelease = options.report !== undefined || options.before !== undefined
     if (isForRelease && lists.only) throw wrongUse('--only does not go together with --report or --before: a release needs every test.')
+    if (options.at !== undefined && isForRelease) throw wrongUse('--at does not go together with --report or --before: a release needs the tests as they stand in the package.')
+    const at = options.at === undefined ? [] : ['--at', momentOf(options.at)]
     if (options.by !== undefined && options.report === undefined) throw wrongUse('--by belongs to --report: it stands in the report.')
     const reportPath = options.report === undefined ? null : resolve(around.cwd, options.report)
     if (reportPath !== null && !project) assertBeside(folder, reportPath, around, 'the report')
@@ -117,7 +121,7 @@ A test that could not run has not passed: then nobody knows. The log of the Runt
       const packages = [{ name: 'package.tar.gz', files }, ...(before ? [{ name: 'before.tar.gz', files: before.files }] : []), ...others.map(({ files }, at) => ({ name: `with-${at + 1}.tar.gz`, files }))]
       await writeWhole(packages.map(({ name, files }) => ({ path: place.path(name), bytes: packed(files), secret: true })), 'replace', () => place.show(''))
       const args = [
-        '--package', 'package.tar.gz', ...numbers,
+        '--package', 'package.tar.gz', ...numbers, ...at,
         ...(alone ? ['--against', 'one-agent', ...(options.runs === undefined ? ['--runs', String(RUNS.against)] : [])] : []),
         ...(lists.only ? chosen.flatMap(({ id }) => ['--only', id]) : []),
         ...others.flatMap((_, at) => ['--with', `with-${at + 1}.tar.gz`]),
@@ -140,6 +144,14 @@ function numbersIn({ options }: Call): string[] {
     if (!/^[1-9]\d{0,3}$/.test(given) || Number(given) > most) throw wrongUse(`--${name} is a number from 1 to ${most}.`)
     return [`--${name}`, given]
   })
+}
+
+/** A day alone is its noon: then it is the same day nearly everywhere. */
+function momentOf(given: string): string {
+  const moment = given.includes('T') ? given : `${given}T12:00:00Z`
+  const problem = given.includes('T') ? momentProblem(given) : dateProblem(given)
+  if (problem) throw wrongUse(`--at is a day, or a day with its time and time zone. ${problem}`)
+  return moment
 }
 
 const sayTested = (one: Parameters<typeof testedBy>[0]): string => {

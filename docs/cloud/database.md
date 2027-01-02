@@ -24,6 +24,12 @@ same port and runs `bun run db:migrate` for you. Port 5442 keeps clear of a Post
 The image is the official `postgres:16-trixie` with the extension pgvector. A PostgreSQL 16 without it works too, only
 without [search by meaning](#search-by-meaning).
 
+**Another major version of PostgreSQL** needs work on the search first. From 18 on, PostgreSQL finds the stem of some words in another way: of 63 of the 8,282 German words that stand in the
+web app, such as "aktuelle" and "überwachungssystem", and of 2 of the 5,120 English ones ("added", "adding"); of none of some 7,000 words each in French, Spanish, Italian and Portuguese
+(compared on 2 January 2027, 16 with 18). The passages keep their words as the version of before has cut them. So after the change a question would not find such a word in an older passage,
+until each passage is read again: the job `search.languages` does that for those whose `search_configs` is null, and a dump that is restored writes the generated `tsv` anew, which
+`pg_upgrade` does not. One line of `search-languages.integration.ts` expects what 16 does.
+
 In `development` and `test`, `db:migrate` creates the database when it is missing and lets `nexgile_app` log in
 with the local password `nexgile-dev`. With a superuser `DATABASE_URL` (the container's `nexgile` user), the service
 then runs every tenant query as `nexgile_app`. A superuser bypasses even forced row-level security, so isolation bugs

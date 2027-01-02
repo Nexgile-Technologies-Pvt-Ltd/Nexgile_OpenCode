@@ -9,7 +9,7 @@ import type { Notifier } from '../notifications/notify.ts'
 import type { Lifecycle } from '../lifecycle.ts'
 import type { Logger } from '../observability/logger.ts'
 import type { Gauge } from '../observability/metrics.ts'
-import { peopleToTell } from '../specs/authz.ts'
+import { ofClosedProject, peopleToTell } from '../specs/authz.ts'
 
 /** Failed runs in a row after which the organisation's Owners and Admins are told. */
 export const SYNC_FAILED_RUNS_TOLD = 3
@@ -49,7 +49,7 @@ export async function tellWithdrawal(tx: OrgTx, notifier: Notifier, sourceId: st
  * How late the worst source is, in seconds: since when its next good sync is due, 0 when none is late. A good sync is due
  * one interval after the last one, after the source was made or went on after a pause, and after an open run last listed a
  * page or copied a file, so a long first sync that moves is not late. Paused sources do not count, nor those of an
- * organisation that is deleted, suspended or has the sync switched off.
+ * organisation that is deleted, suspended or has the sync switched off, nor those of a project that was archived or can only be read.
  */
 export async function latestSource(db: Pick<Db, 'system'>, enabled: (orgId: string) => boolean, now: Date): Promise<number> {
   const rows = await db.system(
@@ -59,7 +59,7 @@ export async function latestSource(db: Pick<Db, 'system'>, enabled: (orgId: stri
         max(extract(epoch from ${now}::timestamptz - greatest(s.created_at, s.synced_at, s.sync_began_at, r.progressed_at)) - s.sync_every_minutes * 60)::float8 as late
       from knowledge_sources s join organizations o on o.id = s.org_id
         left join knowledge_sync_runs r on r.org_id = s.org_id and r.source_id = s.id and r.finished_at is null
-      where s.next_sync_at is not null and s.state = 'active' and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null
+      where s.next_sync_at is not null and s.state = 'active' and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and not ${ofClosedProject(tx, tx.fragment`s.org_id`, tx.fragment`s.project_id`)}
       group by s.org_id`,
     { name: 'knowledge.sync.late' },
   )

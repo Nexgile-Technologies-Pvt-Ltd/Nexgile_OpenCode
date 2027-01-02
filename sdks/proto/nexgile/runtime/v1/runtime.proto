@@ -1205,8 +1205,9 @@ message Approval {
   // One of: not_proven, failed.
   optional string mail_sender = 64;
   repeated TwoWay two_ways = 65;
-  repeated Answered answered = 66;
-  bool is_answer = 67;
+  InParts in_parts = 66;
+  repeated Answered answered = 67;
+  bool is_answer = 68;
 
   message Limit {
     string name = 1;
@@ -1405,6 +1406,19 @@ message Approval {
   message TakenBack {
     optional string person = 1;
     string at = 2;
+  }
+
+  message InParts {
+    Before before = 1;
+    string over = 2;
+    optional string currency = 3;
+    repeated string same = 4;
+
+    message Before {
+      string sum = 1;
+      int64 count = 2;
+      optional string since = 3;
+    }
   }
 
   message FarAbove {

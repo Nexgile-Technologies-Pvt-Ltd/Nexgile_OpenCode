@@ -6,6 +6,8 @@ on with everything that it has made. Nobody has to write a program for it, and y
 **What runs in your own network goes on.** A [Runtime](../agents/README.md) that you run does its work without Studio: its releases, its runs, its record and its Console are in your
 database. It only hears of no new release any more.
 
+**Only a part of the company goes,** and the others stay? Then do nothing of this page: [A part of the company goes to somebody else](../agents/part-of-a-company.md).
+
 ## In this order
 
 1. **An Owner or Admin:** look in Studio, under **Access to projects**, at **Projects that you don't see**, and give yourself access to what has to come along. [Who may see a project](../agents/project-members.md) says how. What you may not open is not in your export, and the list of its `manifest.json` says how much that is.

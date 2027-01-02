@@ -680,7 +680,7 @@ export function createFreshdesk(around: Around): AppService {
     state: () => ({
       tickets: tickets.filter(({ deleted }) => !deleted).map(({ html: body, custom, messages, requester, responder, group, company, status, deleted: _, ...ticket }) => ({
         ...ticket, status: statusName(status), text: readable(body), customer: contactOf(requester)!.email, assignee: agentOf(responder)?.email ?? null, group: GROUPS.find(({ id }) => id === group)?.name ?? null, company: companies.find(({ id }) => id === company)?.name ?? null,
-        fields: Object.fromEntries(custom), messages: messages.map(({ id, author, html: said, isPrivate, incoming, at }) => ({ id, from: agentOf(author)?.email ?? contactOf(author)?.email ?? null, text: readable(said), isPublic: !isPrivate, incoming, at })),
+        fields: Object.fromEntries(custom), messages: messages.map(({ id, author, html: said, isPrivate, incoming, at }) => ({ id, from: agentOf(author)?.email ?? contactOf(author)?.email ?? null, text: readable(said), html: said, isPublic: !isPrivate, incoming, at })),
       })),
       deleted: tickets.filter(({ deleted }) => deleted).map(({ id }) => id),
       mails,

@@ -11,7 +11,7 @@ import { type AmongKeys, inPortions, type Source } from '../index.ts'
 
 const typeOf = (fields: Columns, name: string): { kind: 'text' | 'decimal' | 'boolean' | 'date' | 'moment'; type: string } => {
   const field = fields[name]!
-  if (field.type === 'integer') return { kind: 'decimal', type: 'bigint' }
+  if (field.type === 'integer') return { kind: 'decimal', type: 'decimal(19, 0)' }
   if (field.type === 'boolean') return { kind: 'boolean', type: 'boolean' }
   const format = field.type === 'string' ? field.format : undefined
   return format === 'decimal' ? { kind: 'decimal', type: 'decimal(38, 4)' } : format === 'date' ? { kind: 'date', type: 'date' } : format === 'date-time' ? { kind: 'moment', type: 'timestamp' } : { kind: 'text', type: 'varchar' }

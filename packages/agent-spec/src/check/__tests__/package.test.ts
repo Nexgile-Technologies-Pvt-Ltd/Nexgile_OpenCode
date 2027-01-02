@@ -29,7 +29,7 @@ describe('good packages', () => {
 describe('several mistakes', () => {
   test('two in one place are both shown', () => {
     // the same line: the wrong key and no approval; the same file: no limit
-    expect(codes('refund', swap(BOOK, 'key: ["${run.caseId}", "${input.invoiceId}"]', 'key: [refund]'), swap(BOOK, 'state: approved', 'state: draft'))).toEqual([`KEY_NOT_UNIQUE ${BOOK} key`, `WRITE_NOT_APPROVED ${BOOK} state`])
+    expect(codes('refund', swap(BOOK, 'key: ["${input.invoiceId}"]', 'key: [refund]'), swap(BOOK, 'state: approved', 'state: draft'))).toEqual([`KEY_NOT_UNIQUE ${BOOK} key`, `WRITE_NOT_APPROVED ${BOOK} state`])
     // one step: no way out, no policy
     const step = codes('refund', swap(REFUND, '            action: book-refund\n', '            action: send-back\n'), write('ontology/actions/send-back.yaml', text(good('refund').get(BOOK)).replace('id: book-refund', 'id: send-back').replace('title: Book a refund', 'title: Send the money back').replace('state: approved', 'state: draft')))
     expect(step).toEqual(['WRITE_NOT_APPROVED ontology/actions/send-back.yaml state', `WRITE_WITHOUT_RULE ${REFUND} steps[3].branches[0].steps[0].action`])
@@ -47,7 +47,7 @@ describe('several mistakes', () => {
 
   test('a forgotten decision hides nothing else in its file', () => {
     const none = swap(BOOK, 'limit: { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }\napproval: { when: "decimal(${input.amount}) > 500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head }\n', '')
-    expect(codes('refund', none, swap(BOOK, 'key: ["${run.caseId}", "${input.invoiceId}"]', 'key: [refund]'), swap(BOOK, "'booked'", "'done'"))).toEqual([
+    expect(codes('refund', none, swap(BOOK, 'key: ["${input.invoiceId}"]', 'key: [refund]'), swap(BOOK, "'booked'", "'done'"))).toEqual([
       `WRITE_WITHOUT_APPROVAL_CHOICE ${BOOK} approval`,
       `WRITE_WITHOUT_LIMIT ${BOOK} limit`,
       `KEY_NOT_UNIQUE ${BOOK} key`,

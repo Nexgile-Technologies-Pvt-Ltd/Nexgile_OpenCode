@@ -17,6 +17,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, s
 import { FIGMA_LIMITS } from '@nexgile/platform-client'
 import { moveBy, type FigmaNode } from '../../../../test/fakes/fake-figma.ts'
 import { answeredOrWaiting, oneAfterTheOther } from '../../../../test/helpers/at-once.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { useShownSourcesSwitch } from '../../source-changes/switch.ts'
 import { storeFrame } from '../store.ts'
 import * as world from './frames-world.ts'
@@ -865,6 +866,27 @@ describe('files and connections', () => {
     expect(await add(file.link('1:1'))).toEqual([409, 'conflict', 'already_there'])
     await call(P.owner, 'POST', orgPath(`/knowledge-connections/${connectionId}/pause`))
     expect(await add(newFile().link('1:1'))).toEqual([409, 'conflict', 'connection_paused'])
+  })
+
+  test('RPL-9: a project whose system was switched off takes no file and asks for none; a file can be taken off, and the others go on once it is open again', async () => {
+    const { connectionId, file, pay, doc } = await shown()
+    const empty = await choose(connectionId, newFile('Empty'))
+    file.change(wordsIn(pay, 'Pay now'), { characters: 'Buy now' })
+    const turnOn = await switchOff(world.w.t.admin, A, world.project)
+    try {
+      world.server.forget()
+      for (const who of [P.owner, P.editor]) expect([(await call(who, 'POST', ofProject('/files'), { connectionId, link: newFile().link('1:1') })).status]).toEqual([403])
+      expect(errorOf(await call(P.owner, 'POST', ofProject('/files'), { connectionId, link: newFile().link('1:1') }))).toEqual([403, 'forbidden', 'project_read_only'])
+      for (let day = 0; day < 3; day++) expect(await nextDay()).toEqual({})
+      expect(world.server.requests).toBe(0)
+      expect((await states(doc))['1.1']).toBe('same')
+      expect((await view()).files).toHaveLength(2)
+      expect((await call(P.owner, 'DELETE', ofProject(`/files/${empty.id}`))).status).toBe(204)
+    } finally {
+      await turnOn()
+    }
+    expect(await run()).toEqual({ read: 1 })
+    expect((await states(doc))['1.1']).toBe('changed')
   })
 
   test('at most so many files in a project, also when they come at once', async () => {

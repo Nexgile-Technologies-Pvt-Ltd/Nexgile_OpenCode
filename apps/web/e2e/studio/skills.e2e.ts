@@ -18,6 +18,7 @@ import { budgetCounts, percentile } from '../support/perf.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
+import { literal, systemSql } from '../specs/support/chat-turns.ts'
 import { rawZip } from './support/as-file.ts'
 import { makeProject, projectPath, type TextFile } from './support/projects.ts'
 import { filesOf } from './support/releases.ts'
@@ -466,6 +467,43 @@ test('from a repository, as it is at one commit; GitHub that does not answer lea
   await window.getByLabel(en('studio.skills.takeIn.ref'), { exact: true }).fill('no-such-branch')
   await window.locator('[data-git-look]').click()
   await expect(window.locator('[data-skill-refused]')).toHaveText(en('studio.skills.refused.noRef'))
+})
+
+test('a repository that is not among the first hundred is found by its name, and stays chosen while another one is looked for', async ({ page, org, fakeGithub }) => {
+  const { repositories: [connected] } = await fakeGithub.installApp(org)
+  const { fullName: repository, id: repositoryId } = connected!
+  await fakeGithub.pushCommit(repository, { 'skills/refund-letters/SKILL.md': LETTERS['SKILL.md'] as string }, 'A skill')
+  // the newest stand first in the list, and the one with the skill is the oldest
+  await systemSql([
+    `update repositories set pushed_at = now() - interval '1 year' where id = ${literal(repositoryId)}`,
+    `insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at, pushed_at)
+       select gen_random_uuid(), org_id, installation_id, provider, 'many-' || n || '-' || external_id, 'many/one-' || n, default_branch, true, html_url, clone_url, now(), now() from repositories, generate_series(1, 110) n where id = ${literal(repositoryId)}`,
+  ])
+  await openList(page, org)
+  await page.locator('[data-skill-git]').click()
+  const window = page.locator('[data-settings-dialog="studio-skill-git"]')
+  const choice = (id: string) => window.locator(`[data-choose-repository] option[value="${id}"]`)
+  const search = window.locator('[data-search-repositories]')
+  await expect(window.locator('[data-choose-repository] option')).toHaveCount(101)
+  await expect(choice(repositoryId)).toHaveCount(0)
+  await search.fill('nothing is called this')
+  await expect(window.locator('[data-choose-repository] option')).toHaveCount(1)
+  await search.fill(repository)
+  await expect(choice(repositoryId)).toHaveCount(1)
+  await window.locator('[data-choose-repository]').selectOption(repositoryId)
+  await search.fill('many/one-7')
+  await expect(window.locator('[data-choose-repository] option').filter({ hasText: 'many/one-77' })).toHaveCount(1)
+  await expect(window.locator('[data-choose-repository]')).toHaveValue(repositoryId)
+  // Enter in the search looks for nothing in the repository
+  await search.press('Enter')
+  await expect(window.locator('[data-git-look]')).toHaveAttribute('aria-busy', 'false')
+  await expectAccessible(page)
+  await shot(page, 'git-many')
+  await window.getByLabel(en('studio.git.form.folder'), { exact: true }).fill('skills')
+  await window.locator('[data-git-look]').click()
+  await expect(page.locator('[data-found-skills="1"]')).toBeVisible()
+  await page.locator('[data-take-in-send]').click()
+  await expect(page.locator('[data-found-outcome="in"]')).toHaveCount(1)
 })
 
 test('for one of two projects with one title: both say when they were changed last and by whom, before and after the choice', async ({ page, org }) => {

@@ -77,7 +77,7 @@ export const bookRefund = action('book-refund', {
   output: { refundId: 'text' },
   // money that is gone does not come back by itself
   effect: 'final',
-  key: ({ run, input }) => [run.caseId, input.invoiceId],
+  key: ({ input }) => [input.invoiceId],
   keySentAs: { header: 'Idempotency-Key' },
   check: { read: getRefund, expect: ({ output }) => output.status.is('booked') },
   limit: { sumOf: 'amount', max: money('5000.00', 'EUR'), per: 'day', for: 'agent' },

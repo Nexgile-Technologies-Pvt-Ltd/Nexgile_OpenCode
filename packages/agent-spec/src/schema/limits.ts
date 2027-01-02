@@ -210,6 +210,10 @@ export const PACKAGE_LIMITS = {
   keyValues: 200,
   /** Limits of one action. */
   limitsOfAction: 5,
+  /** What says which small actions belong together for an approval. */
+  fieldsOfSame: 5,
+  /** The longest time over which small ones are added up. */
+  addedUpDays: 366,
   /** Sources of one entry. */
   sources: 20,
   /** Rows of one decision table. */

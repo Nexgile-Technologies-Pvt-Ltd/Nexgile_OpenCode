@@ -14,7 +14,7 @@
  * each other.
  */
 import { startOf } from '@nexgile/agent-spec/cut'
-import { type Actor, type Claim, type ClaimResult, type DoneThere, type Json, type JsonObject, type Ledger, LedgerRefused, type LimitUse, type Problem, type Settlement, type Turn } from '../contracts/index.ts'
+import { type Actor, type Claim, type ClaimResult, type DoneThere, type Json, type JsonObject, type Ledger, LedgerRefused, type LimitUse, type PartsBefore, type PartUse, type Problem, type Settlement, type Turn } from '../contracts/index.ts'
 import {
   addAttempt,
   addDoneThings,
@@ -61,6 +61,7 @@ import { forgottenKeys } from './forgotten.ts'
 import { inputDigest, isUsableKey, keyDigest, sentKey } from './key.ts'
 import { counterIdOf, usedOf } from './left.ts'
 import { type SameInput, sameInput } from './same-input.ts'
+import { isTooMuch, Parts, type RequestOf } from './parts.ts'
 import { lookAgainIn, nextLookIn, SETTLED_LOOKS_MS, UNSEEN_MS } from './schedule.ts'
 import { LATE_ANSWER_MS, MOST_SENDS, nextLookAt } from './states.ts'
 import { thingNames } from './things.ts'
@@ -125,6 +126,7 @@ export class PostgresLedger implements Ledger {
   private readonly onChange: (tx: AreaTx, change: LedgerChange) => Promise<void>
   private readonly forgotten: (digest: string) => string[]
   private readonly nameOfThing: (name: string) => string
+  private readonly parts: Parts
   readonly inputs: InputDigests
 
   constructor(options: LedgerOptions) {
@@ -134,6 +136,7 @@ export class PostgresLedger implements Ledger {
     this.forgotten = options.keys ? forgottenKeys(options.keys) : () => []
     this.inputs = inputDigests(sameInput(options.keys))
     this.nameOfThing = thingNames(options.keys)
+    this.parts = new Parts(options.keys)
   }
 
   async claim(claim: Claim, options: ClaimOptions = {}): Promise<ClaimResult> {
@@ -178,7 +181,17 @@ export class PostgresLedger implements Ledger {
       if (taken.kind === 'over_limit') throw new Without({ kind: 'over_limit', counter: use.counter, left: taken.left })
       if (taken.kind === 'other_currency') throw new Without({ kind: 'refused', code: 'other_currency', message: `This limit counts ${taken.currency || 'pieces'}. An amount in ${use.currency ?? 'no currency'} is not converted.` })
     }
+    if (claim.part) {
+      const before = await this.parts.add(tx, mine.id, claim.part, at)
+      if (isTooMuch(claim.part, before)) throw new Without({ kind: 'adds_up', before })
+    }
     return attempt
+  }
+
+  /** What went out before without a yes, when this one (`own`) is too much together with it. Null: nobody has to be asked. It is no promise: `claim` looks again. */
+  async addsUp(areaId: string, part: PartUse, own: RequestOf): Promise<PartsBefore | null> {
+    const before = await this.store.inArea(areaId, (tx) => this.parts.before(tx, part, this.now(), own), 'ledger.parts_before')
+    return isTooMuch(part, before) ? before : null
   }
 
   /** Who has this key now, without taking it: what `claim` would answer when it is not free. Null: it is free. */
@@ -196,8 +209,17 @@ export class PostgresLedger implements Ledger {
 
   /** The attempt that this request of the run made, unless it failed. */
   async findRequest(areaId: string, request: { runId: string; requestKey: string; actionId: string }): Promise<LedgerAttempt | null> {
-    const row = await this.store.inArea(areaId, (tx) => findAttemptOfRequest(tx, { ...request, action: request.actionId }), 'ledger.find_request')
-    return row && this.whole(areaId, row)
+    return (await this.requestAndBefore(areaId, request, [])).attempt
+  }
+
+  /** The same, and what of the actions `of` was done for the same piece of work, the newest first. Both are one question to the database: each action asks it. */
+  async requestAndBefore(areaId: string, request: { runId: string; requestKey: string; actionId: string }, of: readonly string[]): Promise<{ attempt: LedgerAttempt | null; before: LedgerAttempt[] }> {
+    const { row, rows } = await this.store.inArea(areaId, async (tx) => {
+      const [row, ids] = await Promise.all([findAttemptOfRequest(tx, { ...request, action: request.actionId }), of.length > 0 ? listDoneBefore(tx, request.runId, of) : []])
+      return { row, rows: await Promise.all(ids.map((id) => getAttempt(tx, id))) }
+    }, 'ledger.find_request')
+    const [attempt, ...before] = await Promise.all([row && this.whole(areaId, row), ...rows.filter((one) => one !== null).map((one) => this.whole(areaId, one))])
+    return { attempt: attempt ?? null, before: before.filter((one) => one !== null) }
   }
 
   /** The attempt that takes this one back, unless it failed. */
@@ -206,18 +228,9 @@ export class PostgresLedger implements Ledger {
     return row && this.whole(areaId, row)
   }
 
-  /** What of these actions was done for the same piece of work as the run `runId`, the newest first. */
-  async doneBefore({ areaId, runId }: { areaId: string; runId: string }, actions: readonly string[]): Promise<LedgerAttempt[]> {
-    return this.each(areaId, (tx) => listDoneBefore(tx, runId, actions), 'ledger.done_before')
-  }
-
-  /** The same with what may have happened and what takes something back, and only since a time. */
+  /** What of these actions the run `runId` and those of the same piece of work have sent since, also what nobody knows yet and what takes something back. The newest first. */
   async writtenSince({ areaId, runId }: { areaId: string; runId: string }, actions: readonly string[], since: Date): Promise<LedgerAttempt[]> {
-    return this.each(areaId, (tx) => listWrittenSince(tx, runId, actions, since), 'ledger.written_since')
-  }
-
-  private async each(areaId: string, find: (tx: AreaTx) => Promise<string[]>, name: string): Promise<LedgerAttempt[]> {
-    const rows = await this.store.inArea(areaId, async (tx) => Promise.all((await find(tx)).map((id) => getAttempt(tx, id))), name)
+    const rows = await this.store.inArea(areaId, async (tx) => Promise.all((await listWrittenSince(tx, runId, actions, since)).map((id) => getAttempt(tx, id))), 'ledger.written_since')
     return Promise.all(rows.filter((row) => row !== null).map((row) => this.whole(areaId, row)))
   }
 

@@ -135,6 +135,19 @@ describe('the card', () => {
     for (const label of ['Read now: Shop', 'Own fields: Shop', 'Pause: Shop', 'Remove: Shop', 'Details of Shop']) expect(card()).toContain(`aria-label="${label}"`)
   })
 
+  test('RPL-9: in a project that can only be read it is removed there, and nothing else; no next reading is announced', () => {
+    for (const state of ['active', 'paused', 'connection_paused', 'disconnected'] as const) expect([state, buttons(card({ state }, { isOnlyRead: true }))]).toEqual([state, ['remove']])
+    expect(buttons(card({}, { isOnlyRead: true, canManage: false }))).toEqual([])
+    expect([textOf(card()), textOf(card({}, { isOnlyRead: true }))].map((text) => /\bNext\b/.test(text))).toEqual([true, false])
+    // what the last reading did is no more how it is now
+    const status = (html: string) => /data-tracker-status="">([^<]*)</.exec(html)![1]
+    for (const of of [run(), run({ state: 'failed', errorCode: 'credential_refused' }), run({ state: 'stopped', errorCode: 'stopped' }), open({})]) {
+      const html = card({ run: of }, { isOnlyRead: true })
+      expect([status(html), html.includes('data-tracker-failed'), html.includes('data-tracker-progress'), html.includes('data-tracker-hint')]).toEqual(['Rests: read only', false, false, false])
+    }
+    expect(status(card({ state: 'disconnected' }, { isOnlyRead: true }))).toBe(status(card({ state: 'disconnected' })))
+  })
+
   test('the details: types and statuses with what they mean, the own fields and the last readings', () => {
     const html = card({}, { detail: detail() })
     const text = textOf(html)

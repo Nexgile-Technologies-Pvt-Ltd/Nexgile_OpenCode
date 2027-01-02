@@ -136,10 +136,10 @@ export function madeFor(asked: AskedOperation, described: ReadonlyMap<string, Ta
   try {
     if (isOfDocuments(settings)) {
       const made = writePipeline({ ...asks, limit }, byAlias, asking, { isPlain })
-      const { collection, stages, first, others, names, read, nothing, early } = made
+      const { collection, stages, first, others, names, counted, read, nothing, early } = made
       const { stages: shown, values, brief, way } = among ? writePipeline({ ...asks, limit }, byAlias, usually, { isPlain }) : made
       return {
-        pipeline: { collection, stages, first, others, names },
+        pipeline: { collection, stages, first, others, names, counted },
         asked: { system: settings.system, sql: `${pipelineText(collection, shown)}${among ? `\n${keysInWords(among)}` : ''}`, values, mostBytes, brief, way },
         allowed: { mostBytes: mostBytes! },
         lines: (rows) => (rows.length === 0 ? [nothing()] : rows.map((cells) => read(cells))).filter((line) => line !== null),

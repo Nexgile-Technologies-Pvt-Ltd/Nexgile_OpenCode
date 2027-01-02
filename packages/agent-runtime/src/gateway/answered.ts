@@ -48,12 +48,11 @@ type Parts = Pick<GatewayParts, 'facts' | 'ledger' | 'observations'>
 type Kept = { observationId: string; input: JsonObject; output: Json; at: Time; tool: PreparedRead }
 
 export class AnsweredByOthers {
-  constructor(private readonly parts: Parts, private readonly systems: Pick<Systems, 'answers' | 'answered'>) {}
+  constructor(private readonly parts: Parts, private readonly systems: Pick<Systems, 'answered'>) {}
 
-  /** Null: nobody has, or this answers nobody. `NotSeen`: nobody could look, and why. */
+  /** Only for an action that answers a customer (`Systems.answers`). Null: nobody has. `NotSeen`: nobody could look, and why. */
   async look(asked: AskedMeanwhile): Promise<Meanwhile | NotSeen | null> {
     const { scope, release, asking, tool, input, forPerson, isTalk } = asked
-    if (!(await this.systems.answers(asking, tool))) return null
     const began = (await this.parts.facts.beginningOf(scope.areaId, scope.runId))?.since ?? null
     if (began === null) return null
     let reads: Kept[] | null = null

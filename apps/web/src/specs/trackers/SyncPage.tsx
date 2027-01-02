@@ -219,7 +219,7 @@ export function SyncPage({ orgId, orgSlug, project, trackerId, tracker, client, 
         <>
           {!view.enabled && <Notice tone="info">{t('specs.trackers.sync.off')}</Notice>}
           {!connected && <Notice tone="info">{t('specs.trackers.errors.disconnected')}</Notice>}
-          {!view.canManage && <Notice tone="info">{t('specs.trackers.sync.readOnly')}</Notice>}
+          {!view.canManage && !project.switchedOff && <Notice tone="info">{t('specs.trackers.sync.readOnly')}</Notice>}
 
           <div className="sync-page">
             <SyncOwners view={view} draft={draft} busy={busy !== null} onChange={change} />

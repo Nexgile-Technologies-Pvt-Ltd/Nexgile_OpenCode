@@ -137,7 +137,7 @@ async function givesRole(adam: Page, place: Place, [name, email]: readonly [stri
   await adam.getByRole('button', { name: `Give a role to ${name}` }).first().click()
   const box = adam.getByRole('dialog', { name: `Give a role to ${name}` })
   await box.getByLabel('Role').selectOption(role)
-  await box.getByRole('textbox').fill(why)
+  await box.getByRole('textbox', { name: /^Why\?/ }).fill(why)
   await box.getByRole('button', { name: 'Give the role' }).click()
   await expect(main(adam)).toContainText(new RegExp(`${name} has the role “${role}” now\\.`, 'i'))
 }

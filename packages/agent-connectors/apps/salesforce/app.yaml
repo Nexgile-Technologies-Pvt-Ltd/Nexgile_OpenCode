@@ -1492,7 +1492,7 @@ actions:
         messages: { each: messages, fields: { message: message, kind: kind, subject: subject, text: text, from: from, mail: mail, to: to, isFromCustomer: isFromCustomer, isPublic: isPublic, hasFiles: hasFiles, at: { time: at } } }
 
   answer-case:
-    version: "1"
+    version: "2"
     part: cases
     title: { en: "Answer the customer by mail", de: "Dem Kunden per Mail antworten" }
     about:
@@ -1513,6 +1513,7 @@ actions:
       properties:
         case: { type: string, title: Number of the case, maxLength: 18 }
         text: { type: string, title: Text, minLength: 1, maxLength: 30000 }
+        marked: &marked_text { type: boolean, title: "The text is Markdown: headings, bold, lists, tables, links. Without it, every sign stays as it is" }
         subject: { type: string, title: "Subject. Without it, \"Re:\" and that of the case", maxLength: 200 }
         from: { type: string, title: "Send it from this address of your organisation. Without it, from that of the account", format: email, maxLength: 80 }
       required: [case, text]
@@ -3023,7 +3024,7 @@ actions:
     answer: { fields: *from_template }
 
   send-email:
-    version: "1"
+    version: "2"
     part: emails
     added: 2026-12-30
     title: { en: "Send an email to contacts and leads", de: "Kontakten und Leads eine E-Mail senden" }
@@ -3047,6 +3048,7 @@ actions:
         to: &mail_to { type: array, title: "Numbers of the contacts and leads who get it", minItems: 1, maxItems: 200, items: { type: string, maxLength: 18 } }
         subject: { type: string, title: Subject, minLength: 1, maxLength: 1000 }
         text: { type: string, title: "Text, without a layout", minLength: 1, maxLength: 32000 }
+        marked: *marked_text
         about: &mail_about { type: string, title: "Number of the record that it is about, such as an opportunity. The mail is written down there too", maxLength: 18 }
         from: &mail_from { type: string, title: "Address of the whole company from which it goes out. Without it, the one of the account", format: email, maxLength: 80 }
         files: { type: array, title: "Files that go with it, 20 MB together", maxItems: 10, items: { type: string, format: file } }
@@ -3978,3 +3980,65 @@ starts:
         mergedAt: { type: string, format: date-time, title: "Put together at" }
       required: [object, gone, record, mergedAt]
     ask: { every: 5m, id: "{gone}/{record}", time: mergedAt, code: records-merged, answer: { list: merges } }
+
+older:
+  # they knew no text with a form, and every sign stayed as it was typed
+  answer-case:
+    - version: "1"
+      answered: { code: answered-since, shown_by: [read-case-messages] }
+      part: cases
+      title: { en: "Answer the customer by mail", de: "Dem Kunden per Mail antworten" }
+      about:
+        en: "It goes to the customer of the case, and else to the address from which the case came. Nobody can name another one. Salesforce keeps the mail at the case, and an answer to it comes back there."
+        de: "Sie geht an den Kunden des Vorgangs, sonst an die Adresse, von der er kam. Niemand kann eine andere nennen. Salesforce behält die Mail beim Vorgang, und eine Antwort darauf kommt dorthin zurück."
+      words:
+        en: [reply to a customer, send an answer, write back, mail from a case, tell the customer by mail]
+        de: [dem Kunden antworten, Antwort senden, zurückschreiben, Mail aus einem Vorgang, den Kunden per E-Mail informieren]
+      docs: https://developer.salesforce.com/docs/atlas.en-us.api_action.meta/api_action/actions_obj_email_simple.htm
+      changes: true
+      undo: null
+      no_way_back: sent
+      repeat: look
+      right: api
+      input:
+        type: object
+        properties:
+          case: { type: string, title: Number of the case, maxLength: 18 }
+          text: { type: string, title: Text, minLength: 1, maxLength: 30000 }
+          subject: { type: string, title: "Subject. Without it, \"Re:\" and that of the case", maxLength: 200 }
+          from: { type: string, title: "Send it from this address of your organisation. Without it, from that of the account", format: email, maxLength: 80 }
+        required: [case, text]
+      output: { type: object, properties: { to: { type: string, title: To whom it went, nullable: true } } }
+      code: answer-case
+      look: { code: answered, answer: { list: found } }
+  send-email:
+    - version: "1"
+      part: emails
+      added: 2026-12-30
+      title: { en: "Send an email to contacts and leads", de: "Kontakten und Leads eine E-Mail senden" }
+      about:
+        en: "Each one gets a mail of their own. Whoever wants no mail, or whose mail comes back, is left out. To more than one person it waits for a yes. The answer to a case has an action of its own."
+        de: "Alle bekommen eine eigene Mail. Wer keine will oder wessen Mail zurückkommt, wird ausgelassen. Ab zwei Personen wartet sie auf ein Ja. Für die Antwort auf einen Vorgang gibt es eine eigene Aktion."
+      words:
+        en: [write to a customer, mail to a lead, follow up by mail, mass mail, write to several contacts, write a mail to the customer from Salesforce]
+        de: [Kunden anschreiben, Mail an einen Lead, per Mail nachfassen, Serienmail, mehreren Kontakten schreiben, dem Kunden aus Salesforce eine Mail schreiben]
+      docs: *simple_mail
+      changes: true
+      undo: null
+      no_way_back: sent
+      repeat: key
+      asks_first: *many_mails
+      shows: whole-email
+      right: api
+      input:
+        type: object
+        properties:
+          to: *mail_to
+          subject: { type: string, title: Subject, minLength: 1, maxLength: 1000 }
+          text: { type: string, title: "Text, without a layout", minLength: 1, maxLength: 32000 }
+          about: *mail_about
+          from: *mail_from
+          files: { type: array, title: "Files that go with it, 20 MB together", maxItems: 10, items: { type: string, format: file } }
+        required: [to, subject, text]
+      output: *mails_sent
+      code: send-email

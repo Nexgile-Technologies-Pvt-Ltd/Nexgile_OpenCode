@@ -31,7 +31,7 @@ describe('a question that is about to leave', () => {
     const asked: string[] = []
     const db = new Proxy({}, { get: (_, name) => { asked.push(String(name)); throw new Error('The database was asked') } }) as never
     for (const stages of [[{ $out: 'stolen' }], [{ $merge: { into: 'orders' } }], [{ $match: { $where: 'sleep(1)' } }], [{ $lookup: { from: 'payroll', localField: 'a', foreignField: 'b', as: 'c' } }], [{ $project: { a: { $function: { body: 'x', args: [], lang: 'js' } } } }]]) {
-      const question = { collection: 'orders', stages, first: null, others: ['people'], names: ['a'] }
+      const question = { collection: 'orders', stages, first: null, others: ['people'], names: ['a'], counted: [] }
       const outcome = await askMongo(db, { question, limit: 10, timeoutMs: 1_000, mostBytes: 1_000 }, new AbortController().signal).catch((error: unknown) => error)
       expect(outcome).toBeInstanceOf(NotAllowed)
     }

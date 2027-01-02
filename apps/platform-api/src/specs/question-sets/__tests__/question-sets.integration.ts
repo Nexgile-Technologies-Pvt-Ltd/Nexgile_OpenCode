@@ -27,6 +27,7 @@ import {
 } from '@nexgile/platform-client'
 import { HOME, OFFICE, onlyFromOffice } from '../../../../test/helpers/address-list.ts'
 import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { TOO_OLD_MS } from '../../../modules/address-lists/address-lists.ts'
 import { changeFlag } from '../../../flags/store.ts'
@@ -974,6 +975,28 @@ describe('the last day', () => {
     }
   })
 
+  test('RPL-9: in a project whose system was switched off nobody answers, neither a member nor somebody from outside; what was asked is read, and waits again when it is opened', async () => {
+    const p = await aProject()
+    const guest = await outsidePerson('Gina Customer')
+    const set = await sent(p, [free], [people[0]!, guest.email])
+    await comes(guest)
+    const askOf = async (who: Person, outside: boolean) => ((outside ? await guestSet(who, set.id) : await mine(who, set.id)) as MyQuestionSet)
+    const asks = [[people[0]!, false], [guest, true]] as const
+    const ids = await Promise.all(asks.map(async ([who, outside]) => (await askOf(who, outside)).items[0]!.askId))
+    const open = await switchOff(w.t.admin, A, p.id)
+    for (const [n, [who, outside]] of asks.entries()) {
+      expect([outside, await askOf(who, outside)]).toMatchObject([outside, { open: false, readOnly: true, items: [{ state: 'waiting' }] }])
+      expect([outside, errorOf(await answer(who, ids[n]!, { answer: 'given', words: 'It goes back.' }, outside))]).toEqual([outside, { status: 403, code: 'forbidden', reason: 'project_read_only' }])
+    }
+    expect(await guestSets(guest)).toMatchObject([{ id: set.id, answered: 0, readOnly: true }])
+    await open()
+    expect(((await guestSets(guest)) as object[])[0]).not.toHaveProperty('readOnly')
+    for (const [n, [who, outside]] of asks.entries()) {
+      expect([outside, (await askOf(who, outside)).open]).toEqual([outside, true])
+      expect([outside, (await answer(who, ids[n]!, { answer: 'given', words: 'It goes back.' }, outside)).status]).toEqual([outside, 200])
+    }
+  })
+
   test('a project that is archived, and an organisation where it is off, remind nobody', async () => {
     const p = await aProject()
     const start = w.clock.now
@@ -1014,6 +1037,11 @@ describe('around it', () => {
     expect((await waits(P.viewer)).count).toBe(0)
     const off = await sent(p, [change], [P.viewer], { title: 'Off' })
     expect((await waits(P.viewer)).items.map((s) => s.setId)).toEqual([off.id])
+    // RPL-9: nobody answers while the project can only be read, so nothing waits
+    const open = await switchOff(w.t.admin, A, p.id)
+    expect((await waits(P.viewer)).count).toBe(0)
+    await open()
+    expect((await waits(P.viewer)).count).toBe(1)
     await flip(false)
     expect((await waits(P.viewer)).count).toBe(0)
     await flip(true)

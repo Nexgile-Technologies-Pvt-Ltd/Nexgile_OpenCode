@@ -13,6 +13,7 @@ import { fieldNameOf } from '../names.ts'
 import { type Answered, answersOf } from './answered.ts'
 import { type FieldType, noKind, type RecordField, writtenFields } from './fields.ts'
 import type { FieldReader, PrepareParts, Prepare } from './index.ts'
+import { markdownForStrangers } from './texts/there.ts'
 
 /** Its search takes at most 64 words. */
 const MOST_WORDS = 50
@@ -67,6 +68,9 @@ async function ownFields({ input: { more }, fields }: PrepareParts, isNew: boole
   return { fields: Object.entries(writtenFields(kind, more, { isNew })).map(([id, value]) => ({ id: Number(id), value })) }
 }
 
+/** Zendesk reads the Markdown of an agent itself. What it does not know is written in words, and a link that shows another address says where it leads. */
+const said = ({ input: { text } }: Pick<PrepareParts, 'input'>): JsonObject => (typeof text === 'string' ? { text: markdownForStrangers(text) } : {})
+
 /** With the time of what was read, Zendesk refuses the change when somebody was faster. Without a time this word means nothing. */
 const safely = ({ run }: Pick<PrepareParts, 'run'>): JsonObject => (typeof run.version === 'string' ? { isSafe: true } : {})
 
@@ -75,6 +79,7 @@ const newTicket: Prepare = async (parts) => {
   if (isText(customerName) && !isText(customer)) throw new BadInput('A name alone names no customer. Give the mail address too.')
   return {
     isPublic: isNote !== true,
+    ...said(parts),
     ...(isText(customer) && { requester: { email: address(customer), ...(isText(customerName) && { name: customerName }) } }),
     ...numbers(parts.input, ['group', 'assignee']),
     ...(await ownFields(parts, true)),
@@ -125,7 +130,7 @@ const since: Prepare = ({ run }) => {
 
 export const PREPARE: Readonly<Record<string, Prepare>> = {
   question, person, since,
-  safe: safely,
+  safe: (parts) => ({ ...said(parts), ...safely(parts) }),
   'new-ticket': newTicket,
   'changed-ticket': changedTicket,
   'macro-inside': macro(false),

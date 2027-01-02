@@ -70,7 +70,7 @@ export function notOfHundred<T>(formula: T, read: (one: T) => Part<T>): string |
 const IN_PERCENT = (name: string): string => `${name} is a share in percent already, 80 for 80 %.`
 
 /** The formulas of a query, and the first one in which a share of the company is taken for a part of one. */
-export function shareTakenWrong({ items, having, orderBy }: AskedQuery, all: readonly Numbered[]): QueryProblem | null {
+export function shareTakenWrong({ items, having, kept, orderBy }: AskedQuery, all: readonly Numbered[]): QueryProblem | null {
   if (!all.some(isOfHundred)) return null
   const numberOf = (name: string): Numbered | undefined => all.find((own) => wordOf(own.name) === wordOf(name)) ?? all.find(({ title, also }) => [title, ...also].some((own) => wordOf(own) === wordOf(name)))
   const read = (expr: AskedExpr, depth = 0): Part<AskedExpr> => {
@@ -97,7 +97,7 @@ export function shareTakenWrong({ items, having, orderBy }: AskedQuery, all: rea
       default: return { is: 'other' }
     }
   }
-  const held = having === null ? [] : sidesIn(having)
+  const held = [having, kept].flatMap((one) => (one ? sidesIn(one) : []))
   for (const expr of [...items.map((one) => one.expr), ...held, ...orderBy.map((one) => one.expr)]) {
     const wrong = notOfHundred(expr, (one) => read(one))
     if (wrong !== null) return { code: 'not_allowed', message: wrong, from: expr.from, to: expr.to }

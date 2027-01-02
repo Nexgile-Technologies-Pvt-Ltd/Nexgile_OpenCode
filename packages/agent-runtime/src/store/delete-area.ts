@@ -4,6 +4,7 @@
  */
 import { SQL } from 'bun'
 import { openingError } from './errors.ts'
+import { forgetPeople, type Inside } from './forget-people.ts'
 
 export type AreaDeleted =
   | { kind: 'deleted'; rows: number; people: number }
@@ -14,7 +15,6 @@ export type AreaDeleted =
   /** These tables are not ours: it is the login of somebody else. */
   | { kind: 'not_the_owner' }
 
-const FOREIGN_KEY = '23503'
 
 export interface AreaDeletionOptions {
   by: string
@@ -49,7 +49,6 @@ export async function deleteAreaRows(ownerUrl: string, area: string, { by, at, w
     if (found.openRuns + found.holds > 0) return { kind: 'held', openRuns: found.openRuns, holds: found.holds }
 
     await deleteFiles()
-    const people = ((await inside((tx) => tx`select distinct person_id as id from area_roles where area_id = ${area}`)) as { id: string }[]).map(({ id }) => id)
     let rows = await forgetEngine(inside, area, forgetRuns)
     const tables = await inOrder(sql)
     // what goes writes down here and there that it went, so one look more until nothing is there
@@ -61,12 +60,7 @@ export async function deleteAreaRows(ownerUrl: string, area: string, { by, at, w
         more += count
       }
     }
-    let gone = 0
-    for (const person of people) gone += await inside((tx) => deletePerson(tx, person), '*').catch((err: unknown) => {
-      // somebody else's record names them, for example for a decision in another area
-      if ((err as { errno?: string }).errno === FOREIGN_KEY) return 0
-      throw err
-    })
+    const gone = await forgetPeople(inside)
     const noted = (await inside((tx) => tx`update areas set name = id, settings = '{}', parts_from_start = '{}', deleted_at = ${at}, deleted_by = ${by} where id = ${area} and closed_at is not null`)) as unknown as { count: number }
     // somebody has put it back meanwhile, and it goes on as an empty one
     return noted.count === 0 ? { kind: 'not_closed' } : { kind: 'deleted', rows, people: gone }
@@ -77,7 +71,6 @@ export async function deleteAreaRows(ownerUrl: string, area: string, { by, at, w
   }
 }
 
-type Inside = <T>(work: (tx: SQL) => Promise<T>, what?: string) => Promise<T>
 /** `run`: the column with the id of the run. */
 type EngineTable = { place: string; name: string; run: string }
 
@@ -102,9 +95,8 @@ async function forgetEngine(inside: Inside, area: string, forgetRuns: (runs: str
   return rows
 }
 
-/** Nobody knows them here any more, and no other area has given them a role. Somebody who was turned off stays, or they could come in again. */
-const deletePerson = async (tx: SQL, id: string): Promise<number> =>
-  ((await tx`delete from people p where id = ${id} and deactivated_at is null and not exists (select 1 from area_roles r where r.person_id = p.id)`) as unknown as { count: number }).count
+/** A row that says no to somebody, or they could come in again. Whose account the sign-in service has closed has none: that service lets them in again, or nobody. */
+const IS_REFUSED = 'deactivated_at is not null and not closed_by_service'
 
 /** Every table with rows of areas: first the ones that no other one of them points to. */
 async function inOrder(sql: SQL): Promise<string[]> {

@@ -90,8 +90,7 @@ describe('the example packages', () => {
       return checked && [place.path.join('.'), evaluateValue(checked.checked, values)]
     })
     expect(results).toMatchObject([
-      ['key.0', { ok: true, value: 'case-1' }],
-      ['key.1', { ok: true, value: 'INV-1' }],
+      ['key.0', { ok: true, value: 'INV-1' }],
       ['limit.sum_of', { ok: true, value: '600.00', currency: 'EUR' }],
       ['approval.when', { ok: true, value: true }],
       ['check.expect', { ok: true, value: true }],

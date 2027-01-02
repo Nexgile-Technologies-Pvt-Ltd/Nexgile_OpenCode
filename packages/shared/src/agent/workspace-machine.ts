@@ -19,6 +19,11 @@ export interface WorkspaceMachineFacts {
   databases: readonly WorkspaceDatabase[] | null
   /** Phones for the apps that it builds (MCH-8), with Android or, on a Mac (MCH-11), iPhones: why none can start now, or null when one can. Null or absent: it has none. */
   phones?: { reason: string | null; isIphone?: true } | null
+  /**
+   * Whether people entered secrets for the workspace; `never`: the platform gives it none, because an agent of Specs, of Studio or of a review works in it. Not their names:
+   * a Viewer may read the instructions of a mode (`modes:systemPrompt`), and not those.
+   */
+  secrets?: 'some' | 'none' | 'never'
 }
 
 let read: (() => WorkspaceMachineFacts) | null = null

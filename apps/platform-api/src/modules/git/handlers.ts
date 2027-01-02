@@ -146,7 +146,7 @@ export function encodeRepositoryCursor(r: RepositoryRow): string {
 export function decodeRepositoryCursor(cursor: string | undefined): { pushedAt: string | null; id: string } | undefined {
   if (cursor === undefined) return undefined
   const text = /^[A-Za-z0-9_-]{1,200}$/.test(cursor) ? Buffer.from(cursor, 'base64url').toString('utf8') : ''
-  const m = /^(n|\d{1,16})\.([0-9a-f-]{36})$/i.exec(text)
+  const m = /^(n|\d{1,15})\.([0-9a-f-]{36})$/i.exec(text)
   if (!m || !UUID.test(m[2]!)) throw badCursor()
   return { pushedAt: m[1] === 'n' ? null : new Date(Number(m[1])).toISOString(), id: m[2]!.toLowerCase() }
 }

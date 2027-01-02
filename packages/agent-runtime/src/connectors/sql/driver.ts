@@ -39,7 +39,7 @@ export type Question =
     }
 
 /** A question of a model to a database of documents. A program of ours has made it of steps that only read (`writePipeline` of `agent-ontology`). */
-export type PipelineQuestion = Pick<WrittenPipeline, 'collection' | 'stages' | 'first' | 'others' | 'names'>
+export type PipelineQuestion = Pick<WrittenPipeline, 'collection' | 'stages' | 'first' | 'others' | 'names' | 'counted'>
 export interface PipelineRequest extends Pick<ReadRequest, 'limit' | 'label' | 'timeoutMs' | 'into'> {
   question: PipelineQuestion
   /** So many bytes of documents may be looked at. */

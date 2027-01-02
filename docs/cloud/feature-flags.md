@@ -130,7 +130,7 @@ the operator role (OPS-02).
 
 A browser test turns on its own switch. `NEXGILE_TEST_PARTS=cowork` runs the same tests with every switch `cloud.…` on that is delivered off, but for the
 switches that a test is about itself ([how](../../apps/web/e2e/README.md#with-every-part-on)). Run it before a switch is turned on for everybody, and after a part
-was built that stands on a page with others.
+was built that stands on a page with others. Each night the workflow **Every part on** does it on GitHub ([`docs/ci.md`](../ci.md)).
 
 ## The beta allow-list and the waitlist
 

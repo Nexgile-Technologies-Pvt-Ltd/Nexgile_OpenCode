@@ -50,6 +50,14 @@ describe('the tables', () => {
     expect(columnsText(SALES, [], { table: 'nowhere' })).toContain('There is no table "nowhere" that may be seen')
     expect(columnsText(SALES, [{ ...orders, columns }, { ...orders, schema: 'old', columns }], { table: 'orders' })).toContain('Several tables have this name')
   })
+  test('a name that the database would look for in other letters has to stand in quotes, and that is said once', () => {
+    const of = (system: string, ...names: string[]) => columnsText({ ...SALES, system }, [{ ...orders, schema: system === 'snowflake' ? 'SALES' : 'sales', name: system === 'snowflake' ? 'ORDERS' : 'orders', columns: names.map((name) => ({ name, type: 'text', about: null, shown: 'all' as const })) }], { table: 'orders' }, undefined, true)
+    const SAID = 'Write each of these names in double quotes, in the same letters as above, when it is not all in small letters: without the quotes PostgreSQL looks for it in small letters and finds nothing.'
+    expect(of('postgresql', 'id', 'VBELN', 'createdAt').split(SAID)).toHaveLength(2)
+    expect(of('postgresql', 'order no')).toContain(SAID)
+    expect(of('snowflake', 'ID', 'createdAt')).toContain('when it is not all in capital letters: without the quotes Snowflake looks for it in capital letters')
+    for (const [system, ...names] of [['postgresql', 'id', 'created_at', '_x1'], ['snowflake', 'ID', 'CREATED_AT'], ['sqlserver', 'VBELN', 'createdAt'], ['bigquery', 'createdAt']] as const) expect([system, of(system, ...names).includes('double quotes')]).toEqual([system, false])
+  })
   test('900 columns keep their names, without the comments', () => {
     const columns = Array.from({ length: 900 }, (_, n) => ({ name: `column_${n}`, type: 'number', about: 'x'.repeat(300), shown: 'all' as const }))
     const text = columnsText(SALES, [{ ...orders, columns }], { table: 'orders' })

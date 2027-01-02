@@ -157,7 +157,7 @@ export function MappingPage({ orgId, orgSlug, project, trackerId, tracker, clien
         <>
           {view.savedAt === null && <Notice tone="info">{t('specs.trackers.mapping.proposal')}</Notice>}
           {view.ready && <p className="text-label-sm wrap-anywhere" data-mapping-ready={view.ready.version}>{t('specs.trackers.mapping.ready', { name: view.ready.name, version: view.ready.version })}</p>}
-          {!view.canManage && <Notice tone="info">{t('specs.trackers.mapping.readOnly')}</Notice>}
+          {!view.canManage && !project.switchedOff && <Notice tone="info">{t('specs.trackers.mapping.readOnly')}</Notice>}
           {view.canManage && view.sets.length > 0 && (
             <section aria-labelledby={`${id}-sets`} className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-3`} data-mapping-section="sets">
               <h3 id={`${id}-sets`} className="text-label font-semibold">{t('specs.trackers.mapping.sets.title')}</h3>

@@ -153,7 +153,7 @@ test('one rule from Studio to a case and a conversation in two Runtimes, and wha
       await adam.getByRole('button', { name: 'Give a role to Mia Member' }).first().click()
       const role = adam.getByRole('dialog', { name: 'Give a role to Mia Member' })
       await role.getByLabel('Role').selectOption('employee')
-      await role.getByRole('textbox').fill('She talks with the help desk')
+      await role.getByRole('textbox', { name: /^Why\?/ }).fill('She talks with the help desk')
       await role.getByRole('button', { name: 'Give the role' }).click()
       await expect(main(adam)).toContainText('Mia Member has the role “employee” now.')
       await kiel.tell('heard')
@@ -171,7 +171,7 @@ test('one rule from Studio to a case and a conversation in two Runtimes, and wha
       await adam.getByRole('button', { name: 'Find' }).click()
       await adam.getByRole('button', { name: 'Give a role to Mia Member' }).first().click()
       await role.getByLabel('Role').selectOption('finance-lead')
-      await role.getByRole('textbox').fill('She leads the finance team')
+      await role.getByRole('textbox', { name: /^Why\?/ }).fill('She leads the finance team')
       await role.getByRole('button', { name: 'Give the role' }).click()
       await expect(main(adam)).toContainText('Mia Member has the role “finance-lead” now.')
 

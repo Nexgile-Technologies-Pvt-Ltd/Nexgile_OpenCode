@@ -44,4 +44,12 @@ describe('evenPart', () => {
     // The longest are named as Playwright names them, so they are found
     expect(files.filter((file) => file in LONG_FILES).length).toBeGreaterThan(Object.keys(LONG_FILES).length / 2)
   })
+
+  test('of Cowork alone: what stands beside the folders, without the company map', () => {
+    const files = stackFiles('cowork')
+    expect(files.length).toBeGreaterThan(200)
+    for (const file of ['beta.e2e.ts', 'keyboard.e2e.ts', 'tasks.e2e.ts']) expect(files).toContain(file)
+    expect(files.filter((file) => file.includes('/') || file.startsWith('company-map'))).toEqual([])
+    expect(() => stackFiles('nothing')).toThrow('No area "nothing"; there are: cowork')
+  })
 })

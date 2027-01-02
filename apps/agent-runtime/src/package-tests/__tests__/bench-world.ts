@@ -14,7 +14,7 @@ import { type ScriptedModelServer, startScriptedModel } from './scripted-model.t
 
 const EXAMPLES = join(import.meta.dir, '../../../../../packages/agent-runtime/examples')
 
-type FileChange = [file: string, from: string, to: string]
+export type FileChange = [file: string, from: string, to: string]
 
 /** The files of a package of `packages/agent-runtime/examples`, changed for a test: `[in this file, this text, becomes this]`. */
 export function filesWith(name: string, ...changes: FileChange[]): Map<string, Uint8Array> {

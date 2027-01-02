@@ -29,6 +29,7 @@ import { closeGuests, letIn, sharedPath } from './support/specs-guests.ts'
 import { expectOpenTab, projectTabs } from './support/project-tabs.ts'
 import { addProjectMember, clientOf, createProject, createSpec, documentCalled, expect, guardOf, openInbox, openShown, openSpec, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel } from './support/side-panel.ts'
+import { switchOffSystem } from './support/switched-off.ts'
 import { hasTool, pressTool } from './support/own-bar.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -373,6 +374,19 @@ test('somebody from outside decides: the cost, their documents by name and the o
   await expect(page.locator('[data-effect-document] a')).toHaveAttribute('href', sharedPath(team.orgSlug, made.refunds.documentId))
   await expectNoSeriousViolations(guest.page)
   await fits(guest.page)
+
+  // ---- while the system of the project is switched off it is read as before, and nobody decides ----
+  const open = await switchOffSystem(team.orgId, made.projectId)
+  await guest.page.reload()
+  await expect(page.locator('[data-change-rests]')).toHaveText(en('specs.changes.rests'))
+  await expect(page).toContainText('€3,600.00')
+  await expect(page.locator('[data-change-action="decide"]')).toHaveCount(0)
+  await expectNoSeriousViolations(guest.page)
+  await guest.page.goto(sharedPath(team.orgSlug))
+  await expect(guest.page.locator('[data-guest-list="guest-changes-resting"]')).toContainText('Refunds in two days')
+  await expect(guest.page.locator('[data-guest-list="guest-changes"]')).toHaveCount(0)
+  await open()
+  await guest.page.locator('[data-guest-change-link]').click()
 
   // ---- their name first, then the decision ----
   await page.locator('[data-change-action="decide"]').click()

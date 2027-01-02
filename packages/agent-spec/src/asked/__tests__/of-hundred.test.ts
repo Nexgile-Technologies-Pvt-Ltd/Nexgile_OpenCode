@@ -31,6 +31,9 @@ describe('a number of the company that is in percent already (#2481)', () => {
   test('also where it chooses lines, puts them in order, or has another name behind AS', () => {
     for (const query of ['SELECT region, orders_on_time FROM order GROUP BY region HAVING 100 * orders_on_time < 90', 'SELECT region, orders_on_time AS p FROM order GROUP BY region HAVING count(*) > 5 AND 100 * p < 90', 'SELECT region, orders_on_time FROM order GROUP BY region ORDER BY 100 * orders_on_time'])
       expect([query, said(query)]).toEqual([query, [STANDS]])
+    for (const query of ['SELECT region, orders_on_time FROM order GROUP BY region QUALIFY 100 * orders_on_time > 50', 'SELECT region, orders_on_time FROM order GROUP BY region QUALIFY rank() OVER (ORDER BY 100 * orders_on_time DESC) = 1', 'SELECT region, p FROM (SELECT region, orders_on_time AS p FROM order GROUP BY region) t WHERE 100 * p > 50'])
+      expect([query, said(query)]).toEqual([query, [STANDS]])
+    expect(said('SELECT region, orders_on_time FROM order GROUP BY region QUALIFY rank() OVER (ORDER BY orders_on_time DESC) = 1')).toEqual([])
   })
   test('also in what is worked out of the lines', () => {
     expect(said('SELECT region, 100 * orders_on_time / sum(count(*)) OVER () AS s FROM order GROUP BY region')).toEqual([ONCE_MORE])

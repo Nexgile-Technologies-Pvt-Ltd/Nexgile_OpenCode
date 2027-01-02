@@ -9,7 +9,7 @@ A copy of the database is the whole Runtime: every key of a business system, eve
 - [The Runtime has another address now](#the-runtime-has-another-address-now)
 - [What it does not notice](#what-it-does-not-notice)
 
-After a loss, when the copy **takes the place** of the first one, it is the other page: [Backup, and what happens after a restore](restore.md).
+After a loss, when the copy **takes the place** of the first one, it is the other page: [Backup, and what happens after a restore](restore.md). When the copy goes to another company, with only some of the areas: [A part of the company goes to somebody else](part-of-a-company.md).
 
 ## It asks before it starts
 

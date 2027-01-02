@@ -11,6 +11,7 @@ import { columnOf, columnsPlace, placeOf, tableKey, type ColumnKind, type Databa
 import { asUsual, descriptionFrom, fieldsOf, isOrder, shapeOf, type FieldDraft } from './fields.ts'
 import { shareOf, type OpenQuestion, type Reason, type TableLink } from './links.ts'
 import { proposedRight } from './meanings.ts'
+import { amountsOfDays } from './kept-days.ts'
 import { Names, plainName, singular, titleFrom } from './names.ts'
 import { DAY_AS } from './written-days.ts'
 
@@ -204,11 +205,14 @@ function noticedIn({ columns, list }: TableDescription, names: ReadonlyMap<strin
 function addRights(table: TableDescription, fields: Record<string, FieldDraft>, names: ReadonlyMap<string, string>, joins: ReadonlySet<string>, meaning: TableMeaning | undefined): OpenPoint[] {
   const unsaid: string[] = []
   const times: string[] = []
+  const standing = amountsOfDays(table)
   for (const column of table.columns) {
     const name = names.get(column.name)
     const field = name === undefined ? undefined : fields[name]
     if (!field) continue
-    const right = proposedRight(table, column, joins.has(column.name))
+    const proposed = proposedRight(table, column, joins.has(column.name))
+    // a whole number is only shown as long as nothing says that it counts something, and here the table says it
+    const right = column.kind === 'integer' && standing.has(column.name) && Array.isArray(proposed) && !proposed.includes('join') && !proposed.includes('group') ? ['show' as const, 'add_up' as const] : proposed
     // An amount with more digits than a package has is a text there, and texts are not added up
     const isAmount = field.type === 'integer' || (field.type === 'string' && field.format === 'decimal')
     if (right === null) unsaid.push(name!)
@@ -278,6 +282,7 @@ export function linkFind(reader: Pick<DatabaseReader, 'name'>, link: TableLink, 
     content: {
       id: idFrom(`${from.id} ${role ?? ''} ${to.id}`, 'link'),
       title: upTo(`${from.title} → ${to.title}${role ? ` (${role})` : ''}`, PACKAGE_LIMITS.title),
+      ...(link.reason === 'versions' && { description: 'There is one row for each version. Choose the one of today, or the one of a day.' }),
       ...(link.reason === 'texts' && { description: 'There is one row for each language. Choose one of them.' }),
       from: { object: from.id, fields: fromFields },
       to: { object: to.id, fields: toFields },
@@ -310,12 +315,13 @@ function guessOf(link: TableLink, to: string): OpenPoint {
     together: `They belong to the same tables as the key of the other table.`,
     key_part: `"${column}" is a part of the key of its table, and only one other table has a column of this name.`,
     same_number: `"${column}" has the name of a number of the other table to which one more table points.`,
+    versions: `The other table has a row for each version, and "${column}" is the number of what they are versions of.`,
     texts: `The other table has one row for each language, and "${column}" is the other part of its key.`,
     values: 'No name speaks for it, only the values.',
     none: '',
   }
   const share = link.matches ? shareOf(link.matches) : null
-  const isOneWitness = link.how === 'model' || link.reason === 'values' || (link.many === 'both' && link.reason !== 'texts')
+  const isOneWitness = link.how === 'model' || link.reason === 'values' || (link.many === 'both' && link.reason !== 'texts' && link.reason !== 'versions')
   const missing = link.matches ? link.matches.values - link.matches.found : 0
   const values = share === null ? 'There were no values to compare.' : missing === 0 ? `All ${link.matches!.values} different values that were looked at are there.` : `${link.matches!.found} of ${link.matches!.values} different values are there, and ${missing} are not.`
   return {

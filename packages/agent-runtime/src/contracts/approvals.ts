@@ -3,7 +3,7 @@ import type { CheckFinding, FoundInFile } from './content.ts'
 import type { ComputerPicture } from './events.ts'
 import type { SeenBy } from './gateway.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
-import type { LimitUse } from './ledger.ts'
+import type { LimitUse, PartsBefore } from './ledger.ts'
 import type { Problem, RunScope } from './scope.ts'
 import type { AskReason, ShownBefore } from './tools.ts'
 
@@ -212,6 +212,12 @@ export interface ApprovalRequest {
   takenBack?: { attemptId: string; person: string | null; at: Time }
   /** The condition of that rule, as the package has it: `decimal(${input.amount}) > 500`. Null when it asks every time. */
   because?: string | null
+  /**
+   * The same rule asks because of what went out before without a yes: together with this one it is more than `over`. `before` is null when nobody can tell
+   * what belongs together here, such as without the number of the customer. `same`: for whom it is added up, with the signs of hidden values. Not there: that is not
+   * why somebody is asked.
+   */
+  inParts?: { before: PartsBefore | null; over: Decimal; currency: string | null; withinMs: number; same: string[] }
   /** Who started it or in whose name it happens. They cannot approve it, unless `ownAllowed` says so. */
   excluded: string[]
   /** The package lets those of `excluded` approve it all the same, for this reason. The reason is kept with the decision. */

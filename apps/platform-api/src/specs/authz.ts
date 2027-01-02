@@ -60,7 +60,7 @@
  * Later issues register their own object types with `registerSpecsResolver` (`spec_suggestion` SPC-04,
  * `spec_comment_thread` and `spec_comment` SPC-05, `spec_document_version` SPC-06, `work_item` SPC-10, …).
  */
-import { forNobody, type OrgTx, type SpecProjectKind, type Tx } from '@nexgile/db'
+import { forNobody, type OrgTx, type SpecProjectKind, type SqlFragment, type Tx } from '@nexgile/db'
 import { SPEC_PROJECT_KEY_PATTERN, SPECS_ACTIONS, SPECS_ROLES, SPECS_SHARE_ROLES, standingOf, type GuestRole, type SpecsAction, type SpecsRole, type SpecsShareRole } from '@nexgile/platform-client'
 import type { Action } from '../authz/actions.ts'
 import { callerOf, decide, decideGuest, defaultResourceGrants, deniedError, ResourceGrantRegistry, type Caller, scopesOf, type Authorizer, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
@@ -327,6 +327,10 @@ const READ_ONLY = (tx: OrgTx, projectId: string) =>
 /** RPL-9: the SQL condition that a row of `spec_projects` (the alias `p`) is read only: what comes in from outside changes no such project. */
 export const readOnlyRow = (tx: Pick<Tx, 'fragment'>, p = tx.fragment`p`) =>
   tx.fragment`exists (select 1 from parity_closings off where off.org_id = ${p}.org_id and off.read_only_project_id = ${p}.id and off.closed_at is not null)`
+
+/** The SQL condition that the project of a row (`project`, null for what is the organisation's) was archived or is read only: nobody asks another system for news of it. */
+export const ofClosedProject = (tx: Pick<Tx, 'fragment'>, org: SqlFragment, project: SqlFragment) =>
+  tx.fragment`exists (select 1 from spec_projects its where its.org_id = ${org} and its.id = ${project} and (its.archived_at is not null or ${readOnlyRow(tx, tx.fragment`its`)}))`
 
 export async function isReadOnly(tx: OrgTx, projectId: string): Promise<boolean> {
   const [row] = await tx.named('specs.authz.read_only')<{ readOnly: boolean }>`select ${READ_ONLY(tx, projectId)}`

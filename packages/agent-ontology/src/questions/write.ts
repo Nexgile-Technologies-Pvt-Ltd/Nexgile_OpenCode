@@ -6,7 +6,7 @@
  * A part of a condition is true or not true. A column that is empty fits no comparison, except for "!=" and "not", also where a database would say
  * that it does not know.
  */
-import { FIRST_MONDAY, type CheckedKey, type DayPart } from '@nexgile/agent-spec/asked'
+import { FIRST_MONDAY, type CheckedKey, type DayPart, ON_LAST_DAY } from '@nexgile/agent-spec/asked'
 import { parseDay, type Expr } from '@nexgile/agent-spec/expr'
 import type { KeyReading, WrittenDay } from '@nexgile/agent-spec/schema'
 import { columnOf, type Columns } from '@nexgile/agent-spec/meanings'
@@ -281,6 +281,19 @@ export class RowsWriter {
         const part = this.side(others[0]!)
         return this.wanted(wanted, names, () => (part.is === 'text column' ? `(${this.sql.hasValue(part.column.name, part.column.sort)} and ${written})` : written))
       }
+      // how something stood: the last day among these rows, and with a part of a day the last one of each
+      case ON_LAST_DAY: {
+        const name = this.nameOf(first!)
+        const [of, as] = [this.column(name), name.includes('.') ? name.slice(0, name.indexOf('.')) : '']
+        const day = of.digits ? (of.digits.isInOrder ? of.digits.name : this.dayIn(of)) : of.name
+        return this.wanted(wanted, [day], () => {
+          // the name of the table means the inner one in there, so the conditions are written as everywhere else
+          const rows: AskedRows & { seen?: Expr | null } = this.tables.get(as)!
+          const only = [...(rows.seen ? [new RowsWriter(this.sql, rows, this.asking, this.values).condition(rows.seen)] : []), this.condition(others[1]!)]
+          const parts = textOf(others[0]!).split(' ').filter(Boolean)
+          return `${day} ${parts.length === 0 ? '=' : 'in'} (select max(${day}) from ${this.from(as)} where ${only.join(' and ')}${parts.length === 0 ? '' : ` group by ${parts.map((part) => this.part(name, part as DayPart)).join(', ')}`})`
+        })
+      }
       // of a question: big and small letters are the same for whoever asks
       case 'same_word': {
         const { name, sort } = this.column(this.nameOf(first!))
@@ -517,7 +530,7 @@ export class RowsWriter {
     const chosen = (of: ReadonlyArray<{ since: string | null; then: string }>): string =>
       of.length === 1 ? of[0]!.then : `(case ${of.map(({ since, then }, at) => (at === of.length - 1 ? `else ${then}` : `when ${time} >= ${this.sql.fixedTime(since!, local)} then ${then}`)).join(' ')} end)`
     const all = shifts.length > MOST_BESIDE ? summersOf(shifts) : shifts
-    let each = all.map((one) => ({ since: one.since, then: 'years' in one ? this.inSummers(time, one) : this.ofShift(time, one) }))
+    let each = all.map((one) => ({ since: one.since, then: 'others' in one ? this.inSummers(time, one) : this.ofShift(time, one) }))
     while (each.length > MOST_BESIDE) {
       // the newest time stands first, so the last one of a group is where it begins
       const groups = Array.from({ length: Math.ceil(each.length / MOST_BESIDE) }, (_, at) => each.slice(at * MOST_BESIDE, (at + 1) * MOST_BESIDE))
@@ -530,14 +543,19 @@ export class RowsWriter {
     return `(case ${this.sql.part('month', time)} ${months.flatMap((one, at) => (one === minutes ? [] : [`when ${at + 1} then ${one}`])).join(' ')} else ${minutes} end)`
   }
   /** Most rows are of this year and of the ones before it, so a database finds them at the beginning of each list. In a year that is not in it nothing was changed. */
-  private inSummers(time: string, { minutes, other, years }: Summers): string {
+  private inSummers(time: string, { minutes, others }: Summers): string {
     const part = (unit: Parameters<QuestionSql['part']>[0]) => this.sql.part(unit, time)
     const now = Number(this.asking.today.slice(0, 4))
-    const known = [...years.filter(({ year }) => year <= now), ...years.filter(({ year }) => year > now).reverse()]
-    const at = `((${part('month')} * 100 + ${part('day')}) * 100 + ${part('hour')}) * 100 + ${part('minute')}`
-    const spans = Array.from({ length: Math.max(...years.map((one) => one.spans.length)) }, (_, place) => {
-      const edge = (end: 0 | 1) => `(case ${part('year')} ${known.flatMap(({ year, spans }) => (spans[place] ? [`when ${year} then ${spans[place][end]}`] : [])).join(' ')} end)`
-      return `when ${at} between ${edge(0)} and ${edge(1)} then ${other}`
+    // nearly all clocks are changed at a full hour
+    const isHours = others.every(({ years }) => years.every(({ spans }) => spans.every(([from, to]) => from % 100 === 0 && to % 100 === 59)))
+    const hour = `(${part('month')} * 100 + ${part('day')}) * 100 + ${part('hour')}`
+    const at = isHours ? hour : `(${hour}) * 100 + ${part('minute')}`
+    const spans = others.flatMap(({ minutes: other, years }) => {
+      const known = [...years.filter(({ year }) => year <= now), ...years.filter(({ year }) => year > now).reverse()]
+      return Array.from({ length: Math.max(...years.map((one) => one.spans.length)) }, (_, place) => {
+        const edge = (end: 0 | 1) => `(case ${part('year')} ${known.flatMap(({ year, spans }) => (spans[place] ? [`when ${year} then ${isHours ? Math.floor(spans[place][end] / 100) : spans[place][end]}`] : [])).join(' ')} end)`
+        return `when (${at}) between ${edge(0)} and ${edge(1)} then ${other}`
+      })
     })
     return `(case ${spans.join(' ')} else ${minutes} end)`
   }
@@ -712,7 +730,7 @@ export class RowsWriter {
       }
       case 'math': {
         const [left, right] = [this.worked(expr.left), this.worked(expr.right)]
-        const sql = expr.op === '/' ? this.sql.divided(`(${left.sql})`, `(${right.sql})`) : `${left.sql} ${expr.op} ${right.sql}`
+        const sql = expr.op === '/' ? this.sql.divided(`(${left.sql})`, `(${right.sql})`) : expr.op === '*' && this.sql.times ? this.sql.times(left.sql, right.sql) : `${left.sql} ${expr.op} ${right.sql}`
         return { is: 'number', sql: `(${sql})`, isFixed: left.isFixed && right.isFixed && expr.op !== '/' }
       }
       case 'reference': {

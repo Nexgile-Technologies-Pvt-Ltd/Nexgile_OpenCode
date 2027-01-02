@@ -106,7 +106,11 @@ export const bookRefund = action('book-refund', {
   // one invoice can have several returns, so the sum on it has to grow by exactly this refund
   check: { read: getInvoice, expect: ({ input, output }) => output.refunded.asDecimal().is(input.refundedBefore.asDecimal().plus(input.amount.asDecimal())), late: '30s' },
   limit: { sumOf: 'amount', max: money('1000.00', 'EUR'), per: 'day', for: 'area' },
-  approval: { when: ({ input }) => input.amount.asDecimal().above('100'), by: LEAD, deadline: '48h', standIn: FINANCE },
+  approval: {
+    when: ({ input }) => input.amount.asDecimal().above('100'), by: LEAD, deadline: '48h', standIn: FINANCE,
+    // several returns on one invoice are a large one together
+    inParts: { sumOf: 'amount', over: money('100.00', 'EUR'), within: '90d', same: ({ input }) => [input.invoiceId] },
+  },
   ...FROM_LEDGERLY,
   source: { kind: 'service', ref: 'ledgerly', place: 'POST /refunds' },
 })

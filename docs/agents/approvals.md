@@ -72,6 +72,44 @@ For weeks the refunds were of 40 euros or so, and two hundred of them got a yes.
 
 It is a help for whoever reads, and no limit. What must never happen without somebody else belongs into the package: a [limit](gateway.md#limits), or `approval.people: 2`.
 
+## A large amount in small parts
+
+The package asks a person from 500 euros on. A customer writes five letters, or an agent has seen that the smaller one works, and five refunds of 499 go out: 2,495 euros, and nobody was asked. So a package says with `in_parts` what belongs together, and a person is asked as soon as the small ones are a large one together:
+
+```yaml
+approval:
+  when: "decimal(${input.amount}) > 500"
+  by: role:finance-lead
+  deadline: 48h
+  stand_in: role:finance-head
+  in_parts: { sum_of: "${input.amount}", currency: EUR, over: "500.00", within: 30d, same: ["${input.customerId}"] }
+```
+
+The first 499 go out. With the second ones it would be 998, so a person is asked, and the page says why above the buttons: "Small ones are added up. Since 2 Jan 2027, one other for cus-1001 went out without a yes: €499.00. With this one it is more than €500.00." The cards in a conversation and in a [chat program](#in-a-chat-program) say it too, and the record keeps the sentence with the decision.
+
+| Field | What it says |
+| --- | --- |
+| `sum_of`, `currency` | What is added up. Without a currency it is a number of pieces. Another currency is never added to this one |
+| `over` | A person is asked when it is more than this, together with the one that is asked for now |
+| `within` | For how long something counts, from one hour to 366 days. It is a moving window and no month: there is no first of the month on which it begins again |
+| `same` | What belongs together, over all cases, agents and workflows of the area: the number of the customer, the account that gets the money, or both |
+| `name` | Actions of the package with the same name are added up with each other, such as a refund and a voucher. Without it, each action by itself |
+
+- **Only what nobody was asked about is added up.** What a person has said yes to, for whatever reason, does not count for the next one. Otherwise people would be asked about each one of five euros for a month after a large one.
+- **What counts is what may have happened.** What failed for certain, and what somebody [took back](gateway.md#taking-an-action-back), does not count. What nobody knows yet does, and what a system has done twice counts twice. What a step of a workflow books and another one cancels counts too: there, a person is asked once too often and never once too little.
+- **Ten at the same moment** wait for each other for this one question, so exactly as many go out as fit.
+- **When nobody can tell, a person is asked:** when the number of the customer is missing or empty, and when the amount is below zero.
+- **One spelling.** `CUS-1001` and `cus-1001 ` are one customer. Two customer numbers for one person are two: the Runtime cannot know it, so take what the money goes to where the input has it.
+- **Each request waits by itself**, also where the package lets people decide [equal small ones together](#what-a-person-can-say). A no stays a no, also when the ones of before have left the window.
+- **Tests and tries** are counted for their own case, and never with the real ones.
+- The database holds no number of a customer for this, only a digest with a key of the Runtime, and the amounts. They are deleted a month after the longest window.
+
+The [check of Studio](checks.md) warns when an amount leads to a person, nothing is added up, and the same thing can be done several times: when the key of the action holds the case, for example, each letter of a customer pays the same invoice once more. It is quiet where the key is what the thing is found by, such as the number of the invoice alone, because each invoice is then paid back once at most. Several invoices of one customer are still several refunds there, and the check does not know whether that is right: say it with `in_parts` where the input has the customer. Where small ones are fine, write `in_parts: { over: none, reason: "…" }`, and whoever approves the release reads the reason.
+
+In the kit for TypeScript it is `inParts: { sumOf: 'amount', over: money('500.00', 'EUR'), within: '30d', same: ({ input }) => [input.customerId] }`, and in the one for Python `in_parts=approval.added_up("amount", money("500.00", "EUR"), within="30d", same=["customerId"])`.
+
+It needs a Runtime that knows the field. An older one refuses the release and says so.
+
 ## A colleague has answered already
 
 An answer to a customer waits for a yes, and meanwhile a colleague answers by hand in the help desk. The page says so above the buttons: "Eddie Editor has answered the customer already", with the time and the beginning of what they wrote. So do the cards in a conversation and in a [chat program](#in-a-chat-program). While the page is open, the system is asked once a minute, and when nobody has answered, the page says that too, and when it asked.

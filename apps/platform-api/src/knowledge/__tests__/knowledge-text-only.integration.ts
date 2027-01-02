@@ -19,6 +19,7 @@ import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { KnowledgeFileDetail, StorageUsage, type KnowledgeSource } from '@nexgile/platform-client'
+import { switchOff } from '../../../test/helpers/switched-off.ts'
 import { BASE, type Person, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
@@ -644,6 +645,17 @@ describe('the change between the two', () => {
     // a script's source has no originals that we could read
     const script = await connected({ kind: 'api' })
     expect((await setMode(script, 'at_source')).status).toBe(404)
+  })
+
+  test('RPL-9: nobody in a project whose system was switched off', async () => {
+    const id = await source('copied')
+    const turnOn = await switchOff(w.t.admin, A, project)
+    try {
+      expect(refusal(await setMode(id, 'at_source')).slice(0, 2)).toEqual([403, 'forbidden'])
+    } finally {
+      await turnOn()
+    }
+    expect((await setMode(id, 'at_source')).status).toBe(200)
   })
 
   test('back to copies that do not fit is refused with the limit, and changes nothing', async () => {

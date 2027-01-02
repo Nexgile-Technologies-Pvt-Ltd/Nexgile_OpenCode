@@ -16,6 +16,7 @@ import { type Answered, answersOf } from './answered.ts'
 import { CLOCKS_MS, isText, squeezed, stillComing } from './common.ts'
 import type { AppFunctions, FunctionParts, PrepareParts } from './index.ts'
 import type { AppShows, ShownBefore, ShownPart, ShowParts } from './shown.ts'
+import { htmlIn, isOurs, wordsIn } from './texts/letter.ts'
 
 type Asks = Pick<PrepareParts, 'ask'>
 const PER_PAGE = 100
@@ -672,7 +673,7 @@ export const RUN: AppFunctions[string] = {
     const isThere = async (at: Json | undefined): Promise<boolean> => {
       const since = new Date(Date.parse(String(at)) - CLOCKS_MS).toISOString()
       const { all } = await mailsBy(parts, { ...(talk === null ? { lead: to } : { search: `thread:${talk}` }), email_type: 'manual', min_timestamp_created: since }, PER_PAGE)
-      return all.some((one) => sameAddress(one.eaccount, sender) && squeezed(wordsOf(one)) === squeezed(text))
+      return all.some((one) => sameAddress(one.eaccount, sender) && isOurs(input, wordsOf(one)))
     }
     const lost = (isUnsure: boolean, at: Json | undefined) => new NotYet(isUnsure ? 'Instantly does not know whether the mail went out, and its list does not show it. Somebody has to look into the folder "Sent" of the mailbox.' : 'No answer came from Instantly, and its list may not know a new mail yet.', isUnsure ? null : stillComing(now(), at))
     if (before) {
@@ -682,7 +683,7 @@ export const RUN: AppFunctions[string] = {
     }
     const at = now().toISOString()
     await writeDown({ at })
-    const { status } = await sent(parts, 'POST', '/emails/reply', { body: { eaccount: sender, reply_to_uuid: mail, subject, body: { html: asMail(text), text }, ...(cc.length > 0 && { cc_address_email_list: cc.join(',') }) }, how: { takes: [400], only: ['send_outcome_unknown'] } })
+    const { status } = await sent(parts, 'POST', '/emails/reply', { body: { eaccount: sender, reply_to_uuid: mail, subject, body: input.marked === true ? { html: htmlIn(input), text: wordsIn(input) } : { html: asMail(text), text }, ...(cc.length > 0 && { cc_address_email_list: cc.join(',') }) }, how: { takes: [400], only: ['send_outcome_unknown'] } })
     if (status !== 400) return done
     await writeDown({ at, isUnsure: true })
     if (await isThere(at)) return done

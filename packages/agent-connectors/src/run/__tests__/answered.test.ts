@@ -1,5 +1,6 @@
 /** Whether a colleague has answered the customer already: what counts in each system, and what does not. */
 import { describe, expect, test } from 'bun:test'
+import { APPS } from '../../all/index.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { attemptOf } from '../../testing/index.ts'
 import { ANSWERED, type AnsweredThere, type WrittenByUs } from '../index.ts'
@@ -220,6 +221,23 @@ describe('everywhere', () => {
     expect([answers.length, answers[0]!.message, answers.at(-1)!.message]).toEqual([10, '13', '4'])
     expect(answers[0]!.text.length).toBeLessThanOrEqual(501)
     expect(answers[0]!.text.isWellFormed()).toBe(true)
+  })
+  test('our own answer with a form is known by its words, however the system writes them, and also by a beginning of them', async () => {
+    const text = '## Your refund\n\n**129 euros** are on their way:\n\n1. Look at [your account](https://shop.test/me)\n2. Write when nothing has come by Friday, and we ask the bank for it at once.'
+    const plain = 'Your refund 129 euros are on their way: Look at your account Write when nothing has come by Friday, and we ask the bank for it at once.'
+    const found = (words: string, more: JsonObject) => look('freshdesk', { ticket: '42' }, { '/tickets/{ticket}/conversations': [{ id: 1, body_text: words, created_at: AFTER, private: false, incoming: false, user_id: null }] }, { by: [ours({ input: { text, ...more } })] })
+    for (const words of [`${plain}\n-- \nFabrikam`, plain.slice(0, 130)]) expect((await found(words, { marked: true })).answers).toEqual([])
+    // somebody else has said nearly the same
+    expect((await found(plain.replace('129', '192'), { marked: true })).answers).toHaveLength(1)
+    // without a form every sign has gone out, so this is not ours
+    expect((await found(plain, {})).answers).toHaveLength(1)
+    expect((await found(text, {})).answers).toEqual([])
+  })
+  test('an action says it in each of its versions, so that it holds for a release of before too', () => {
+    const all = Object.values(APPS).flatMap((app) => Object.entries(app.actions).filter(([, { answered }]) => answered).map(([id, { answered }]) => ({ app: app.id, id, answered, older: (app.older?.[id] ?? []).map((one) => one.answered) })))
+    expect(new Set(all.map(({ app }) => app)).size).toBe(10)
+    for (const { app, id, answered, older } of all) expect({ app, id, older }).toEqual({ app, id, older: older.map(() => answered) })
+    expect(all.flatMap(({ older }) => older).length).toBeGreaterThan(8)
   })
   test('what came at the very moment of the beginning has begun it, and is none', async () => {
     expect((await look('freshdesk', { ticket: '42' }, { '/tickets/{ticket}/conversations': [{ id: 1, body_text: 'x', created_at: SINCE, private: false, incoming: false, user_id: null }] })).answers).toEqual([])

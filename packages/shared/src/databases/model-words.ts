@@ -149,7 +149,7 @@ const A_SHARE = new RegExp([
 /** Whether a question asks for a part of a hundred: "what share of", "by how many percent". An amount is no answer to it. */
 export const asksForShare = (question: string): boolean => A_SHARE.test(question.normalize('NFC'))
 
-const HOW_MANY = /^[^\p{L}\p{N}]*(?:(?:and|so|und|et|y|e)\s+)?(?:(?:for|with|of|in|von|mit|de|di)\s+)?(?:how (?:many|much)|what (?:is|was|were|are) \p{L}+ worth|wie ?viele?n?|combien|cu[aá]nt[oa]s?|quant[oiae]s?)(?!\p{L})/iu
+const HOW_MANY = /^[^\p{L}\p{N}]*(?:(?:and|so|und|et|y|e)\s+)?(?:(?:for|with|of|in|by|von|mit|um|de|en|di|em)\s+)?(?:how (?:many|much)|what (?:is|was|were|are) \p{L}+ worth|wie ?viele?n?|combien|cu[aá]nt[oa]s?|quant[oiae]s?)(?!\p{L})/iu
 /** In these languages the word for it stands wherever its noun does. */
 const HOW_MANY_ANYWHERE = /何[件個社人枚本台回点箱]|いくつ|いくら|どれ(?:くらい|ぐらい|だけ|ほど)|多少|[几幾][个個件家笔筆张張]|몇(?!\s?(?:시(?!간)|월|년|일))|얼마|(?<![\p{L}\p{M}])कितन[ेाी](?![\p{L}\p{M}])|(?<!\p{L})[وفب]?كم(?!\p{L})/u
 /** Whether a question asks for a count or an amount, and for no part of a hundred: "how many of them came over the web?". */

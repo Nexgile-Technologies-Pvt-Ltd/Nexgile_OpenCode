@@ -290,6 +290,19 @@ describe('a scanner is changed', () => {
     // whoever cannot give them a repository does not see them
     expect((await s.ask(P().viewer, 'GET', `/sources/${sourceId}/projects?only=unplaced`)).body.total).toBe(0)
   })
+
+  test('a name whose small letters the database and JavaScript write in two ways is there once, and so is what stands beside it', async () => {
+    const names = ['İNSAN', 'ISIK', 'IZGARA', 'ΟΔΟΣ', 'ΟΔΟΣ 2', 'ΟΔΟΤ', 'ÄRZTE', 'Zoo']
+    for (const [n, name] of names.entries()) s.sonar.project(`p-${n}`, { url: repository, name })
+    const sourceId = await s.sonarSource()
+    const shown: string[] = []
+    for (let cursor: string | null = ''; cursor !== null && shown.length <= 2 * names.length; ) {
+      const { body }: { body: { items: FindingSourceProject[]; nextCursor: string | null } } = await s.ask(P().admin, 'GET', `/sources/${sourceId}/projects?limit=1${cursor && `&cursor=${cursor}`}`)
+      shown.push(...body.items.map(({ name }) => name))
+      cursor = body.nextCursor
+    }
+    expect(shown.sort()).toEqual([...names].sort())
+  })
 })
 
 test('a person who may not open the repository at the Git host sees neither its projects nor its entries nor its groups', async () => {

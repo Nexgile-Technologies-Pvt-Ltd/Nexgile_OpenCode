@@ -14,6 +14,7 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
+import { AddedUp } from './AddedUp.tsx'
 import { roleName } from '../../ui/role-name.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { COMES_OF_IT } from '../comes-of-it.ts'
@@ -157,6 +158,7 @@ function Head({ place, view, times, onFar }: { place: InboxPlace; view: Approval
         )}
       </div>
       {view.takenBack && <Notice title={t('inbox.takenBack', { who: view.takenBack.person ?? t('inbox.somebody'), at: times.moment(view.takenBack.at) })}>{t('inbox.takenBack.yes')}</Notice>}
+      <AddedUp view={view} times={times} />
       {view.run.isTest && <Notice>{t('runs.head.test')}</Notice>}
     </div>
   )

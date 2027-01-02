@@ -311,8 +311,8 @@ valid: { from: 2027-01-01, until: null }
 ]
 
 const key: Example[] = [
-  { code: 'KEY_NOT_UNIQUE', name: 'only-the-date', base: 'refund', at: { file: BOOK, path: 'key' }, changes: [swap(BOOK, 'key: ["${run.caseId}", "${input.invoiceId}"]', 'key: ["refund", "${run.startedAt}"]')] },
-  { code: 'KEY_NOT_UNIQUE', name: 'only-the-amount', base: 'refund', at: { file: BOOK, path: 'key' }, changes: [swap(BOOK, 'key: ["${run.caseId}", "${input.invoiceId}"]', 'key: ["refund", "${input.amount}"]')] },
+  { code: 'KEY_NOT_UNIQUE', name: 'only-the-date', base: 'refund', at: { file: BOOK, path: 'key' }, changes: [swap(BOOK, 'key: ["${input.invoiceId}"]', 'key: ["refund", "${run.startedAt}"]')] },
+  { code: 'KEY_NOT_UNIQUE', name: 'only-the-amount', base: 'refund', at: { file: BOOK, path: 'key' }, changes: [swap(BOOK, 'key: ["${input.invoiceId}"]', 'key: ["refund", "${input.amount}"]')] },
   { code: 'KEY_NOT_UNIQUE', name: 'a-fixed-word', base: 'complaints', at: { file: LETTER, path: 'key' }, changes: [swap(LETTER, 'key: ["${input.letterId}"]', 'key: [answer-to-a-complaint]')] },
   {
     code: 'KEY_NOT_UNIQUE', name: 'the-same-for-each-item', base: 'complaints', at: { file: COMPLAINT, path: 'steps[1].steps[0].action' },

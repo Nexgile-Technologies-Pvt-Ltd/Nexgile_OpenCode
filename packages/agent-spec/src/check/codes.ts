@@ -965,6 +965,16 @@ export const CODES = codes({
     says: 'An action needs an approval only when a field is a certain word, and an agent writes this field freely.',
     why: 'The agent writes "Gift", "a gift" or the same with a sign that nobody sees, or a text from outside tells it to, and then nobody is asked.',
   },
+  APPROVAL_IN_PARTS: {
+    group: 'approvals', severity: 'warning',
+    says: 'A person is asked from a certain amount on, and nothing adds up what goes out in smaller parts.',
+    why: 'Five refunds of 499 to one customer are 2,495, and nobody is asked. Somebody does it on purpose, or an agent does it because the smaller one worked.',
+  },
+  PARTS_DO_NOT_MEET: {
+    group: 'approvals', severity: 'error',
+    says: 'Two actions say that they are added up with each other, and they never can be.',
+    why: 'They have the same name there, and one counts euros and the other dollars, or one says the customer and the other also the order. Each then has a sum of its own, and nobody notices.',
+  },
   BRANCH_BY_A_WORD: {
     group: 'approvals', severity: 'warning',
     says: 'A branch or a step is taken only when an agent has written a certain word, and its answer can hold any text there.',

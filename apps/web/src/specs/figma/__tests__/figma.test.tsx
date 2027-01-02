@@ -66,6 +66,13 @@ describe('a file', () => {
     expect(buttons(card({}, { enabled: false }))).toEqual(['(ask)', 'remove'])
     for (const label of ['Ask now: Checkout', 'Remove: Checkout']) expect(card()).toContain(`aria-label="${label}"`)
   })
+  test('RPL-9: in a project that can only be read it is removed there and not asked for, and nothing says when it would be', () => {
+    const html = card({ hears: true }, { canManage: false, isOnlyRead: true })
+    expect(buttons(html)).toEqual(['remove'])
+    expect([textOf(html).includes('Rests: read only'), textOf(html).includes('Followed'), html.includes('data-figma-file-hears')]).toEqual([true, false, false])
+    expect(textOf(card({ state: 'failing', problem: 'credential_refused' }, { isOnlyRead: true }))).not.toContain('The sign-in was refused.')
+    expect([textOf(card()).includes('Asked again'), textOf(html).includes('Asked again')]).toEqual([true, false])
+  })
   test('a name that tries to be markup is text', () => {
     expect(card({ name: '<img src=x onerror=alert(1)>' })).not.toContain('<img')
   })

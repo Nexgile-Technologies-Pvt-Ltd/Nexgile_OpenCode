@@ -304,6 +304,19 @@ def expression_text(value: Condition[C], c: C) -> str:
     return str(literal(made))
 
 
+def sum_text(of: Condition[Given]) -> str:
+    """What is added up of each one: the name of a field of the input, or an expression."""
+    return str(Reference("input")[of]) if isinstance(of, str) and of.isidentifier() else expression_text(of, Given())
+
+
+def list_of_values(parts: Callable[[Given], Sequence[Value]] | Sequence[str], wrong: str) -> list[Json]:
+    """What makes two of them the same: a list, or what gives it."""
+    made = parts(Given()) if callable(parts) else parts
+    if isinstance(made, str) or not isinstance(made, Sequence):
+        raise WrongPackage(wrong)
+    return [json_of(part) for part in made]
+
+
 def maybe_expression(value: Condition[C] | None, c: C) -> str | None:
     return None if value is None else expression_text(value, c)
 

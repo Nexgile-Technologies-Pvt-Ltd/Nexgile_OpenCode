@@ -58,8 +58,11 @@ const MOST_WRITTEN = 300
 export async function listDoneBefore(tx: AreaTx, runId: string, actions: readonly string[]): Promise<string[]> {
   const rows = all(await sqlOf(tx)<{ id: string }>`
     with recursive ${runFamily(tx, runId)}
-    select a.id from family f join action_attempts a on a.area_id = ${tx.area} and a.run_id = f.id
-    where a.action in (select jsonb_array_elements_text(${JSON.stringify(actions)}::text::jsonb)) and a.state = 'done' and ${isFirst(tx)} order by a.claimed_at desc, a.id desc limit ${MOST_LOOKED_AT}`)
+    -- one run after the other: with a plain join PostgreSQL reads the whole table, because it cannot know how small a family is
+    select a.id from family f cross join lateral (
+      select a.id, a.claimed_at from action_attempts a where a.area_id = ${tx.area} and a.run_id = f.id
+        and a.action in (select jsonb_array_elements_text(${JSON.stringify(actions)}::text::jsonb)) and a.state = 'done' and ${isFirst(tx)} order by a.claimed_at desc, a.id desc limit ${MOST_LOOKED_AT}) a
+    order by a.claimed_at desc, a.id desc limit ${MOST_LOOKED_AT}`)
   return rows.map(({ id }) => id)
 }
 
@@ -67,8 +70,10 @@ export async function listDoneBefore(tx: AreaTx, runId: string, actions: readonl
 export async function listWrittenSince(tx: AreaTx, runId: string, actions: readonly string[], since: Date): Promise<string[]> {
   const rows = all(await sqlOf(tx)<{ id: string }>`
     with recursive ${runFamily(tx, runId)}
-    select a.id from family f join action_attempts a on a.area_id = ${tx.area} and a.run_id = f.id
-    where a.action in (select jsonb_array_elements_text(${JSON.stringify(actions)}::text::jsonb)) and a.claimed_at >= ${since} and ${mayBeThere(tx)} order by a.claimed_at desc, a.id desc limit ${MOST_WRITTEN}`)
+    select a.id from family f cross join lateral (
+      select a.id, a.claimed_at from action_attempts a where a.area_id = ${tx.area} and a.run_id = f.id and a.claimed_at >= ${since}
+        and a.action in (select jsonb_array_elements_text(${JSON.stringify(actions)}::text::jsonb)) and ${mayBeThere(tx)} order by a.claimed_at desc, a.id desc limit ${MOST_WRITTEN}) a
+    order by a.claimed_at desc, a.id desc limit ${MOST_WRITTEN}`)
   return rows.map(({ id }) => id)
 }
 

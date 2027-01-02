@@ -54,6 +54,8 @@ export interface KnowledgeSourcesProps {
   canDecide: boolean
   /** May choose what a connection copies here (`useCanConnectPlaces`). */
   canConnect?: boolean
+  /** RPL-9: a project that can only be read: no place is connected there, and nothing is copied from those that are. */
+  isOnlyRead?: boolean
   /** SRC-16: may say how much the files of a source count: an Owner or Admin of the organisation. */
   canApprove?: boolean
   /** Of the organisation, for the way to its connections. */
@@ -79,7 +81,7 @@ interface RowState {
 
 type OpenDialog = { kind: 'choose'; review?: string; change?: ConnectedSource; connection?: string } | { kind: 'remove' | 'readers' | 'sharing'; source: ConnectedSource }
 
-export function KnowledgeSources({ scope, canManage, canDecide, canConnect = false, canApprove = false, orgSlug = '', client, only, onFilesChanged, onRead, round = 0 }: KnowledgeSourcesProps) {
+export function KnowledgeSources({ scope, canManage, canDecide, canConnect = false, isOnlyRead = false, canApprove = false, orgSlug = '', client, only, onFilesChanged, onRead, round = 0 }: KnowledgeSourcesProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const { orgId, projectId } = scope
@@ -154,7 +156,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
 
   const ready = sources !== null && sources.length > 0
   /** Nothing is copied yet, and this person can change that. */
-  const asks = canConnect && sources !== null && !ready
+  const asks = canConnect && !isOnlyRead && sources !== null && !ready
   useEffect(() => {
     if (!ready || !cameHere.current) return
     cameHere.current = false
@@ -355,7 +357,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
             {(ready || asks) && <p className="text-label-sm text-foreground/70">{t(ready ? 'specs.knowledge.sources.intro' : 'specs.knowledge.where.intro')}</p>}
           </div>
         </div>
-        {canConnect && ready && (
+        {canConnect && !isOnlyRead && ready && (
           <SecondaryButton ref={connect} className="min-h-9 gap-2 max-sm:w-full" onClick={() => setDialog({ kind: 'choose' })} data-knowledge-connect="">
             <Plus aria-hidden="true" className="size-4 shrink-0" />
             {t('specs.knowledge.choose.title')}
@@ -371,7 +373,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
           {sources.map((source) => {
             const row = rows[source.id] ?? {}
             if (isPreview(source)) {
-              return <KnowledgePreviewRow key={source.id} source={source} now={now} locale={locale} busy={row.busy ?? false} problem={row.problem ?? null} onReview={() => setDialog({ kind: 'choose', review: source.id })} onDiscard={() => void discard(source)} />
+              return <KnowledgePreviewRow key={source.id} source={source} now={now} locale={locale} busy={row.busy ?? false} problem={row.problem ?? null} {...(isOnlyRead ? {} : { onReview: () => setDialog({ kind: 'choose', review: source.id }) })} onDiscard={() => void discard(source)} />
             }
             return (
               <KnowledgeSourceRow
@@ -382,6 +384,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
                 canManage={canManage}
                 canDecide={canDecide}
                 canConnect={canConnect}
+                isOnlyRead={isOnlyRead}
                 canDelete={canDelete}
                 canShare={sharing && !alone}
                 canKeepText={canKeepText}

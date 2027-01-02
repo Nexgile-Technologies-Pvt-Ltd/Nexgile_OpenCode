@@ -38,6 +38,7 @@ import { lockOrgHandoff, noRoomFor, personRateDecision, personRunsLastHour, runs
 import { orgTurns } from '../../handoff/turns.ts'
 import { budgetBounds, roomFreed, runBudget, sourceSlugs } from '../../handoff/service.ts'
 import { ApiError } from '../../http/errors.ts'
+import { isMoment } from '../../http/moments.ts'
 import { utcDay } from '../../specs/agent-jobs/limits.ts'
 import { type InWorkspace, mayNotThere, placeFor, thoseWithout } from '../../modules/runners/access.ts'
 import type { RepositoryRights } from '../../modules/repository-rights/service.ts'
@@ -829,8 +830,7 @@ export async function listThreads(caller: DoorCaller, input: ListInput = {}): Pr
 function cursorOf(cursor: string): { createdAt: Date; id: string } {
   try {
     const [at, id] = JSON.parse(Buffer.from(cursor, 'base64url').toString()) as [string, string]
-    const createdAt = new Date(at)
-    if (!Number.isNaN(createdAt.getTime()) && /^[0-9a-f-]{36}$/.test(id)) return { createdAt, id }
+    if (isMoment(at) && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) return { createdAt: new Date(at), id }
   } catch {
     // no cursor of ours
   }

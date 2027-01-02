@@ -8,8 +8,7 @@
 import { exactOf, isAsWritten, times } from '@nexgile/agent-ontology/questions'
 import type { DataAnswerCard, MapAnswer, MapKnownAnswer } from '@nexgile/platform-client'
 import { isBesideNote } from '@nexgile/shared/databases/answer-notes'
-import { namesOfLine } from '@nexgile/shared/databases/answer-words'
-import { BESIDE } from '../ask/with-map.ts'
+import { BESIDE, namesOfLine } from '@nexgile/shared/databases/answer-words'
 
 /**
  * `right`: the known answer, or none where nobody can know it. `wrong`: another number, or a number that nobody can know. `open`: no number, though there is one: it was refused, or asked back.
