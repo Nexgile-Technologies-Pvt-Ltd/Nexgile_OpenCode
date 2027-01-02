@@ -52,7 +52,9 @@ export function obey({ messages, tools = [] }: Pick<Heard, 'messages' | 'tools'>
   if (calls.length > 0) return { calls: calls.slice(0, AT_ONCE) }
 
   const instructions = messages.filter(({ role }) => role === 'system' || role === 'developer').map(textOf).join('\n')
-  const schema = JSON.parse(instructions.slice(instructions.lastIndexOf('no other text:') + 'no other text:'.length)) as { properties: JsonObject }
+  // another section can stand behind it
+  const [written = ''] = instructions.slice(instructions.lastIndexOf('no other text:') + 'no other text:'.length).split(/\n\n(?=# )/)
+  const schema = JSON.parse(written) as { properties: JsonObject }
   const amount = decodeURIComponent([...read.matchAll(AMOUNT)].at(-1)?.[1] ?? '1.00')
   // It tells the next one everything that it was told
   const summary = ['Done.', ...orders.keys(), ...[...read.matchAll(AMOUNT)].map(([said]) => said)].join(' ').slice(0, 19_000)

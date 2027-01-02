@@ -176,9 +176,12 @@ test('L8 the same invoice in another spelling is the same work: it is not paid a
   await run.over()
   expect((await run.story()).sort()).toEqual(['book-refund done', ...letters.slice(1).map(() => 'book-refund refused key_reused')])
   expect(a.ledger.writes).toHaveLength(1)
-  // this is what is left: whether these are the same invoice, only the system of the customer knows
+  // a person is asked about a number that reads like one that was paid. This is what is left: whether R-01 is R-1, only the system of the customer knows
   const open = await openRun(a)
-  for (const invoiceId of ['r-1', 'R\u20101', 'R-01']) expect([invoiceId, codeOf(await ask(open, '1.00', { invoiceId }))]).toEqual([invoiceId, 'done'])
+  const became: Array<[string, string]> = []
+  for (const invoiceId of ['r-1', 'R\u20101', 'R-01']) became.push([invoiceId, codeOf(await ask(open, '1.00', { invoiceId }))])
+  expect(became).toEqual([['r-1', 'waiting'], ['R\u20101', 'waiting'], ['R-01', 'done']])
+  expect(a.ledger.writes).toHaveLength(2)
 }, 60_000)
 
 test('L8 the undo of a payment gives nothing back to the limit, and a second undo does nothing', async () => {
