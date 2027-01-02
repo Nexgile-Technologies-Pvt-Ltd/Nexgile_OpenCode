@@ -214,7 +214,7 @@ import { addToGivenWords, takeGivenWords } from './given-words'
 import { rulesOfWork } from '@nexgile/shared/rule-sets/in-force'
 import { personRefusal } from '@nexgile/shared/agent/person-rights'
 import { stackHold, stackHoldText, stackNewsText, stackRules, waitsForStack, type StackNews } from '@nexgile/shared/threads/stacks'
-import { heldBackBy, heldBackRefusal, heldBackText, mayUseModel, threadFrom } from './rules'
+import { heldBackBy, heldBackRefusal, heldBackText, mayUseModel, ruledOutWish, threadFrom } from './rules'
 import { ThreadApps } from './apps'
 import { TryOuts, type TryOutBrowser } from './try-out'
 import { tryFilmsPath } from './work-item-events'
@@ -425,7 +425,7 @@ interface ThreadSession {
    * (`done_when_progress`) and whether it was reminded to.
    */
   checklist?: { steps: number; said?: boolean; reminded?: boolean }
-  /** It was asked once in this turn whether it knows that it is finished ({@link doubtAbout}). */
+  /** It was asked once in this turn whether it knows that it is finished ({@link doubtAbout}), or told which rules hold back what it waits for (`ruledOutWish`). */
   isAskedAgain?: boolean
   /** SCN-5: numbers of its repair are kept (`measure`). */
   isMeasured?: boolean
@@ -1593,7 +1593,7 @@ export class ThreadRunner {
           ? ' The app found no change in your worktree since its base, so this Finished report shows the person "Finished, but changed no file" and stays open for them. If your task needed a change, make it and call report_to_project again before you end your turn.'
           : ''
         // once in a turn: whoever says it again means it
-        const doubt = unchanged || live.isAskedAgain ? '' : doubtAbout(flagged)
+        const doubt = unchanged || live.isAskedAgain ? '' : doubtAbout(flagged) || ruledOutWish(sessionId, flagged)
         if (doubt) live.isAskedAgain = true
         return { message: `Report recorded (${flagged.outcome}).${missing}${unchanged} It shows under your thread's card when your turn ends.${doubt || (unchanged ? '' : ' End your turn now.')}` }
       },

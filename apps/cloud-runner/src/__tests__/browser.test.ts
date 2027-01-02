@@ -443,12 +443,16 @@ describe('the direct mode (development, no gateway)', () => {
       metrics: new BrowserMetrics(),
       lookup: async (host) => { lookups.push(host); return [{ address: '10.0.0.5', family: 4 }] },
     })
-    setRulesOfSessions(() => ({ rules: { network: ['npm.test', 'unlisted.test'] }, saidBy: {} }))
+    setRulesOfSessions(() => ({ rules: { network: ['npm.test', 'unlisted.test'] }, saidBy: { network: ['Careful'] } }))
     onRefusedWork(one => { told.push(one) })
     try {
       for (const host of ['listed.test', 'npm.test', 'unlisted.test']) expect(await connect(network, `${host}:443`, credentialOf(network))).toMatch(/^HTTP\/1\.1 403/)
       expect(lookups).toEqual(['npm.test'])
       expect(told).toEqual([{ by: 'rules', what: 'network', host: 'listed.test' }])
+      // and the page says which rules
+      const said = (host: string) => { const kept = network.network.upstreamRefusal!(host); return kept && !kept.allowed ? kept.message : null }
+      expect(said('listed.test')).toContain('The rules that hold here do not let it reach listed.test (set of rules: Careful).')
+      expect(said('npm.test')).not.toContain('rules that hold here')
     } finally {
       setRulesOfSessions(null)
       onRefusedWork(null)

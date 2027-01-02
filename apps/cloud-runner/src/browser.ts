@@ -40,7 +40,7 @@ import { format } from 'node:util'
 import type { IncomingMessage } from 'node:http'
 import { tryOutMayReach } from '@nexgile/server-core/browser/try-out-sessions'
 import type { PortRouter } from '@nexgile/server-core/dev-servers/port-router'
-import { hostAllowedByRules, rulesOfSession } from '@nexgile/shared/rule-sets/in-force'
+import { addressRuledOut, hostAllowedByRules, rulesInForce } from '@nexgile/shared/rule-sets/in-force'
 import { noteRefusedWork } from '@nexgile/shared/rule-sets/refused-work'
 import { startEgressProxy, type EgressProxy } from '@nexgile/shared/sandbox/egress-proxy'
 import {
@@ -198,10 +198,11 @@ export async function startRunnerBrowserNetwork(options: RunnerBrowserNetworkOpt
   }
 
   /** CTL-6 */
-  const allowedByRules = (sessionId: string | null | undefined, host: string, port: number): boolean => {
-    const isAllowed = hostAllowedByRules(rulesOfSession(sessionId), host, port)
-    if (!isAllowed) noteRefusedWork({ by: 'rules', what: 'network', sessionId: sessionId ?? undefined, host })
-    return isAllowed
+  const allowedByRules = (sessionId: string | null | undefined, host: string, port: number): true | { note: string } => {
+    const held = rulesInForce(sessionId)
+    if (hostAllowedByRules(held.rules, host, port)) return true
+    noteRefusedWork({ by: 'rules', what: 'network', sessionId: sessionId ?? undefined, host })
+    return { note: addressRuledOut(host, port, held) }
   }
 
   const upstream = !gateway
@@ -228,6 +229,7 @@ export async function startRunnerBrowserNetwork(options: RunnerBrowserNetworkOpt
         logEvent('runner.browser_proxy_refused', { reason: 'unauthorized', kind: decision.kind }, 'warn')
         return
       }
+      if (decision.note) keepRefusal(decision.host, { allowed: false, reason: 'not_allowed', message: decision.note })
       // In the direct mode the proxy's own address check stands for the gateway's
       if (direct && decision.reason && ['private_address', 'metadata', 'unresolved', 'check_failed'].includes(decision.reason)) {
         keepRefusal(decision.host, gatewayRefusal(decision.host, decision.reason, 403, 'the browser\'s network rules'))

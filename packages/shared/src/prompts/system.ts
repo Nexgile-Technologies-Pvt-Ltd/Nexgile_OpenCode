@@ -34,6 +34,8 @@ import { environmentPromptSection } from './environment-section.ts';
 import { workspaceMachine } from '../agent/workspace-machine.ts';
 import { ownSystem } from '../sandbox/own-system.ts';
 import { isSandboxForced } from '../sandbox/settings.ts';
+import { rulesOfSession, saidBySets } from '../rule-sets/in-force.ts';
+import { bothHosts } from '../rule-sets/join.ts';
 import { detectWindowsBash } from '../terminal/windows-bash.ts';
 import {
   escapePromptXmlAttr,
@@ -649,6 +651,10 @@ export function getSystemPrompt(
   // A spec-writing mode carries the spec workflow itself (MSH-02): a spec agent's section would repeat it
   const modeWritesSpecs = !!specAgentIdForMode(modeSlug);
   const agentSection = modeWritesSpecs && isSpecWritingAgentId(agentId) ? '' : ours(getAgentPromptSection(agentId, { workspaceRootPath, workingDirectory }));
+  // CTL-6: those of the chat inside whose `forChat` this is built
+  const { network: hostsByRules, secrets: secretsByRules } = rulesOfSession(null);
+  const ruledBy = { ...(hostsByRules && { network: saidBySets(null, 'network') }), ...(secretsByRules && { secrets: saidBySets(null, 'secrets') }) };
+  const allowedHosts = getSandboxSettings().allowedDomains;
   // ## Environment: the OS and the shell each command tool runs (with a chosen profile, its ## Shell note)
   const environmentSection = environmentPromptSection({
     platform: process.platform,
@@ -658,7 +664,7 @@ export function getSystemPrompt(
     profile: shellProfile ?? null,
     sandboxEnabled: getSandboxSettings().enabled,
     commandSeconds: getTerminalCommandTimeoutSeconds(),
-    ...(isSandboxForced() ? { cloudHosts: getSandboxSettings().allowedDomains, cloudFolders: { home: os.homedir(), config: CONFIG_DIR }, cloudMemoryMb: cgroupLimitMb() ?? os.totalmem() / 1024 / 1024, cloudMachine: workspaceMachine(), ownSystem: ownSystem() ?? undefined } : {}),
+    ...(isSandboxForced() ? { ruledBy, cloudHosts: hostsByRules ? bothHosts(allowedHosts, hostsByRules) : allowedHosts, cloudFolders: { home: os.homedir(), config: CONFIG_DIR }, cloudMemoryMb: cgroupLimitMb() ?? os.totalmem() / 1024 / 1024, cloudMachine: workspaceMachine(), ownSystem: ownSystem() ?? undefined } : {}),
     // The bash Pi finds on Windows (Git Bash, WSL's or none); a chosen profile names its own shell
     ...(process.platform === 'win32' && !shellProfile ? { windowsBash: detectWindowsBash(getGitBashPath()) } : {}),
   });

@@ -5,6 +5,7 @@
  * `this: PiAgent` are the bodies of PiAgent methods; the class delegates to them.
  */
 
+import { forChat } from '../../rule-sets/in-force.ts'
 import { join } from 'node:path'
 import type { AgentEvent } from '@nexgile/core/types'
 import type { FileAttachment } from '../../utils/files.ts'
@@ -167,7 +168,7 @@ export async function* chatImpl(
       }
     }
 
-    const systemPrompt = getSystemPrompt(
+    const systemPrompt = forChat(this._sessionId, () => getSystemPrompt(
       this.pinnedPreferencesPrompt ?? undefined,
       this.config.debugMode,
       this.config.workspace.rootPath,
@@ -185,7 +186,7 @@ export async function* chatImpl(
       !!this.config.session?.parentSessionId,
       this.artifactsPromptContext(),
       (chatContextWindow(this.getModel(), this.config) ?? Infinity) < SMALL_CONTEXT_WINDOW,
-    );
+    ));
 
     // Build context from sources
     // Volatile: the source state plus, when the memory settings changed since the prompt was

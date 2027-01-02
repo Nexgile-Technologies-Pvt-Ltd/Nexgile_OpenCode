@@ -478,7 +478,7 @@ export async function* chatTurn(
             // user-message tail, never in this append.
             snapshot: true,
             // Working directory included for monorepo context file discovery
-            append: getSystemPrompt(
+            append: forChat(sessionId, () => getSystemPrompt(
               this.pinnedPreferencesPrompt ?? undefined,
               this.config.debugMode,
               this.workspaceRootPath,
@@ -495,7 +495,7 @@ export async function* chatTurn(
               this.modeBrowserContext(),
               !!this.config.session?.parentSessionId,
               this.artifactsPromptContext(),
-            ),
+            )),
           },
       // Use sdkCwd for SDK session storage - this is set once at session creation and never changes.
       // This ensures SDK can always find session transcripts regardless of workingDirectory changes.

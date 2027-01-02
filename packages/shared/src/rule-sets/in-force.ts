@@ -53,8 +53,14 @@ export const underRules = <T>(rules: HeldRules, read: () => T): T => during(() =
 
 const inForce = (sessionId: string | null | undefined): RulesInForce | null => (!sessionId && now ? now() : source?.(sessionId || null)) ?? null
 
+/** Where nobody says any. */
+export const NO_RULES: RulesInForce = { rules: {}, saidBy: {} }
+
 /** What holds for this chat, or for the workspace alone without one; nothing where nobody says any. */
-export const rulesOfSession = (sessionId: string | null | undefined): HeldRules => inForce(sessionId)?.rules ?? {}
+export const rulesOfSession = (sessionId: string | null | undefined): HeldRules => rulesInForce(sessionId).rules
+
+/** The same with the names of the sets. */
+export const rulesInForce = (sessionId: string | null | undefined): RulesInForce => inForce(sessionId) ?? NO_RULES
 
 /** Which sets make a rule of this chat so, for the end of a sentence: ` (set of rules: Strict)`. Empty where no set says it. */
 export const saidBySets = (sessionId: string | null | undefined, kind: RuleKind): string => saidBy(inForce(sessionId), kind)
@@ -90,11 +96,9 @@ export function withRules(settings: ManagedSettings, { models, sources, mode }: 
 }
 
 /** What the process of an agent holds itself, because its commands and the pages that it fetches start there: the program that knows the rules tells it. */
-export interface ProcessRules {
-  /** Only these addresses; null: no set says any. */
-  network: string[] | null
-  /** Which sets say so, for the end of a sentence. */
-  saidBy: string
+export interface ProcessRules extends RulesInForce {
+  /** Of all the rules only the addresses. */
+  rules: Pick<HeldRules, 'network'>
   /** Variables of the process that a command does not get any more. */
   without: string[]
 }
@@ -108,3 +112,7 @@ export function hostAllowedByRules({ network }: HeldRules, host: string, port: n
     return (only === undefined || Number(only) === port) && (pattern.startsWith('*.') ? name === pattern.slice(2) || name.endsWith(pattern.slice(1)) : name === pattern)
   })
 }
+
+/** What a command, a terminal or the browser reads when the rules keep it from an address. Without it people looked for the address in Network access, where it was. */
+export const addressRuledOut = (host: string, port: number, rules: RulesInForce): string =>
+  `The rules that hold here do not let it reach ${port === 80 || port === 443 ? host : `${host.includes(':') ? `[${host}]` : host}:${port}`}${saidBy(rules, 'network')}.${rules.because ? '' : ' An owner or admin of the organisation can add this address to those rules in Settings > Rule sets.'}`

@@ -20,7 +20,7 @@ import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
 import { stateToTell, threadState } from '@nexgile/shared/threads/state'
 import { threadStateLabelKey, threadStateLabelValues, waitBlockedBy } from '@nexgile/shared/threads/waits'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
-import { fromField, heldBackBy, heldBackRefusal, heldBackText, threadFrom, threadsADay } from './rules'
+import { fromField, heldBackBy, heldBackRefusal, heldBackText, ruledOutWish, threadFrom, threadsADay } from './rules'
 import { ThreadsService } from './service'
 import { ThreadWorktrees } from './worktrees'
 
@@ -87,6 +87,50 @@ describe('what the rules say', () => {
     expect(heldBackRefusal({ atOnce: 0, sets: [] })).toBe('This thread cannot go on now: no thread may work in this workspace now. Ask whoever looks after the rules.')
     expect(threadsADay(['person:erin'])).toEqual({ most: 1, refusal: 'This workspace started 1 thread today, and may not start more until tomorrow (set of rules: Outside help).' })
     expect(threadsADay(['task:t1'])).toEqual({ most: 0, refusal: 'No thread may start in this workspace (set of rules: Strict).' })
+  })
+})
+
+/** What a cheap model wrote: the person would have entered a key that was there. */
+const WAITS_FOR_KEY = { outcome: 'blocked', summary: 'SIGNING_KEY is empty, so nothing is signed.', waitsOn: 'The person makes SIGNING_KEY available.', couldNotReach: [] as string[] } as const
+const CAREFUL: RulesInForce = { rules: { secrets: ['PACKAGE_*'], network: ['registry.npmjs.org', '*.python.test:8443'] }, saidBy: { secrets: ['Careful'], network: ['Careful', 'No strangers'] } }
+
+describe('a report that waits for what the rules hold back', () => {
+  const told = (report: Partial<Parameters<typeof ruledOutWish>[1]>, held: RulesInForce | null = CAREFUL) => {
+    setRulesOfSessions((id) => (id === 's1' ? held : null))
+    return ruledOutWish('s1', { ...WAITS_FOR_KEY, ...report })
+  }
+
+  it('hears which rules hold the key back, and not whether somebody entered it', () => {
+    const answer = told({})
+    expect(answer).toContain('they do not let SIGNING_KEY through to this chat (set of rules: Careful), whether somebody entered it or not.')
+    expect(answer).toContain('Settings > Rule sets')
+    expect(answer).toContain('with the same outcome')
+    expect(answer).not.toContain('sets of rules')
+    // wherever the report says it
+    for (const report of [{ question: { text: 'May I have SIGNING_KEY?', suggestions: [] } }, { couldNotReach: ['SIGNING_KEY (empty)'] }]) expect(told({ summary: 'No key.', waitsOn: undefined, ...report })).toContain('SIGNING_KEY')
+  })
+
+  it('hears the same of an address, and both at once', () => {
+    const answer = told({ couldNotReach: ['https://partner.test/a.json: 403', 'https://partner.test/b', 'http://mail.python.test:8443/x', 'https://registry.npmjs.org/left-pad: 500', 'https://pypi.python.test, not there'] })
+    expect(answer).toContain('do not let SIGNING_KEY through')
+    expect(answer).toContain('they do not let it reach partner.test, pypi.python.test (sets of rules: Careful, No strangers).')
+  })
+
+  it('hears nothing when it is not about the rules, or when the person reads it already', () => {
+    expect(told({ outcome: 'finished' })).toBe('')
+    // the rules let it through: it is really not there
+    expect(told({ summary: 'PACKAGE_TOKEN is empty.', waitsOn: undefined })).toBe('')
+    expect(told({ waitsOn: 'An admin lets SIGNING_KEY through in Settings > Rule sets (Careful).' })).toBe('')
+    expect(told({ summary: 'The API and the README disagree.', waitsOn: 'A DECISION of the person.' })).toBe('')
+    expect(told({}, null)).toBe('')
+    expect(told({}, { rules: { mode: 'ask' }, saidBy: { mode: ['Careful'] } })).toBe('')
+    // the workspace has not got its rules yet: no set that somebody could change
+    expect(told({}, { rules: { secrets: [], network: [] }, saidBy: {}, because: 'this workspace has not got its rules yet' })).toBe('')
+  })
+
+  it('names a few, and each once', () => {
+    const many = Array.from({ length: 9 }, (_, n) => `KEY_${n}`)
+    expect(told({ summary: [...many, ...many].join(' '), waitsOn: undefined })).toContain('do not let KEY_0, KEY_1, KEY_2, KEY_3, KEY_4 through')
   })
 })
 
@@ -182,6 +226,21 @@ describe('threads', () => {
     await finish(blog, b1)
     await until(() => threadState(of(shop, s3)) === 'working', 'S3')
     expect([s2, s3].map(id => threadState(of(shop, id)))).toEqual(['working', 'working'])
+  })
+
+  it('a thread that waits for a key hears once which rules hold it back, and its second report stands', async () => {
+    const id = add(shop, 'Sign')
+    await service.runner.schedule('ws', shop.id)
+    const { sessionId } = of(shop, id)
+    setRulesOfSessions((session) => (session === sessionId ? CAREFUL : null), rulesFor)
+    const report = async (waits: string) => (await getThreadReportCallbacks(sessionId!)!.report({ outcome: 'blocked', summary: WAITS_FOR_KEY.summary, did: '', waits_on: waits })).message
+    const first = await report('SIGNING_KEY')
+    expect(first).toContain('Report recorded (blocked).')
+    expect(first).toContain('(set of rules: Careful)')
+    expect(await report('Still SIGNING_KEY')).toEndWith('End your turn now.')
+    sessions.end(sessionId!)
+    await until(() => of(shop, id).lastReport !== undefined, 'the report')
+    expect(of(shop, id).lastReport!.report).toMatchObject({ outcome: 'blocked', waitsOn: 'Still SIGNING_KEY' })
   })
 
   it('two workstreams that begin at the same moment do not both take the last place', async () => {
