@@ -45,6 +45,8 @@ export class TaskFollower {
   private wake: (() => void) | null = null
   /** True while it looks. */
   isLooking = false
+  /** How many rounds had something to do and are over: who has read the tasks in the middle of one sees that they have changed since. */
+  roundsDone = 0
 
   constructor(
     private readonly deps: FollowerDeps,
@@ -108,6 +110,7 @@ export class TaskFollower {
         }
       }),
     )
+    if (many > 0) this.roundsDone++
     return many
   }
 

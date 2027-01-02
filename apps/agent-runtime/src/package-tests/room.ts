@@ -174,6 +174,7 @@ export class ProgramRoom implements Room {
 
   async look(runId: string): Promise<Look> {
     const { runtime: { store, engine, tasks }, areaId, time: { clock }, workers } = this.parts
+    const { roundsDone } = tasks
     const { runs, inbox, calls, talks, isRead } = await store.inArea(areaId, async (tx) => {
       const runs = await openRunsOf(tx)
       const talks = await Promise.all(runs.map(({ id }) => listOpenTalks(tx, id)))
@@ -215,11 +216,12 @@ export class ProgramRoom implements Room {
     const events = await this.events(runs)
     waits.length = 0
     // all of it was so at one moment, if nothing moved between the two looks
-    if ((await seen()) !== before || tasks.isLooking) return BUSY
+    if ((await seen()) !== before || tasks.isLooking || tasks.roundsDone !== roundsDone) return BUSY
     if (inbox.at) waits.push(inbox.at)
-    // an agent of another platform is asked then how its task stands
-    waits.push(...talks.map(({ lookAt }) => lookAt))
     const now = clock.now()
+    // An agent of another platform is asked then how its task stands. While it waits for an answer of ours, nobody asks it: each hour somebody only
+    // looks whether the run still wants the task, and a test of a week that nobody answers in would stand still for each of them
+    waits.push(...talks.map(({ state, lookAt, endsAt }) => (state === 'asks' && lookAt > now ? endsAt : lookAt)))
     if (waits.some((until) => until <= now)) return BUSY
     const next = waits.length === 0 ? null : new Date(Math.min(...waits.map((until) => until.getTime())))
     return { kind: 'waiting', asks, waits: events, next, waitsFor: asks.length > 0 ? `an answer of ${asks.map(({ role }) => role).join(', ')}` : events.length > 0 ? `the event ${events.map(({ event }) => `"${event}"`).join(', ')}` : next ? `a time: ${next.toISOString()}` : 'a signal that nobody of this test sends' }
