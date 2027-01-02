@@ -109,6 +109,10 @@ The three runs of `eccb8b8e2+` are bad for two reasons, and both are repaired. T
 
 | Day | Commit | Model | Language | Run | Right before a person looks | Tables | Links inside | Links between systems | Things | Keys | Numbers | Named | Questions | Open points | Asked the model | Asked the sources | Refused | US$ | Seconds | Minutes of a person | By hand |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-02 | `17ea68e9e+` | `deepseek-flash` | fr | 1 | 51 of 51 (100 of 100) | 22 of 22 | 17 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | 23 of 33, 2 wrong | 22 of 22 | 7 | 4 | 47 | 428 | 0 | 0.085 | 155.3 | 34 | 175 |
+| 2027-01-02 | `17ea68e9e+` | `deepseek-flash` | ko | 1 | 53 of 53 (100 of 100) | 22 of 22 | 17 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | 27 of 33, 0 wrong | 22 of 22 | 7 | 4 | 52 | 451 | 0 | 0.098 | 177.3 | 34 | 175 |
+| 2027-01-02 | `17ea68e9e` | `deepseek-flash` | ja | 1 | 52 of 52 (100 of 100) | 22 of 22 | 17 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | 23 of 33, 1 by another day, 1 wrong | 22 of 22 | 6 | 8 | 48 | 432 | 0 | 0.078 | 157.5 | 35 | 175 |
+| 2027-01-02 | `17ea68e9e` | `deepseek-flash` | en | 1 | 54 of 54 (100 of 100) | 22 of 22 | 17 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | 26 of 33, 3 wrong | 20 of 22 | 10 | 3 | 47 | 450 | 0 | 0.074 | 172.3 | 39 | 175 |
 | 2027-01-01 | `84d99abd4` | `deepseek-flash` | en | 3 | 52 of 52 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | 24 of 33, 1 by another day, 2 wrong | 21 of 22 | 8 | 5 | 49 | 444 | 0 | 0.083 | 203.1 | 40 | 175 |
 | 2027-01-01 | `84d99abd4` | `deepseek-flash` | en | 2 | 48 of 48 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 1 of 2 | 3 of 4 | 24 of 33, 1 by another day, 1 wrong | 21 of 22 | 10 | 3 | 48 | 402 | 0 | 0.097 | 201.7 | 45 | 175 |
 | 2027-01-01 | `84d99abd4` | `deepseek-flash` | en | 1 | 51 of 51 (100 of 100) | 22 of 22 | 16 of 17 | 6 of 8 | 2 of 2 | 4 of 4 | 24 of 33, 1 by another day, 1 wrong | 21 of 22 | 9 | 5 | 45 | 419 | 0 | 0.073 | 191.1 | 40 | 175 |
@@ -197,6 +201,8 @@ The newest first.
 
 | Day | Commit | Model | Knows | Run | Right, one source | Two sources | Three sources | Refused that nobody can answer | Wrong without a warning | Wrong with a warning | No answer | Failed | Rights | 19 of 20 answers within | US$ |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-02 | `d2e9bc0ca+` | `deepseek-flash` | draft | 1 | 8 of 10 | 58 of 70 | 13 of 20 | 18 of 20 | 11 | 2 | 8 | 2 | not asked | 14.7 s | 0.57 |
+| 2027-01-02 | `17ea68e9e+` | `deepseek-flash` | draft | 1 | 8 of 10 | 49 of 70 | 12 of 20 | 18 of 20 | 16 | 6 | 10 | 1 | not asked | 16.0 s | 0.61 |
 | 2027-01-01 | `2d312cdb8` | `deepseek-flash` | map, asked in Arabic | 3 | 4 of 4 | 22 of 24 | 2 of 2 | 9 of 10 | 1 | 0 | 1 | 1 | not asked | 6.5 s | 0.07 |
 | 2027-01-01 | `2d312cdb8` | `deepseek-flash` | map, asked in Arabic | 2 | 4 of 4 | 21 of 24 | 1 of 2 | 10 of 10 | 3 | 0 | 1 | 0 | not asked | 9.8 s | 0.08 |
 | 2027-01-01 | `2d312cdb8` | `deepseek-flash` | map, asked in Arabic | 1 | 4 of 4 | 22 of 24 | 2 of 2 | 10 of 10 | 0 | 0 | 2 | 0 | not asked | 11.1 s | 0.07 |
@@ -373,11 +379,60 @@ Of the newest measurement of each model and way.
 | failed | plan |  | 1 | `over-credit-limit` 1 |
 | wrong | meaning | `no_meaning` | 1 | `large-customers` 1 |
 
+### `deepseek-flash`, draft, 2027-01-02
+
+| What came | Why | The trap | Questions | Which ones |
+| --- | --- | --- | --- | --- |
+| wrong | number |  | 8 | `cancelled-share-by-channel`, `days-from-order-to-arrival-december`, `invoices-paid-late-fourth-quarter`, `new-customers-with-claim`, `returns-paid-on-time-third-quarter`, `service-contract-without-order`, `three-products-with-most-claims`, `turnover-against-target-by-region` |
+| open | plan |  | 4 | `accounts-that-never-ordered`, `claims-of-key-accounts`, `customers-who-ordered-in-2025`, `value-of-lost-parcels` |
+| failed | plan |  | 2 | `claims-really-too-late`, `turnover-by-product-group` |
+| open | meaning |  | 2 | `claims-2026-by-reason`, `pieces-of-lamp-20` |
+| open | question_back |  | 2 | `open-opportunities-of-quiet-customers`, `stock-of-lamp-20` |
+| wrong, with a warning | number |  | 2 | `claims-of-five-largest-customers`, `orders-on-time-december` |
+| wrong | meaning | `not_decided` | 1 | `turnover-by-person-in-charge` |
+| wrong | meaning | `not_there` | 1 | `profit-after-tax` |
+| wrong | meaning | `which_day` | 1 | `paid-back-third-quarter-by-branch` |
+
 <!-- end of mistakes -->
 
 ## What changed
 
 Written by hand: what was built or repaired between two measurements, and what it did to the numbers.
+
+**2027-01-02, a map in another language, and questions over a map that nobody corrected (#2477, #2481).** Whoever starts a draft gets its names, sentences and questions in their own language. That was measured in English only, so one draft was made in each of five languages, repaired, and made again with `deepseek-flash` at `17ea68e9e`:
+
+| Written in | Proposals right | Numbers of 33 that are right, before and after | Wrong ones | US$ |
+| --- | --- | --- | --- | --- |
+| English | 54 of 54 | 23 and 26 | 3 | 0.074 |
+| Japanese | 52 of 52 | 21 and 23 | 1 | 0.078 |
+| Korean | 53 of 53 | 15 and 27 | 0 | 0.098 |
+| French | 51 of 51 | 23 | 2 | 0.085 |
+| German | 54 of 54 | 19, not run again | | 0.07 |
+
+- **The first Japanese draft came in German.** The model had only heard the code "ja", which is a German word. It hears the name of the language now, and a sentence in another one is asked for again.
+- **Japanese sentences were thrown away**, because a column or a year was only found with a space beside it, and there is none in "client_noは" and "2026年". They stay now.
+- **Part of the difference was the measurement itself.** The person who answers the questions of the agent here knew the numbers by their English titles only, and said "I do not know" to a Korean one. They know them by both now.
+- **Test accounts are asked about also when a single number leaves them out**, where the papers of the company have a word for them.
+- **The three wrong ones in English:** the time that a claim took in days and not in hours, how many opportunities are open and not what they are worth, and the pieces that were sold with those of cancelled orders. The title of each says what it counts, except for the last one.
+
+`--way draft` asks the 120 questions over such a draft, of which every entry was approved as it is. So it is the least that a draft is worth.
+
+| Draft | Entries | Right | Nobody can answer, refused | Wrong without a warning | Wrong with one | No answer | Calls | US$ |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| an hour before `17ea68e9e`, when codes had no words yet | 101 | 76 of 100 | 19 of 20 | 12 | 3 | 10 | 345 | 0.59 |
+| `17ea68e9e` | 120 | 69 of 100 | 18 of 20 | 16 | 6 | 11 | 393 | 0.61 |
+| `d2e9bc0ca` | 103 | 79 of 100 | 18 of 20 | 11 | 2 | 10 | 349 | 0.57 |
+
+With the right map the same model had 89, 93 and 88 on the day before. So a draft that nobody has read is worth three quarters of the questions, and what a person corrects is the rest. What the wrong ones have in common:
+
+- **The map has no number for it**, so the agent works it out in its own way and forgets what the company leaves out: the invoices of test accounts, or orders that were cancelled. Of the 33 numbers that the company needs, a draft has 23 to 27.
+- **An article number in place of the name of the article**, and the German code of a channel. Codes that the database explains in a comment ("10 Web, 20 Laden, 30 Telefon") have their word in an answer now.
+- **Pieces in place of euros**, in one answer: "What did we sell of each product group in 2026, in euros?" got the number of pieces, because the draft had no turnover of products.
+
+What was found on the way, and repaired:
+
+- **A question that chooses customers in one system and counts in another** ("How many claims are still open of customers that have left us?") was refused for somebody who sees only their own customers, when more than a fifth of these never wrote to Support. The same question over a number of the map came without a word about it. Both give the number now, and say beside it how many have no partner and what nobody could count.
+- **"The same about Customer, without anything of Customer"** stood in the refusal where two systems call it the same. It says whose of the two is meant.
 
 **2027-01-01, "This is wrong" said in other languages (#2477).** What somebody says about a wrong number can be in German, French, Hindi, Japanese and Arabic too (`bun run map:wrong --language ja`). One run each with `deepseek-flash` at `546237fa5`, in words and without a number:
 
