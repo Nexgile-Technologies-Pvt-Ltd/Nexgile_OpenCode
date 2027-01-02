@@ -108,6 +108,8 @@ export interface AskedAcross {
   answer: AcrossAnswer | null
   /** There is none, and this has one (ACR-6). Only for whoever has just asked. */
   instead?: AnswerInstead
+  /** With an answer: whether whoever asked may have it at this moment too, and the map says the same. For who needs it a second time and does not ask the sources again. */
+  isStillTheirs?: () => Promise<boolean>
 }
 
 /** So long a question of a part waits for a place while others of this person run at the same connection. */
@@ -325,8 +327,12 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     const question = await acrossById(tx, id)
     if (!question) throw new ApiError('not_found')
     if (isWritten) await tell(env, tx, question)
-    return { question, answer: question.state === 'ok' ? answer : null, ...(isWritten && no?.instead && { instead: no.instead }) }
+    return question.state === 'ok' && answer !== null ? { question, answer, isStillTheirs } : { question, answer: null, ...(isWritten && no?.instead && { instead: no.instead }) }
   }, { name: 'data_across.ended' }))
+
+  function isStillTheirs(): Promise<boolean> {
+    return env.db.withOrg(orgId, async (tx) => (await mayNotHave(tx)) === null, { name: 'data_across.still_theirs' })
+  }
 
   /** A plan with the lines of its parts in the record. */
   function recorded(plan: Plan): Planned {

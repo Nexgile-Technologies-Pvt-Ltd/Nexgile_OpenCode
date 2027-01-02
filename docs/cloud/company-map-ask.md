@@ -74,6 +74,8 @@ ERP and Support, and gets one number out of both.
 - **The second way never takes a right number away by a mistake of its own.** When only the second way is not understood, the model hears that, and that its question is fine. When it is wrong once more, it is left out, and the card says that
   the number was counted in one way. Two ways that give different numbers give none, as before.
 - **A number that was counted, and only asked about, is not lost.** When the rounds end with a mistake in something newer, this number is given with what there is to say of it.
+- **The sources are not asked the same twice for one answer.** The model hears what may be wrong with its count, and most often sends the same once more, as it is or with a second way beside it. Then the
+  program takes what the sources have said a moment ago, after it has looked again whether this person may have it and whether the map says the same. When the answer is there, nothing of it is kept.
 - **A card shows one number, or the numbers of one row.** Several whole-company numbers of one unit ("how many letters in December, and how many in November?") stand on the card one below the other, each with
   its name. Of two numbers for each region ("how much did each region buy, and how many complaints did they have?") the card shows one, and says beside it which one it is and what has to be asked by
   itself. The time on the card is the one of what it shows: when one of the numbers that stand there has no day it says none, also when the question is about December.

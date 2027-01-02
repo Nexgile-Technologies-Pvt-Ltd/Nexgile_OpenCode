@@ -51,7 +51,7 @@ import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, e
 import { noneFits, notWritten, restAsked } from './not-written.ts'
 import * as asked from './store.ts'
 import { ADDS_UP, hasWords, type SeenThere } from './what-stands-there.ts'
-import { askMapForAnswer, type AskingMap, countedIn, lookInMap, markOfMap, THE_MAP, toldOfMap } from './with-map.ts'
+import { askMapForAnswer, type AskingMap, countedIn, lookOnce, markOfMap, type SaidBefore, THE_MAP, toldOfMap } from './with-map.ts'
 import { languageOf } from '@nexgile/shared/databases/asked-in'
 import { asksForOne, asksForShare, asksHowMany, asksWhichIsMore, asksWhichOnes, asksWho, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, notWorkedOut, partOf, saidAsToday, shown, splitNotIn, thisOneIn, timeIn, turnedAround, unseenIn, unseenLeftOut, yearOverIn, type WorkedOut } from '@nexgile/shared/databases/model-words'
 import { secondAsked } from '@nexgile/shared/databases/second-asked'
@@ -346,9 +346,9 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
   }
 
   /** The same through the map: as many sources as it needs, each with the rights of this person. */
-  async function countMapPlan(plan: asked.Plan, { isAgain, mark, leavesOutCheck = false, seen }: { isAgain: boolean; mark: string; leavesOutCheck?: boolean; seen?: SeenThere }) {
+  async function countMapPlan(plan: asked.Plan, { isAgain, mark, leavesOutCheck = false, seen, before }: { isAgain: boolean; mark: string; leavesOutCheck?: boolean; seen?: SeenThere; before?: SaidBefore }) {
     await inOrg('plan', (tx) => asked.putPlan(tx, id, by, { connectionId: null, plan, notes: mark }))
-    const counted = await throughOutage(() => askMapForAnswer(env, askingMap, { title: plan.look.question, query: plan.statement, checkQuery: plan.checkStatement, look: plan.look, noteIds: plan.noteIds, isCount: plan.isCount, isAgain, leavesOutCheck, seen }, signal), { forMs: OUTAGE_MS })
+    const counted = await throughOutage(() => askMapForAnswer(env, askingMap, { title: plan.look.question, query: plan.statement, checkQuery: plan.checkStatement, look: plan.look, noteIds: plan.noteIds, isCount: plan.isCount, isAgain, leavesOutCheck, seen, before }, signal), { forMs: OUTAGE_MS })
     signal.throwIfAborted()
     if (!('card' in counted)) return counted
     q.onPart?.(counted.part)
@@ -375,6 +375,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     /** What the source itself or its people have written: a word of it is spelled as the source does. */
     const seen = [...noteTexts, ...sources.flatMap(({ tables }) => tables.flatMap(({ about, columns }) => [about ?? '', ...columns.map((column) => column.about ?? '')]))]
     const nearestOnes = offers.slice(0, OFFERED)
+    const saidBefore: SaidBefore = new Map()
     const desk = new Desk({
       db: deps.db, orgId, manages: asker.manages, sources, offers: nearestOnes, question, known, timeZone: q.timeZone, today: todayIn(now(), q.timeZone), hasSigns: hasSigns ? ABOUT_SIGNS : null,
       earlier: earlier.map((one): EarlierQuestion => ({ question: one.question, whole: one.plan?.look.question ?? null, statement: one.plan?.statement ?? null, source: one.plan?.isMap ? map && THE_MAP : sources.find(({ row: of }) => of.id === one.connectionId)?.row.name ?? null, days: one.plan?.days })).map((one) => (one.source === null ? { ...one, statement: null } : one)),
@@ -387,7 +388,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       map,
       readMap: (looksFor) => inOrg('read_map', (tx) => toldOfMap(env, tx, askingMap, looksFor)),
       async askMap(title, query) {
-        const answer = await lookInMap(env, askingMap, { title: title.replace(/\s+/g, ' '), query }, signal)
+        const answer = await lookOnce(env, askingMap, saidBefore, { title: title.replace(/\s+/g, ' '), query }, signal)
         given.add(...(answer.answer?.rows.slice(0, 50).flat() ?? []))
         seen.push(...(answer.answer?.rows.flat().filter((value) => value !== null) ?? []))
         return answer
@@ -758,7 +759,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       const noteIds = [...new Set([...map!.notes.items, ...sources.flatMap(({ notes }) => notes)].map(({ id: note }) => note))].filter((note) => named.has(shortId(note))).slice(0, 20)
       const plan: asked.Plan = { statement: query, checkStatement: checkQuery, look, noteIds, isMap: true, ...(args.row === 'how_many' && { isCount: true as const }) }
       q.emit({ step: { do: 'count', source: null } })
-      const counted = await countMapPlan(plan, { isAgain: false, mark, leavesOutCheck: wrongChecks > 0 || isLast, seen: seenThere })
+      const counted = await countMapPlan(plan, { isAgain: false, mark, leavesOutCheck: wrongChecks > 0 || isLast, seen: seenThere, before: saidBefore })
       const otherYear = (days: string): string => `The question names a year, and query counts other days${days === '' ? '' : ` (${days})`}. Write the days that the question names. When other days are meant after all, count again as it is.`
       if ('no' in counted) {
         const { no, isForModel, isTooMuch, fewer } = counted

@@ -684,6 +684,68 @@ describe('a question over two systems', () => {
     expect(last.answer!.card).toMatchObject({ value: String(INVOICES.length), check: { state: 'none' } })
   })
 
+  describe('the same count once more', () => {
+    const own = "SELECT sum(i.amount) AS total FROM invoice i JOIN customer c ON c.customer_no = i.customer_no WHERE c.region = 'North'"
+    const second = `${own} AND i.customer_no IS NOT NULL`
+    const alone = withMap({ query: own, unit: 'EUR', no_check: null })
+    const asOnceMore = withMap({ query: own, unit: 'EUR', check_query: second, checked_how: 'Only those with a customer.', no_check: null })
+    /** What was asked with the names of the map, and how often the sources were asked for it. */
+    const sent = async () => ({
+      across: ((await w.sql`select question from data_questions_across order by asked_at, id`) as unknown as Array<{ question: string }>).map(({ question }) => question),
+      parts: ((await w.sql`select count(*)::int as n from data_questions`) as unknown as [{ n: number }])[0].n,
+    })
+
+    test('with a second way beside it: the sources are asked for the second way alone, and the card names the answer that was there', async () => {
+      model.reset(first([alone], [asOnceMore]))
+      const got = await ask('What did customers in the North bring us?')
+      expect(model.asked).toHaveLength(2)
+      expect(got.answer!.card).toMatchObject({ value: turnoverOf('North'), check: { state: 'same' } })
+      expect((await sent()).across).toEqual([own, second])
+    })
+    test('word for word: nothing more goes to the sources, and a question of somebody else asks them anew', async () => {
+      model.reset(first([withMap({ query: own, unit: 'EUR', no_check: 'No other table has it.' })]))
+      expect((await ask('What did customers in the North bring us?')).answer!.card).toMatchObject({ value: turnoverOf('North') })
+      const once = await sent()
+      await w.sql`delete from data_questions_across`
+      await w.sql`delete from data_questions`
+      model.reset(first([alone], [alone]))
+      expect((await ask('What did customers in the North bring in?')).answer!.card).toMatchObject({ value: turnoverOf('North') })
+      expect(await sent()).toEqual(once)
+      model.reset(first([alone], [alone]))
+      expect((await ask('What did customers in the North bring in?', { who: w.admin })).answer!.card).toMatchObject({ value: turnoverOf('North') })
+      expect((await sent()).parts).toBe(once.parts * 2)
+    })
+    test('after a look at the same rows: they are counted out of that look', async () => {
+      model.reset(first([['look_with_map', { title: 'The North', query: own }] as Call], [asOnceMore]))
+      expect((await ask('What did customers in the North bring us?')).answer!.card).toMatchObject({ value: turnoverOf('North') })
+      expect((await sent()).across).toEqual([own, second])
+    })
+    test('when a source was closed for them in between: no number, and no word of the one that was there', async () => {
+      model.reset(async (got, n) => {
+        if (n === 2) await w.set(w.erp, { audience: { of: 'people', people: [w.admin.userId] } })
+        return first([alone], [alone])(got, n)
+      })
+      const closed = await ask('What did customers in the North bring us?')
+      expect(model.asked.length).toBeGreaterThan(1)
+      expect(closed.answer?.card ?? null).toBeNull()
+      expect(JSON.stringify(closed.lines)).not.toContain(turnoverOf('North'))
+    })
+    test('when the map says something else since: the sources are asked anew, by what counts now', async () => {
+      const { content } = await w.map(w.admin, 'GET', '/entries/object/invoice')
+      const without = { ...content.fields, amount: { ...content.fields.amount, description: 'Without tax, as it was decided a moment ago.' } }
+      try {
+        model.reset(async (got, n) => {
+          if (n === 2) await w.change('object/invoice', { fields: without })
+          return first([alone], [alone])(got, n)
+        })
+        expect((await ask('What did customers in the North bring us?')).answer!.card).toMatchObject({ value: turnoverOf('North') })
+        expect((await sent()).across).toEqual([own, own])
+      } finally {
+        await w.change('object/invoice', { fields: content.fields })
+      }
+    })
+  })
+
   test('a sum of its own, where the number of the company leaves rows out: said once, and not when both count the same', async () => {
     const [mine, theirs] = [withMap({ query: 'SELECT sum(amount) AS total FROM invoice', no_check: 'One way.' }), withMap({ query: 'SELECT turnover FROM invoice' })]
     model.reset(first([mine]))
