@@ -3,6 +3,7 @@
  * themselves, or it is a title. A right counts only then: notices below a letter name all rights of everybody.
  */
 import type { OwnDataAsk } from './index.ts'
+import { re } from './pattern.ts'
 
 export interface WordsOfLanguage {
   asks: Partial<Record<OwnDataAsk, readonly RegExp[]>>
@@ -18,13 +19,6 @@ export interface WordsOfLanguage {
   deleteIt: RegExp
 }
 
-const WORD = String.raw`[\p{L}\p{N}][\p{L}\p{N}'’.-]*`
-const GAP = (most: string): string => `(?:${WORD}[,;)]?\\s+){0,${most}}`
-/** A whole word at both ends, and any space between two words. Behind a word that can be missing, such as `(?:de )?`, its space is there already. */
-const re = (words: string): RegExp => {
-  const gaps = words.replace(/ ?<\d+>(?=$|[|)])/gu, '').replace(/(\)\?)<(\d+)> ?\??/gu, (_, before: string, most: string) => before + GAP(most)).replace(/ ?<(\d+)> ?\??/gu, (_, most: string) => `[,(]?\\s+${GAP(most)}`)
-  return new RegExp(`(?<![\\p{L}\\p{N}])(?:${gaps.replaceAll(' ?', '\\s*').replaceAll(' ', '\\s+')})(?![\\p{L}\\p{N}])`, 'iu')
-}
 /** Any of these words stands in the sentence, in front of what follows or behind it. */
 const both = (one: string, other: string, most = 6): string => `(?:${one}) <${most}> (?:${other})|(?:${other}) <${most}> (?:${one})`
 
