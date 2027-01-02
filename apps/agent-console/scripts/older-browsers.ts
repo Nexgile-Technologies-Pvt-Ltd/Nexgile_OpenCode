@@ -13,6 +13,8 @@ const NEWER = new RegExp(
     String.raw`\.(?:checkVisibility|startViewTransition|moveBefore|caretPositionFromPoint|showPopover|hidePopover|togglePopover|isSubsetOf|isSupersetOf|isDisjointFrom|symmetricDifference|toBase64|toHex|setFromBase64|transferToFixedLength)\(`,
     // a list has these, and what goes through a map or through the finds of a pattern does not
     String.raw`\.(?:values|keys|entries)\(\)\.(?:${LIST_METHODS})\(`,
+    // a part of a pattern that looks at small and large letters in another way than the rest
+    String.raw`\(\?(?:[ims]+(?:-[ims]*)?|-[ims]+):`,
     String.raw`\.matchAll\([^()]*\)\.(?:${LIST_METHODS})\(`,
   ].join('|'),
   'g',

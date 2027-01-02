@@ -69,3 +69,8 @@ describe('a paper that says so', () => {
   test.each(['LASTING POWER OF ATTORNEY\nI, Rosa Lamont, appoint my son Ben', 'Vorsorgevollmacht\nHiermit bevollmächtige ich', 'Betreuerausweis\nAmtsgericht Kiel', 'Procuration\nJe soussignée', 'Volmacht', 'Procura speciale', 'Pełnomocnictwo'])('%s', (paper) => expect(readsLikeProof(paper)).toBe(true))
   test.each(['Invoice INV-4711', 'Kaufbeleg', 'Dear Sir or Madam, my lamp is broken.'])('not: %s', (paper) => expect(readsLikeProof(paper)).toBe(false))
 })
+
+describe('a title needs a name behind it, in large and in small letters', () => {
+  test.each([['Im Auftrag von Frau Lamont bitte ich um eine Auskunft.', 1], ['IM AUFTRAG VON FRAU LAMONT BITTE ICH UM EINE AUSKUNFT.', 1], ['im auftrag von frau Lamont bitte ich um eine auskunft.', 1], ['Im Auftrag von Frau bitte ich um eine Auskunft.', 0]])('%s', (sentence, many) =>
+    expect(said(inLetter(sentence))).toHaveLength(many))
+})

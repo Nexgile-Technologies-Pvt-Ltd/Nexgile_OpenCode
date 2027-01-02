@@ -24,6 +24,6 @@ test('what somebody reads says the versions of the guide, in both languages', ()
 })
 
 test('the build finds what an older browser does not have, and nothing that it has', () => {
-  for (const code of ['a=Promise.try(b)', 'x.values().map(f)', 'text.matchAll(/a/g).toArray()', 'new Intl.DurationFormat(l)', 'one.isSubsetOf(two)', 'element.checkVisibility()', 'scheduler.yield()']) expect(newerIn(code)).toHaveLength(1)
-  for (const code of ['Object.values(a).map(f)', '[...x.values()].map(f)', 'x.values().next()', 'Map.groupBy(a,f)', 'element.checkVisibility?.()', 'notice.showPopover?.()', '[...text.matchAll(/a/g)].map(f)', 'Iterator.prototype']) expect(newerIn(code)).toEqual([])
+  for (const code of ['a=Promise.try(b)', 'x.values().map(f)', 'text.matchAll(/a/g).toArray()', 'new Intl.DurationFormat(l)', 'one.isSubsetOf(two)', 'element.checkVisibility()', 'scheduler.yield()', '`(?-i:\\\\p{Lu})a`', '/(?i:a)b/']) expect(newerIn(code)).toHaveLength(1)
+  for (const code of ['Object.values(a).map(f)', '[...x.values()].map(f)', 'x.values().next()', 'Map.groupBy(a,f)', 'element.checkVisibility?.()', 'notice.showPopover?.()', '[...text.matchAll(/a/g)].map(f)', 'Iterator.prototype', '/(?:im:a)(?<i>b)/']) expect(newerIn(code)).toEqual([])
 })

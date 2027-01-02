@@ -1,5 +1,5 @@
 /**
- * How people write that they speak for somebody else (`index.ts`), in the eight languages of most letters. `<3>` stands for up to three words in between.
+ * How people write that they speak for somebody else (`index.ts`), in the eight languages of most letters. `<3>` stands for up to three words in between, and `<A>` for a large letter.
  *
  * Only for a person: whoever writes "on behalf of our team" speaks for their own company, and a shop that writes "our client is waiting" has ordered for itself.
  */
@@ -16,7 +16,7 @@ export interface SpeaksForWords {
 }
 
 /** `Ms Berger`, with a name behind it. */
-const titled = (titles: string): string => String.raw`(?:${titles})\.? (?-i:\p{Lu})[\p{L}’'-]+`
+const titled = (titles: string): string => String.raw`(?:${titles})\.? <A>[\p{L}’'-]+`
 
 // ── English ──
 const EN = ((): SpeaksForWords => {
