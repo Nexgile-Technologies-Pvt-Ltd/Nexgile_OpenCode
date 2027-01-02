@@ -52,7 +52,7 @@ import { areaWord, foundByWord, kindWord, severityWord, stateWord, untilRepaired
 const PackagesPage = lazy(() => import('./packages/PackagesPage').then((module) => ({ default: module.PackagesPage })))
 
 const REFRESH_MS = 60_000
-/** While an agent works on the finding that is shown. */
+/** While an agent works on the finding that is shown, or what was said about it is on its way to its scanner. */
 const REFRESH_WORKS_MS = 8_000
 const WIDE = '(min-width: 72rem)'
 const PAGE = 'mx-auto flex w-full max-w-[100rem] min-w-0 flex-col gap-4 px-4 pt-4 pb-8 font-sans wrap-break-word text-foreground sm:px-8 sm:pt-6'
@@ -208,7 +208,8 @@ function OpenSecurity({ client, openId, isWrongAddress }: { client: SecurityClie
   const [offerAgain, batchesAgain] = [repairs.offer.again, repairs.batches.again]
   const refresh = useCallback(() => { listAgain(); numbersAgain(); detailAgain(); groupsAgain(); offerAgain(); batchesAgain() }, [listAgain, numbersAgain, detailAgain, groupsAgain, offerAgain, batchesAgain])
   const works = detail.value?.repair
-  const isAtWork = isAnyOpen(repairs.batches.value) || (works?.ended === null && works.thread && (!works.pullRequest || !isEndedCoworkThread(works.thread.state)))
+  const isToldOn = detail.value?.entries.some(({ isWaiting, refused }) => isWaiting && !refused) ?? false
+  const isAtWork = isToldOn || isAnyOpen(repairs.batches.value) || (works?.ended === null && works.thread && (!works.pullRequest || !isEndedCoworkThread(works.thread.state)))
   usePeriodicRefresh(refresh, isAtWork ? REFRESH_WORKS_MS : REFRESH_MS)
   // what is chosen belongs to what is searched
   useEffect(() => setChosen(new Set()), [search])

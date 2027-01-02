@@ -853,6 +853,8 @@ function PaneButton({ label, onClick, disabled, children }: { label: string; onC
 function NotTrusted({ folder, program, onTrusted }: { folder: string; program: string; onTrusted: () => Promise<void> }) {
   const { t } = useTranslation()
   const { busy, trust } = useTrustFolder(React.useCallback(() => { void onTrusted() }, [onTrusted]))
+  // or at another place, such as the notice at the message box or a colleague's page
+  React.useEffect(() => window.electronAPI.onTrustChanged?.(() => { void onTrusted() }), [onTrusted])
   return (
     <EmptyState>
       <p className="max-w-full [overflow-wrap:anywhere]" title={folder}>{t('sourceControl.trustFirst', { folder: folderName(folder), program })}</p>

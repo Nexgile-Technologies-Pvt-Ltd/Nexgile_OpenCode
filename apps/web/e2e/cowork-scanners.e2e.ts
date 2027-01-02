@@ -127,6 +127,8 @@ test('a scanner is connected by hand, and its entries stand in the list with num
   await dialog(page).locator('[data-reason]').fill('The text goes through the template, which writes signs.')
   await save(page).click()
   await expect.poll(async () => (await there(sonar.entries[0]!)).resolution, { timeout: 30_000 }).toBe('FALSE-POSITIVE')
+  // and the page says it by itself
+  await expect(entry).toHaveAttribute('data-entry-state', 'not_a_problem')
   await there(sonar.hotspots[0]!, { status: 'REVIEWED', resolution: 'ACKNOWLEDGED' })
   const [source] = (await platformClient(page.request).call('security.sources.list', { params: { orgId: org.id } })).items
   await readAgain(page.request, org, source!.id)
