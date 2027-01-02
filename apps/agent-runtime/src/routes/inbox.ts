@@ -9,7 +9,7 @@
  */
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { FORM_LIMITS, INBOX_REFUSALS, LONGEST_REASON, namesOf, type AnswerProblem, type InboxRefusal, type Refused } from '@nexgile/agent-runtime/people'
-import { countInbox, getPersonInArea, getRunEvent, listInbox, listRuns, pageOf, type InboxEntry, type PersonInArea } from '@nexgile/agent-runtime/store'
+import { countInbox, getPersonInArea, getRunEvent, listInbox, listRuns, pageOf, SENDER_DOUBTS, type InboxEntry, type PersonInArea } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
@@ -70,6 +70,8 @@ const Entry = z.object({
   goesAt: Time.nullable(),
   /** Something of it is far above the ones before. What, the approval itself says. */
   isFarAbove: z.boolean(),
+  /** An email stands behind it, and nothing proves that it comes from the address in it. `failed`: the check has shown that it does not. */
+  mailSender: z.enum(SENDER_DOUBTS).nullable(),
   run: Id,
   ...RunNames,
   isTest: z.boolean(),
@@ -469,6 +471,6 @@ async function unknownOf(ctx: Context, id: string): Promise<UnknownView> {
   return view
 }
 
-const entryView = ({ kind, id, title, effect, amount, currency, role, standInAsked, askedAt, until, isOwn, hasSaidYes, goesAt, isFarAbove, runId }: InboxEntry) => ({
-  kind, id, title, effect, amount: amount === null ? null : { value: amount, currency: currency ?? '' }, role, standInAsked, askedAt, until, isOwn, hasSaidYes, goesAt, isFarAbove, run: runId,
+const entryView = ({ kind, id, title, effect, amount, currency, role, standInAsked, askedAt, until, isOwn, hasSaidYes, goesAt, isFarAbove, mailSender, runId }: InboxEntry) => ({
+  kind, id, title, effect, amount: amount === null ? null : { value: amount, currency: currency ?? '' }, role, standInAsked, askedAt, until, isOwn, hasSaidYes, goesAt, isFarAbove, mailSender, run: runId,
 })

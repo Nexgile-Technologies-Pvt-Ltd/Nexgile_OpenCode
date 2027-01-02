@@ -31413,6 +31413,7 @@ export interface ApiRoutes {
         hasSaidYes: boolean
         goesAt: string | null
         isFarAbove: boolean
+        mailSender: "not_proven" | "failed" | null
         run: string
         caseKey: string
         subject: string | null
@@ -31722,6 +31723,7 @@ export interface ApiRoutes {
         half: string | null
         since: string
       }>
+      mailSender: "not_proven" | "failed" | null
       notReached: Array<{
         name: string
         isYou: boolean
@@ -32312,6 +32314,7 @@ export interface ApiRoutes {
           half: string | null
           since: string
         }>
+        mailSender: "not_proven" | "failed" | null
         notReached: Array<{
           name: string
           isYou: boolean
@@ -32810,6 +32813,7 @@ export interface ApiRoutes {
           half: string | null
           since: string
         }>
+        mailSender: "not_proven" | "failed" | null
         notReached: Array<{
           name: string
           isYou: boolean
@@ -33306,6 +33310,7 @@ export interface ApiRoutes {
           half: string | null
           since: string
         }>
+        mailSender: "not_proven" | "failed" | null
         notReached: Array<{
           name: string
           isYou: boolean

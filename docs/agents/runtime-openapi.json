@@ -245202,6 +245202,17 @@
                           "isFarAbove": {
                             "type": "boolean"
                           },
+                          "mailSender": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "not_proven",
+                              "failed",
+                              null
+                            ]
+                          },
                           "run": {
                             "type": "string",
                             "minLength": 1,
@@ -245237,6 +245248,7 @@
                           "hasSaidYes",
                           "goesAt",
                           "isFarAbove",
+                          "mailSender",
                           "run",
                           "caseKey",
                           "subject",
@@ -247108,6 +247120,17 @@
                         ]
                       }
                     },
+                    "mailSender": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "not_proven",
+                        "failed",
+                        null
+                      ]
+                    },
                     "notReached": {
                       "type": "array",
                       "items": {
@@ -248305,6 +248328,7 @@
                     "passedOn",
                     "handedOverBy",
                     "farAbove",
+                    "mailSender",
                     "notReached",
                     "askedAt",
                     "until",
@@ -250863,6 +250887,17 @@
                             ]
                           }
                         },
+                        "mailSender": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "not_proven",
+                            "failed",
+                            null
+                          ]
+                        },
                         "notReached": {
                           "type": "array",
                           "items": {
@@ -252060,6 +252095,7 @@
                         "passedOn",
                         "handedOverBy",
                         "farAbove",
+                        "mailSender",
                         "notReached",
                         "askedAt",
                         "until",
@@ -253939,6 +253975,17 @@
                             ]
                           }
                         },
+                        "mailSender": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "not_proven",
+                            "failed",
+                            null
+                          ]
+                        },
                         "notReached": {
                           "type": "array",
                           "items": {
@@ -255136,6 +255183,7 @@
                         "passedOn",
                         "handedOverBy",
                         "farAbove",
+                        "mailSender",
                         "notReached",
                         "askedAt",
                         "until",
@@ -256996,6 +257044,17 @@
                             ]
                           }
                         },
+                        "mailSender": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "not_proven",
+                            "failed",
+                            null
+                          ]
+                        },
                         "notReached": {
                           "type": "array",
                           "items": {
@@ -258193,6 +258252,7 @@
                         "passedOn",
                         "handedOverBy",
                         "farAbove",
+                        "mailSender",
                         "notReached",
                         "askedAt",
                         "until",

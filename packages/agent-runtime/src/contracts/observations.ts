@@ -77,7 +77,7 @@ export interface Observations {
    * - Restart: one that was answered is there, until the area's time to keep it is over.
    * - Cancel: stays for the record.
    */
-  keep(input: { /** Without it a new number. With it, the same observation again is the one that is there. */ observationId?: string; scope: RunScope; tool: SeenThrough; input: JsonObject; forPerson: string | null; at: Time; version: string | null; output: Json; documents?: SeenPage[] }): Promise<Observation>
+  keep(input: { /** Without it a new number. With it, the same observation again is the one that is there. */ observationId?: string; scope: RunScope; tool: SeenThrough; input: JsonObject; forPerson: string | null; at: Time; version: string | null; output: Json; documents?: SeenPage[]; /** Nothing proves who has sent an email in it. */ mailSender?: 'not_proven' | 'failed' | null }): Promise<Observation>
 
   /**
    * Notes which files over there a call has shown, fetched or put there. `observationId`: the read that showed them, and null for an action.

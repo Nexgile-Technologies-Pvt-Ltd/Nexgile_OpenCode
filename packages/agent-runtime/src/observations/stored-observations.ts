@@ -41,7 +41,7 @@ const sealOf = ({ areaId, runId, id }: Place): string => `observation ${canonica
 export class StoredObservations implements Observations {
   constructor(private readonly options: StoredObservationsOptions) {}
 
-  async keep({ output, observationId, ...seen }: Parameters<Observations['keep']>[0]): Promise<Observation> {
+  async keep({ output, observationId, mailSender, ...seen }: Parameters<Observations['keep']>[0]): Promise<Observation> {
     const { store, keys } = this.options
     const { scope: { areaId, runId }, at } = seen
     const place = { areaId, runId, id: observationId ?? `obs-${Bun.randomUUIDv7()}` }
@@ -55,7 +55,7 @@ export class StoredObservations implements Observations {
     const kept = { digest: sha256(bytes), size: bytes.length, keyId: null, until: new Date(Date.parse(at) + days * DAY_MS) }
     // the bytes come first: a row never names bytes that are not there
     await store.objects.put(`${folderOf(place)}${kept.digest}`, bytes)
-    await store.inArea(areaId, (tx) => addObservation(tx, { ...observation, id: place.id, runId, at: new Date(at), kept }), 'observations.keep')
+    await store.inArea(areaId, (tx) => addObservation(tx, { ...observation, id: place.id, runId, at: new Date(at), kept, mailSender }), 'observations.keep')
     return observation
   }
 

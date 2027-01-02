@@ -232,6 +232,8 @@ It needs the [switch](new-parts.md) `connections` of the area. **The Runtime ask
 - **Some systems do not say when something came**, such as a row of a workbook in [Excel](excel.md#what-starts-a-workflow). Then each look keeps what it has seen, and the next one tells what was not there. The first look, right after the activation, only sees what is there. What a look has seen counts only when everything that it told has its run. What comes and goes again between two looks is told by nobody.
 - **A change that nobody sees.** Some systems tell only the last state. What was changed twice between two looks is then one entry, unless the system sends events.
 
+- **Whether an email comes from the address in it** says `sender` of a mail, and `onlyProven` leaves all others out. See [An email says that it comes from Anna. Does it?](who-sent-it.md)
+
 `case.key`, `limit` and the [content checks](content-checks.md) work as at every start.
 
 ### Let the system send its events

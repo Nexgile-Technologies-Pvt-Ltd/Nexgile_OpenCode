@@ -84,7 +84,7 @@ The same `messageId` is the same request: whoever gets no answer sends the messa
 | --- | --- |
 | `SUBMITTED` | It has not begun: it waits in the line of a [limit](starts.md#limits-and-the-line), or until a stop of the area is over |
 | `WORKING` | It works, or waits for somebody here. The message says for what: "It waits for a person here who approves the next step." |
-| `INPUT_REQUIRED` | It waits for the person in whose name it was asked. The message holds the question with its fields, or the approval with what it is about |
+| `INPUT_REQUIRED` | It waits for the person in whose name it was asked. The message holds the question with its fields, or the approval with what it is about. When an email stands behind the approval and [nothing proves who sent it](who-sent-it.md), it says so |
 | `COMPLETED` | The result is there |
 | `FAILED` | It ended without one. The message is the sentence of the workflow for this end, if it has one |
 | `CANCELED` | It was ended: by `CancelTask`, or by somebody here |

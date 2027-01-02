@@ -39,6 +39,10 @@ For weeks the refunds were of 40 euros or so, and two hundred of them got a yes.
 
 It is a help for whoever reads, and no limit. What must never happen without somebody else belongs into the package: a [limit](gateway.md#limits), or `approval.people: 2`.
 
+## An email stands behind it
+
+Anybody can write any address into an email. When such a mail began the run, or the run has read one, and nothing proves that it comes from this address, the page says so above the buttons: "Nothing proves who sent the email behind this." So do the list and the cards. Whoever sees it asks the person another way before they say yes. [An email says that it comes from Anna. Does it?](who-sent-it.md) says which mails count, and what a package can do before anybody is asked.
+
 ## A rule that asks too often
 
 Somebody who is asked 400 times and says yes 400 times does not read the next one either. The page **Which rules ask people most** (`inbox/asked-often`, a link below the list of the inbox, for builders, operators, auditors and administrators) shows each rule of the last 30 or 90 days or the last year, the one that asks most first: how often people said yes and no, how often nobody answered, and when the rule asks. For rules with an amount, a table says what a limit would change:

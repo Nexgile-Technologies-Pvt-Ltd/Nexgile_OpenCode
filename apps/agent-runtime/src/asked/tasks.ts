@@ -72,7 +72,7 @@ async function openFor(runtime: Runtime, area: string, { key, person }: Asker, w
     } else if (about === 'approval' && !isProgramKey(key)) {
       const view = await approvalView(runtime, area, person.id, id)
       if (view?.you.may && view.state === 'open' && view.values === 'shown') {
-        return { kind: 'approval', id, runId, title: view.title, about: { action: view.action, effect: view.effect, amount: view.amount, input: view.input as JsonObject, ...(view.realSystem !== undefined && { realSystem: view.realSystem }) } }
+        return { kind: 'approval', id, runId, title: view.title, about: { action: view.action, effect: view.effect, amount: view.amount, input: view.input as JsonObject, ...(view.realSystem !== undefined && { realSystem: view.realSystem }), ...(view.mailSender !== null && { mailSender: view.mailSender }) } }
       }
     }
   }
@@ -84,7 +84,8 @@ const saidBy = (row: AskedTaskRow, id: string, parts: Part[]): TaskStatus['messa
 /** What another program shows to the person whose yes is needed: in words, and for the program. */
 export function approvalToAsk({ id, title, about }: Extract<Open, { kind: 'approval' }>): Part[] {
   const real = about.realSystem === undefined ? '' : `This comes from an area for tests, but nothing says that the system behind "${String(about.realSystem)}" is one for tests too. So it can happen for real. `
-  const how = `${real}This needs your yes. Answer with one part "data": {"approval": "${id}", "answer": "yes"}, or {"approval": "${id}", "answer": "no", "reason": "…"}.`
+  const sender = about.mailSender === undefined ? '' : about.mailSender === 'failed' ? 'The check of who sent the email behind this has failed: most often somebody else wrote this address into it. ' : 'Nothing proves that the email behind this comes from the address in it, so ask the person another way first. '
+  const how = `${real}${sender}This needs your yes. Answer with one part "data": {"approval": "${id}", "answer": "yes"}, or {"approval": "${id}", "answer": "no", "reason": "…"}.`
   return [{ text: `${title}\n\n${how}` }, { data: { approval: id, title, ...about }, mediaType: 'application/json' }]
 }
 

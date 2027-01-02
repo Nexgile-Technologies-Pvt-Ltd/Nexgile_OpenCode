@@ -39,7 +39,7 @@ import type { OnWorkbenchProps } from './OnWorkbench.tsx'
 import { NowOfAll, useNowOf } from './Now.tsx'
 import { AllSeen, WhyAsked } from './Reasons.tsx'
 import { Undo } from './Undo.tsx'
-import { useReadFirst } from '../read-first.ts'
+import { standsOut, useReadFirst } from '../read-first.ts'
 import { Sentences } from '../../sentences/pages/Sentences.tsx'
 import { CaseLine, Section, TrueValues, Until, Ways, type InboxPlace } from './parts.tsx'
 import { Earlier, SaidBefore } from './Said.tsx'
@@ -131,7 +131,7 @@ function Head({ place, view, times, onFar }: { place: InboxPlace; view: Approval
       <p>{t(view.takesBack ? 'inbox.what.takesBack' : view.workbench ? 'inbox.what.workbench' : 'inbox.what')}</p>
       <Undo effect={view.effect} />
       {view.amount && <p className="text-title break-words">{moneyIn(language, view.amount)}</p>}
-      {view.farAbove.length > 0 && <OpenPage<FarAboveProps> page={FAR_ABOVE} view={view} times={times} onShown={onFar} />}
+      {standsOut(view) && <OpenPage<FarAboveProps> page={FAR_ABOVE} view={view} times={times} onShown={onFar} />}
       {view.account && <p className="break-words">{t('inbox.what.account', { name: visible(view.account.nameTitle ?? view.account.name), choice: visible(view.account.title ?? view.account.key) })}</p>}
       {view.limits.map((limit) => {
         const words = limitWords(texts, limit)

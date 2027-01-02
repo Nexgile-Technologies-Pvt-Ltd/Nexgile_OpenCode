@@ -61,6 +61,8 @@ export interface Mail {
   categories: string[]
   flag: Record<string, unknown>
   headers: { name: string; value: string }[]
+  /** Whether its sender can be proven. `bad`: somebody else has written the address, and the domain wants that refused. */
+  proof: 'good' | 'none' | 'bad'
   marks: { id: string; value: string }[]
   attachments: Attachment[]
   /** Fields that only an invitation has. */
@@ -214,7 +216,10 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
       const held = mail.marks.filter(mark => ids.includes(mark.id))
       if (held.length > 0) item.singleValueExtendedProperties = held
     }
-    if (/(^|,)\s*internetMessageHeaders\s*(,|$)/i.test(c.query.get('$select') ?? '')) item.internetMessageHeaders = headersOf(mail)
+    if (/(^|,)\s*internetMessageHeaders\s*(,|$)/i.test(c.query.get('$select') ?? '')) {
+      // one that the mailbox has sent itself has none: https://learn.microsoft.com/en-us/answers/questions/1036993/internetmessageheaders-not-queryable-on-sent-items
+      if (mail.folder !== known(c.owner, 'sentitems').id) item.internetMessageHeaders = headersOf(mail)
+    }
     // What was asked for with `$expand` comes although `$select` does not name it
     const select = c.query.get('$select')
     return select === null ? item : Object.fromEntries(Object.entries(item).filter(([key]) => key === 'id' || key.startsWith('@') || key === 'attachments' || key === 'singleValueExtendedProperties' || select.split(',').some(name => name.trim().toLowerCase() === key.toLowerCase())))
@@ -224,7 +229,18 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
 
   const word = (text: string) => (/^[\x20-\x7e]*$/.test(text) ? text : `=?utf-8?B?${Buffer.from(text).toString('base64')}?=`)
   const written = (a: Address) => (a.name === '' || a.name === a.address ? a.address : `${/^[\w .-]*$/.test(a.name) ? a.name : /^[\x20-\x7e]*$/.test(a.name) ? JSON.stringify(a.name) : word(a.name)} <${a.address}>`)
+  /** What Exchange Online writes about the sender (https://learn.microsoft.com/en-us/defender-office-365/message-headers-eop-mdo#authentication-results-message-header). */
+  function checked({ from, proof }: Mail): { name: string; value: string }[] {
+    const domain = (from?.address.split('@')[1] ?? '').toLowerCase()
+    const isInside = DOMAINS.includes(domain)
+    const said = isInside && proof === 'good' ? `dkim=none (message not signed) header.d=none;dmarc=none action=none header.from=${domain};`
+      : proof === 'good' ? `spf=pass (sender IP is 192.0.2.10) smtp.mailfrom=${domain}; dkim=pass (signature was verified) header.d=${domain};dmarc=pass action=none header.from=${domain};compauth=pass reason=100`
+      : proof === 'none' ? `spf=none (sender IP is 203.0.113.9) smtp.mailfrom=${domain}; dkim=none (message not signed) header.d=none;dmarc=none action=none header.from=${domain};compauth=fail reason=001`
+      : `spf=fail (sender IP is 203.0.113.9) smtp.mailfrom=${domain}; dkim=none (message not signed) header.d=none;dmarc=fail action=oreject header.from=${domain};compauth=fail reason=${isInside ? '601' : '000'}`
+    return [{ name: 'Authentication-Results', value: said }, { name: 'X-MS-Exchange-Organization-AuthAs', value: isInside && proof === 'good' ? 'Internal' : 'Anonymous' }]
+  }
   const headersOf = (mail: Mail): { name: string; value: string }[] => [
+    ...(mail.isDraft ? [] : checked(mail)),
     ...(mail.isDraft ? [] : [{ name: 'Received', value: `from mail.fabrikam.test (127.0.0.1) by mail.fabrikam.test; ${new Date(mail.received).toUTCString()}` }]),
     ...(mail.from ? [{ name: 'From', value: written(mail.from) }] : []),
     ...(mail.to.length > 0 ? [{ name: 'To', value: mail.to.map(written).join(', ') }] : []),
@@ -325,7 +341,7 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
     return {
       id: newId(), immutable: `AAkALg${randomBytes(48).toString('base64url')}=`, version: 1, type: 'message', folder: known(owner, folder).id, subject: '', body: { contentType: 'text', content: '' }, from: null, sender: null, to: [], cc: [], bcc: [], replyTo: [],
       messageId: `<${randomUUID().toUpperCase()}@mail.fabrikam.test>`, conversation: `AAQkAD${randomBytes(24).toString('base64url')}=`, references: [], created: at, modified: at, received: at, sent: at, isRead: false, isDraft: false, importance: 'normal', categories: [], flag: { flagStatus: 'notFlagged' },
-      headers: [], marks: [], attachments: [], more: {},
+      headers: [], proof: 'good', marks: [], attachments: [], more: {},
     }
   }
 
@@ -840,7 +856,7 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
     ],
     commands: {
       mail: {
-        takes: '`{ to, from, subject, text? or html?, name?, cc?, reply_to?, files?, mail_inside?: { from, subject, text, files? }, answers?: "<message id>", headers?: { "x-…": "…" }, sealed?: "signed" \\| "encrypted", importance?, received? }` a mail arrives in the mailbox of a person (`mia`), or of `invoices@fabrikam.test` or `service-desk@fabrikam.test`. `from` is a person, or any address',
+        takes: '`{ to, from, subject, text? or html?, name?, cc?, reply_to?, files?, mail_inside?: { from, subject, text, files? }, answers?: "<message id>", headers?: { "x-…": "…" }, proof?: "good" \\| "none" \\| "bad", sealed?: "signed" \\| "encrypted", importance?, received? }` a mail arrives in the mailbox of a person (`mia`), or of `invoices@fabrikam.test` or `service-desk@fabrikam.test`. `from` is a person, or any address',
         run(input) {
           const owner = ownerIn(input.to)
           const mail = incoming(owner, input)
@@ -892,7 +908,8 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
   }
 
   function incoming(owner: Owner, input: Input): Mail {
-    onlyFields(input, 'to', 'from', 'name', 'subject', 'text', 'html', 'cc', 'reply_to', 'files', 'mail_inside', 'answers', 'headers', 'sealed', 'importance', 'received')
+    onlyFields(input, 'to', 'from', 'name', 'subject', 'text', 'html', 'cc', 'reply_to', 'files', 'mail_inside', 'answers', 'headers', 'proof', 'sealed', 'importance', 'received')
+    if (input.proof !== undefined && !['good', 'none', 'bad'].includes(String(input.proof))) throw new BadCommand('proof is good, none or bad')
     const who = (value: unknown, name?: unknown): Address => {
       const person = PEOPLE.find(p => p.key === value) ?? OWNERS.find(o => o.mail === value)
       const address = person ? ('email' in person ? person.email : person.mail) : String(value ?? '')
@@ -914,6 +931,7 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
       replyTo: input.reply_to === undefined ? [] : [who(input.reply_to)],
       attachments: filesIn(input).map(f => file(f.name, f.bytes, f.type)),
       headers: isRecord(input.headers) ? Object.entries(input.headers).map(([name, value]) => ({ name, value: String(value) })) : [],
+      proof: (input.proof ?? 'good') as Mail['proof'],
       importance: textIn(input, 'importance', 'normal'),
       messageId: `<${randomUUID()}@${from.address.split('@')[1]}>`,
       ...(answers ? { conversation: answers.conversation, references: [...answers.references, answers.messageId] } : {}),

@@ -33,7 +33,7 @@ import { setStopIn } from '../stops/switches.ts'
 import { asJson, lastMoment, seriesOf, type TryAgainSetting, whyNotBegins } from '../series/setting.ts'
 import {
   addRun, addSeries, addStart, addStartRounds, addTrouble, type AreaTx, asRuntime, endTriggerEvent, type FileGiver, type FileOfField, type FileRow, findCase, findDoneAbout, findDoneThings, findTriggers, forgetHiddenValues, getRun, getTriggerEvent, giveFilesToRun, holdNamedRun, holdRelease, IN_CIRCLES, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, madeFor, startOfRun, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
-  type RepeatOf, RUNTIME_FULL, type TriggerEventRow, type TriggerKind,
+  type RepeatOf, RUNTIME_FULL, type SenderDoubt, senderDoubtIn, type TriggerEventRow, type TriggerKind,
 } from '../store/index.ts'
 import { caseOfPlanned, checkedStart, classOfCase, type CheckedStart, type CheckedTrigger, inputOfPlanned, triggerOf } from './checked-start.ts'
 import { fieldCode, type FieldCode } from './field-code.ts'
@@ -68,7 +68,7 @@ interface Asked {
   /** `AppEntry.personal`: the input may hold these words in any of its fields. */
   personalWords?: AppEntry['personal']
   /** What has happened there is about these things, and when it happened. */
-  happened?: { things: readonly ThingHere[]; at: Date | undefined; /** The system says that a program has written it. */ isAutomatic: boolean }
+  happened?: { things: readonly ThingHere[]; at: Date | undefined; /** The system says that a program has written it. */ isAutomatic: boolean; /** It is an email, and nothing proves who has sent it. */ mailSender: SenderDoubt | null }
   /** Gets what the operators have to read. Without it, that is written down at once. */
   tells?: (trouble: NewTrouble) => void
   /** Another system sends what it has: a field that the workflow does not know is left out, and never kept. */
@@ -234,7 +234,7 @@ export class Starts {
   async startByApp({ areaId, trigger, entry }: AppStart): Promise<{ result: StartResult; trouble: NewTrouble | null }> {
     const troubles: NewTrouble[] = []
     const result = await this.untilDone({
-      areaId, find: { id: trigger }, kind: 'app', by: { kind: 'event', id: trigger }, ...NOBODY, input: null, entry: entry.output, happened: { things: entry.things ?? [], at: entry.at, isAutomatic: entry.output.isAutomatic === true }, ...(entry.personal && { personalWords: entry.personal }), leavesOut: true, name: this.nameOf(entry.name, entry.name), tells: (one) => void troubles.push(one),
+      areaId, find: { id: trigger }, kind: 'app', by: { kind: 'event', id: trigger }, ...NOBODY, input: null, entry: entry.output, happened: { things: entry.things ?? [], at: entry.at, isAutomatic: entry.output.isAutomatic === true, mailSender: senderDoubtIn(entry.output) }, ...(entry.personal && { personalWords: entry.personal }), leavesOut: true, name: this.nameOf(entry.name, entry.name), tells: (one) => void troubles.push(one),
     })
     const trouble = troubles.at(-1) ?? null
     if (result.kind !== 'refused' || !isRefusedForGood(result.reason)) return { result, trouble }
@@ -535,7 +535,7 @@ export class Starts {
   ): Promise<void> {
     const { by, forPerson, accessKey, passOn } = asked
     const { id: runId } = run
-    await addRun(tx, { id: runId, caseId, releaseId: row.releaseId, package: row.package, workflow: row.workflow, state: 'queued', startedBy: by, isTest: this.options.isTest ?? false, input, whole, forPerson, passOn, connections, at, deadlineAt: new Date(at.getTime() + start.deadlineMs) })
+    await addRun(tx, { id: runId, caseId, releaseId: row.releaseId, package: row.package, workflow: row.workflow, state: 'queued', startedBy: by, isTest: this.options.isTest ?? false, input, whole, forPerson, passOn, connections, mailSender: asked.happened?.mailSender ?? null, at, deadlineAt: new Date(at.getTime() + start.deadlineMs) })
     await addStart(tx, { runId, triggerId: row.id, forPerson, accessKey, content: content as unknown as Json, at, waits })
     await this.options.classes?.stateIn(tx, { caseId, runId }, classOfCase(start, whole, run), 'workflow')
     await this.options.classes?.stateIn(tx, { caseId, runId }, asked.class, 'person', by.kind === 'person' ? by.id : undefined)

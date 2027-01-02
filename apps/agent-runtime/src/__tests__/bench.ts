@@ -1737,12 +1737,12 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   },
   /**
    * An approval as a run asks for it: `AskOptions` of inbox-things.ts. `reads`: what the run read before, `{ output, tool, input, forPerson }`.
-   * Without `run`, it opens one with `caseKey` and `startedBy`; `isOfRefund`: one of the example "refund", whose names a page shows,
+   * Without `run`, it opens one with `caseKey`, `startedBy` and `mailSender`; `isOfRefund`: one of the example "refund", whose names a page shows,
    * or of that example with the changes of `installedRelease`. `inside`: `{ run, input }`, a run that this one has started, with this input.
    */
-  async ask({ reads = [], run, inside, caseKey, startedBy, isTest, isOfRefund, ...options }) {
+  async ask({ reads = [], run, inside, caseKey, startedBy, isTest, isOfRefund, mailSender, ...options }) {
     const release = isOfRefund ? { id: await installedRelease(program!, isOfRefund === true ? {} : isOfRefund, options.area), package: 'refund' } : undefined
-    const id = run ?? (await openRun(program!, { ...(caseKey && { caseKey }), ...(startedBy && { startedBy }), ...(isTest && { isTest }), ...(release && { release }), ...(options.area && { area: options.area }), ...(inside && { parentRunId: inside.run, subject: 'the invoice', input: inside.input }) }))
+    const id = run ?? (await openRun(program!, { ...(caseKey && { caseKey }), ...(startedBy && { startedBy }), ...(isTest && { isTest }), ...(mailSender && { mailSender }), ...(release && { release }), ...(options.area && { area: options.area }), ...(inside && { parentRunId: inside.run, subject: 'the invoice', input: inside.input }) }))
     const observationIds: string[] = []
     for (const { output, ...more } of reads) observationIds.push(await readBefore(program!, id, output, more))
     return { run: id, id: await askApproval(program!, { observationIds, ...options, run: id }) }
