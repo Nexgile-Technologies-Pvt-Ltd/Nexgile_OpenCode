@@ -36,7 +36,8 @@ test('an amount with a comma is that amount, what is no number or could be two i
   await typeInto(page, day, '1,500')
   await typeInto(page, month, '1e')
   await page.locator('[data-automation-save]').click()
-  await expect(day).toBeFocused()
+  // to the first one on the page, and what is wrong with it stands above the bar with Save, also on a phone
+  await expect(month).toBeFocused()
   await expect(day).toHaveAccessibleDescription(/“1,500” can be read in two ways\. Write 1500 or 1,5\./)
   await expect(month).toHaveAttribute('aria-invalid', 'true')
   expect(await Promise.all([run, day, month].map((field) => field.inputValue()))).toEqual(['2,50', '1,500', '1e'])

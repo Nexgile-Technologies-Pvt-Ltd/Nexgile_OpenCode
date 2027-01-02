@@ -4,7 +4,7 @@
  * why there is none.
  */
 import { createHash } from 'node:crypto'
-import { type CheckedColumn, CHOSEN_BY, type ChosenWords, COUNTED_ALWAYS, COUNTED_MORE, COUNTED_NUMBERS, COUNTS_FEWER, GONE_SINCE, inWords, LOOKED_IN_MORE, ONE_CURRENCY, OWN_NAMES, OWN_NUMBER, parseQuery, queryName, UNEXPLAINED } from '@nexgile/agent-spec/asked'
+import { type CheckedColumn, CHOSEN_BY, type ChosenWords, COUNTED_ALWAYS, COUNTED_MORE, COUNTED_NUMBERS, COUNTS_FEWER, GONE_SINCE, inWords, LOOKED_IN_MORE, ONE_CURRENCY, OVER_TOO, OWN_NAMES, OWN_NUMBER, parseQuery, queryName, UNEXPLAINED } from '@nexgile/agent-spec/asked'
 import { isInCurrency } from '@nexgile/agent-spec/names'
 import type { OrgTx } from '@nexgile/db'
 import { DATA_LIMITS, DATA_REASONS, type DataAnswerCard, type DataAnswerLook, type DataNoAnswer, type DataReason } from '@nexgile/platform-client'
@@ -147,7 +147,7 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   const isEach = isCount || asked.answer.rows.length < 2 || (look.labelColumn !== null && look.row !== 'last') ? [] : eachIn(query, names, look.row === 'last')
   const isTimed = beside === null ? isOfSomeTime(query, at < 0 ? null : at) : beside.every((one) => isOfSomeTime(query, one))
   const reads = asked.question.uses.flatMap(({ kind, id }) => (kind === 'object' || kind === 'thing' ? [queryName(id)] : []))
-  return { card, part, hasNoCheck, reads, numbers: names, days, isTimed, question: asked.question, isMore: allNoted(asked, COUNTED_MORE, LOOKED_IN_MORE), isAlways: noted(asked, COUNTED_ALWAYS), isChosenBy: noted(asked, CHOSEN_BY), isEach, isTwice: noted(asked, COUNTED_NUMBERS), isOne: noted(asked, ONE_CURRENCY), ownNumber: fewerThan(asked.answer.notes), isGone: asked.answer.notes.find((note) => note.endsWith(GONE_SINCE)) ?? null, isElsewhere: asked.answer.notes.find((note) => note.includes(OWN_NAMES)) ?? null, isUnclear: asked.answer.notes.filter((note) => note.startsWith(UNEXPLAINED)), never, stands, leftIn }
+  return { card, part, hasNoCheck, reads, numbers: names, days, isTimed, question: asked.question, isMore: allNoted(asked, COUNTED_MORE, LOOKED_IN_MORE), isAlways: noted(asked, COUNTED_ALWAYS), isChosenBy: noted(asked, CHOSEN_BY), isEach, isTwice: noted(asked, COUNTED_NUMBERS), isOne: noted(asked, ONE_CURRENCY), ownNumber: fewerThan(asked.answer.notes), isGone: asked.answer.notes.find((note) => note.endsWith(GONE_SINCE)) ?? null, isElsewhere: asked.answer.notes.find((note) => note.includes(OWN_NAMES)) ?? null, isUnclear: asked.answer.notes.filter((note) => note.startsWith(UNEXPLAINED) || note.endsWith(OVER_TOO)), never, stands, leftIn }
 }
 
 /** Nothing in 2025 is no 0 when the first row is of 2026. Null: it can be a 0. */

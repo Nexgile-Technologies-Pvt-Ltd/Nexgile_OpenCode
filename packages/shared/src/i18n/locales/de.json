@@ -9433,6 +9433,7 @@
   "dataAnswer.says.open": "„{{field}}“ von {{of}} steht in {{sources}}, und niemand hat entschieden, welche davon zählt. Hier ist es die von {{taken}}.",
   "dataAnswer.says.orderedOnly": "Über alle Tage gezählt: {{numbers}}. Der Zeitraum in der Frage entscheidet nur über die Reihenfolge der Zeilen.",
   "dataAnswer.says.otherWay": "„{{number}}“ findet sein „{{of}}“ über {{links}}, wie die Unternehmenskarte sagt.",
+  "dataAnswer.says.overToo": "„{{field}}“ von „{{of}}“ sagt, was nicht mehr da oder beendet ist. Hier zählt es mit.",
   "dataAnswer.says.ownNames": "Die Namen unter „{{field}}“ kommen aus „{{of}}“. „{{other}}“ von „{{where}}“ hat eigene Namen dafür, zum Beispiel {{names}}.",
   "dataAnswer.says.partOf": "Was „{{part}}“ über {{of}} sagt, steht hier nur für die Zeilen, die du dort sehen darfst. Für die anderen ist es leer.",
   "dataAnswer.says.rowsWith": "Von „{{of}}“ darfst du nur die Zeilen mit {{rule}} sehen, und diese Antwort handelt allein von ihnen.",

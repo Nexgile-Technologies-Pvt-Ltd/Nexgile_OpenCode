@@ -11,7 +11,7 @@ import { calledIn, insideAll } from './numbers.ts'
 import type { AskedExpr, AskedQuery } from './parse.ts'
 import type { QueryProblem } from './problem.ts'
 import { placeOf, saysWhichRow } from './things.ts'
-import { asItStandsIn, unexplainedIn } from './unexplained.ts'
+import { asItStandsIn, overToo, unexplainedIn } from './unexplained.ts'
 import { columnsNamed, LOOKED_IN_MORE, lookedIn, sayUnusual, usualOf } from './usual.ts'
 
 /**
@@ -264,5 +264,5 @@ export function slipsIn(text: string, question: CheckedQuestion, askable: Askabl
   // whoever counts without a number of the company hears it of every table (check.ts). A number has its own conditions, and the rows that are looked for beside it have none
   const ids = question.used.numbers.length === 0 ? [] : lookedIn(askable, question.chosen ?? [])
   const more = sayUnusual(askable, ids.flatMap((id) => askable.tables.find((one) => one.id === id) ?? []), text, LOOKED_IN_MORE, question.tables.flatMap(({ id }) => askable.tables.find((one) => one.id === id)?.name ?? []))
-  return [alwaysCounted(question, askable) ?? orderedByOtherDays(question, askable), ...more, ...countedNumbers(question, askable), ...goneSince(question, askable), ...ownNamesElsewhere(question, askable), ...asItStandsIn(text, question, askable).map(({ note }) => note), ...unexplainedIn(text, question, askable), ...leftOut(question, askable)].filter((one) => one !== null)
+  return [alwaysCounted(question, askable) ?? orderedByOtherDays(question, askable), ...more, ...countedNumbers(question, askable), ...goneSince(question, askable), ...ownNamesElsewhere(question, askable), ...asItStandsIn(text, question, askable).map(({ note }) => note), ...unexplainedIn(text, question, askable), ...overToo(text, question, askable), ...leftOut(question, askable)].filter((one) => one !== null)
 }

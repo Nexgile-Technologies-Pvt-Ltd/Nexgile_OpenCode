@@ -1,6 +1,7 @@
 /** Browser fixture of ../lead-to-fault.browser.test.ts: a dialog that asks for a choice, for a name and for a reason, and says which are missing. */
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { installRefusedField } from '@nexgile/ui/refused-field'
 import { SettingsDialog } from '../../components/SettingsDialog'
 
 /** `own`: the dialog itself leads to its choices, which carry no mark, as the decision of a change request does. */
@@ -39,4 +40,6 @@ function App() {
   )
 }
 
+// as the app does when it starts (main.tsx)
+installRefusedField()
 createRoot(document.getElementById('root')!).render(<App />)

@@ -8962,6 +8962,7 @@
   "dataAnswer.says.open": "{{of}} の「{{field}}」は {{sources}} にあり、どれを数えるかは決まっていません。ここでは {{taken}} のものを使用しています。",
   "dataAnswer.says.orderedOnly": "全期間の集計: {{numbers}}。質問の期間は、行の並び順を決めるためだけに使われます。",
   "dataAnswer.says.otherWay": "「{{number}}」は、会社マップのとおり {{links}} を経由して「{{of}}」を見つけます。",
+  "dataAnswer.says.overToo": "「{{of}}」の「{{field}}」は、もうないものや終わったものを示します。ここではそれらも数えています。",
   "dataAnswer.says.ownNames": "「{{field}}」の名前は「{{of}}」のものです。「{{where}}」の「{{other}}」では、同じものに {{names}} などの別の名前が使われています。",
   "dataAnswer.says.partOf": "「{{part}}」が {{of}} について述べる内容は、ここで見える行だけが対象です。それ以外の行では空になります。",
   "dataAnswer.says.rowsWith": "「{{of}}」は {{rule}} の行だけが見え、この回答はその行だけを対象にしています。",

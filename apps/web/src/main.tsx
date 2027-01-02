@@ -38,6 +38,7 @@ import { installViewportRoot } from './viewport'
 import { installNumberWheel } from '@nexgile/ui/number-wheel'
 import { installPlainCopy } from '@nexgile/ui/plain-copy'
 import { installPressThatMoved } from '@nexgile/ui/press-that-moved'
+import { installRefusedField } from '@nexgile/ui/refused-field'
 import { installStrayFiles } from '@nexgile/ui/stray-files'
 import { installFinger } from './finger'
 import { holdInstallPrompt } from './push/install'
@@ -104,6 +105,7 @@ const cleanupTranslated = installTranslatedPage()
 const cleanupFrameFocus = installFrameFocus()
 const cleanupFocusClear = installFocusClear()
 const cleanupAnswerInSight = installAnswerInSight()
+const cleanupRefusedField = installRefusedField()
 const cleanupInputMethod = installInputMethodKeys()
 const cleanupUsualDigits = installUsualDigits()
 const cleanupWholeNames = installWholeNames()
@@ -129,6 +131,7 @@ if (import.meta.hot) import.meta.hot.dispose(cleanupTranslated)
 if (import.meta.hot) import.meta.hot.dispose(cleanupFrameFocus)
 if (import.meta.hot) import.meta.hot.dispose(cleanupFocusClear)
 if (import.meta.hot) import.meta.hot.dispose(cleanupAnswerInSight)
+if (import.meta.hot) import.meta.hot.dispose(cleanupRefusedField)
 if (import.meta.hot) import.meta.hot.dispose(cleanupInputMethod)
 if (import.meta.hot) import.meta.hot.dispose(cleanupUsualDigits)
 if (import.meta.hot) import.meta.hot.dispose(cleanupWholeNames)

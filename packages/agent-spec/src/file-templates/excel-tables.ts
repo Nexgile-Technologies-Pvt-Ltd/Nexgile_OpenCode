@@ -1,6 +1,7 @@
 /** Tables and pivot tables of Excel: they know cells of the sheet by heart, and a place stands there as it does in the cell. */
 import { lettersOf, numberOf } from './excel-rows.ts'
 import { NotWritten } from './data.ts'
+import type { TableToWork } from './excel-results.ts'
 import { A_PLACE, type OfficeFile, sayLost } from './office-file.ts'
 import type { Problems } from './pieces.ts'
 import { attributeIn, elementsNamed, escapeXml, mapXml } from './xml-map.ts'
@@ -21,6 +22,22 @@ type Area = { first: number; from: number; last: number; to: number }
 function areaOf(range: string | null): Area | null {
   const [, first, from, last = first, to = from] = /^\$?([A-Z]+)\$?(\d+)(?::\$?([A-Z]+)\$?(\d+))?$/.exec(range ?? '') ?? []
   return first === undefined ? null : { first: numberOf(first), from: Number(from), last: numberOf(last!), to: Number(to) }
+}
+
+/** The tables of a sheet as they stand in the file now, for the formulas that name them. */
+export function tablesOf(file: OfficeFile, sheet: string, name: string): TableToWork[] {
+  return file.relationsOf(sheet).flatMap(({ kind, target, isOutside }) => {
+    const xml = kind === 'table' && !isOutside ? file.text(target) : ''
+    const root = xml === '' ? null : mapXml(xml)
+    const area = root && areaOf(attributeIn(xml, root, 'ref'))
+    const called = root && (attributeIn(xml, root, 'displayName') ?? attributeIn(xml, root, 'name'))
+    if (!root || !area || !called) return []
+    return [{
+      name: called, sheet: name, from: [area.from, area.first] as const, to: [area.to, area.last] as const,
+      hasHead: attributeIn(xml, root, 'headerRowCount') !== '0', hasTotals: Number(attributeIn(xml, root, 'totalsRowCount') ?? 0) > 0,
+      columns: elementsNamed(root, 'tableColumn').map((column) => (attributeIn(xml, column, 'name') ?? '').replaceAll('_x000a_', '\n')),
+    }]
+  })
 }
 export type Inside = (row: number, column: number) => boolean
 

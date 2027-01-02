@@ -9904,6 +9904,7 @@
   "dataAnswer.says.open": "«{{field}}» de {{of}} está en {{sources}}, y nadie ha decidido cuál de ellas cuenta. Aquí es la de {{taken}}.",
   "dataAnswer.says.orderedOnly": "Contado en todos los días: {{numbers}}. El periodo de la pregunta solo decide el orden de las filas.",
   "dataAnswer.says.otherWay": "«{{number}}» encuentra su «{{of}}» a través de {{links}}, como dice el mapa de la empresa.",
+  "dataAnswer.says.overToo": "«{{field}}» de «{{of}}» dice cuáles ya no están o han terminado. Aquí también cuentan.",
   "dataAnswer.says.ownNames": "Los nombres de «{{field}}» vienen de «{{of}}». «{{other}}» de «{{where}}» tiene nombres propios para lo mismo, por ejemplo {{names}}.",
   "dataAnswer.says.partOf": "Lo que «{{part}}» dice sobre {{of}} aparece aquí solo para las filas que puedes ver ahí. Para las demás está vacío.",
   "dataAnswer.says.rowsWith": "De «{{of}}» solo puedes ver las filas con {{rule}}, y esta respuesta trata solo de esas.",

@@ -17,6 +17,9 @@ import { isFormOf } from './words.ts'
 /** With this begins the note of an answer that counts rows whatever such a column says. */
 export const UNEXPLAINED = 'Nobody has explained'
 
+/** With this ends the note of an answer that counts what is over as well, although the map says which ones are. */
+export const OVER_TOO = 'says which ones are gone or over, and they count here too.'
+
 /** So many columns of one table are named, and so many tables: a list of everything that is unclear reads nobody. */
 const MOST_COLUMNS = 3
 const MOST_TABLES = 2
@@ -56,15 +59,17 @@ const says = (of: RegExp, name: string, { title }: ObjectField): boolean => of.t
 /** "AN", "ST" and "X" stand for something, and "open" and "cancelled" say it. */
 const areCodes = (values: readonly unknown[]): boolean => values.every((value) => String(value).length <= CODE)
 
+const isDay = (field: ObjectField): boolean => field.type === 'string' && (field.format === 'date' || field.format === 'date-time')
+const isSeen = (name: string, field: ObjectField, { key }: Pick<AskableTable, 'key'>): boolean => field.personal !== true && rightsOf(field).includes('show') && !rightsOf(field).includes('join') && !key.includes(name)
+/** The day on which something left. Many systems keep a day as a whole number. */
+const isEnd = (name: string, field: ObjectField): boolean => (isDay(field) || field.type === 'integer') && (says(LEFT, name, field) || says(LEFT_ON, name, field))
 /** Whether this column can say that a row does not count, and nobody has written down what stands there. */
 function isUnexplained(name: string, field: ObjectField, table: Pick<AskableTable, 'key' | 'fields'>): boolean {
-  if (field.description !== undefined || field.personal === true || !rightsOf(field).includes('show') || rightsOf(field).includes('join') || table.key.includes(name)) return false
+  if (field.description !== undefined || !isSeen(name, field, table)) return false
   const values = (field as { enum?: readonly unknown[] }).enum
   // `value_words`: "web" for 10, and somebody has said it
   if ((values !== undefined && !areCodes(values)) || ('value_words' in field && (field.value_words?.length ?? 0) > 0)) return false
-  const isDay = field.type === 'string' && (field.format === 'date' || field.format === 'date-time')
-  // many systems keep a day as a whole number
-  if (isDay || field.type === 'integer') return says(LEFT, name, field) || says(LEFT_ON, name, field)
+  if (isDay(field) || field.type === 'integer') return isEnd(name, field)
   // `is_test` says by its name what it is, and holds no code
   if (field.type !== 'string' || field.format !== undefined || says(KNOWN, name, field)) return false
   if (says(STATE, name, field)) return !Object.entries(table.fields).some(([other, one]) => says(ADDRESS, other, one))
@@ -154,6 +159,24 @@ export function unexplainedIn(text: string, question: CheckedQuestion, askable: 
     const titles = [...new Set(open.map(([name, field]) => titleOf(name, field)))].slice(0, MOST_COLUMNS).map((title) => `"${title}"`)
     return [`${UNEXPLAINED} ${titles.length < 2 ? titles.join('') : `${titles.slice(0, -1).join(', ')} and ${titles.at(-1)!}`} of "${table.title}", and every row counts here, whatever stands there.`]
   }).slice(0, MOST_TABLES)
+}
+
+const OF_A_TIME = /\b(?:during|today)\s*\(|'\d{4}-\d{2}-\d{2}/i
+/**
+ * "How many machines do we have?" counted 318, and 32 of them were sold long ago. The map says what the day of disposal is, and whoever asks did not look there. Only for a question that names no time:
+ * of those bought in 2025 some are gone by now, and they count. `text`: the query as it was written.
+ */
+export function overToo(text: string, question: CheckedQuestion, askable: Askable): string[] {
+  // a customer who left and has an open claim is one with an open claim
+  if (OF_A_TIME.test(text) || (question.chosen ?? []).length > 0) return []
+  // "customers who owe more than their limit": the limit only chooses, and no customer is counted
+  const { named, rows } = lookedAt(text, { ...question, having: null }, askable)
+  return rows.flatMap((table) => {
+    const all = Object.entries(table.fields)
+    if (all.some(([name, field]) => isDay(field) && named.has(name.toLowerCase()))) return []
+    const end = all.find(([name, field]) => field.description !== undefined && isSeen(name, field, table) && isEnd(name, field) && !named.has(name.toLowerCase()))
+    return end ? [`"${titleOf(...end)}" of "${table.title}" ${OVER_TOO}`] : []
+  }).slice(0, 1)
 }
 
 /** An amount that a question adds up as it stands, although a column says in which currency each of them is. */

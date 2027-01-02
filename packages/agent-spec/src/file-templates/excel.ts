@@ -1,10 +1,10 @@
 /** An Excel workbook with places. A cell that holds nothing but a place keeps the kind of its value: a number stays one that can be summed. */
 import { type DrawnPart, fillDrawn, ON_A_SHEET, readCharts, readDrawn } from './drawn.ts'
 import { type Level, isMissing, levelsOfPart, lookUp, countAt, NotWritten, valueAt, type Writing } from './data.ts'
-import { type CellToWork, type Held, resultsOf } from './excel-results.ts'
+import { type Around, type CellToWork, type Held, resultsOf } from './excel-results.ts'
 import { type CellXml, ExcelStyles, inCell } from './excel-values.ts'
 import { lettersOf, MOST_ROWS, moveFormula, moveRanges, numberOf, type RowBlock, RowCopy, RowsAreGone, shareFormula } from './excel-rows.ts'
-import { columnNames, forgetPivots, type Head, headsOf, pivotsOf, tableNames } from './excel-tables.ts'
+import { columnNames, forgetPivots, type Head, headsOf, pivotsOf, tableNames, tablesOf } from './excel-tables.ts'
 import { type Room, writePieces } from './fill.ts'
 import { readLine } from './line.ts'
 import { type Links, LinkWriter, readLinks } from './links.ts'
@@ -431,15 +431,18 @@ export function fillExcel(file: OfficeFile, { workbook, sheets, isFrom1904, hasP
     moveOthers(file, sheet.part, all, (formula) => move(formula, all))
     for (const head of sheet.heads) {
       const cells = rows.find(({ row }) => row.number === head.row)
-      if (cells && file.has(head.part)) file.write(head.part, tableNames(file.text(head.part), columnNames(head, (column) => heldIn(written.at(-1)![rows.indexOf(cells)]!.find((cell) => cell.column === column) ?? NO_CELL, texts)), sheet.name, head))
+      if (cells && file.has(head.part)) file.write(head.part, tableNames(file.text(head.part), columnNames(head, (column) => wordsIn(written.at(-1)![rows.indexOf(cells)]!.find((cell) => cell.column === column) ?? NO_CELL, texts)), sheet.name, head))
     }
   }
-  const results = hasFormulas ? resultsOf(placed.map(({ sheet }, at) => ({ name: sheet.name, cells: written[at]!.flatMap((row) => row.map((cell) => Object.assign(cell, cell.formula === undefined && { held: heldIn(cell, texts) }))) }))) : []
+  moveNames(file, workbook, (formula) => moveFormula(formula, rowsOf), hasFormulas)
+  const results = hasFormulas ? resultsOf(placed.map(({ sheet, rows }, at) => ({
+    name: sheet.name, cells: written[at]!.flatMap((row) => row.map((cell) => Object.assign(cell, cell.formula === undefined && heldIn(cell, texts)))),
+    hidden: new Set(rows.flatMap(({ out, row }) => (/\shidden="(?:1|true)"/.test(row.attributes) ? [out] : []))),
+  })), { tables: placed.flatMap(({ sheet }) => tablesOf(file, sheet.part, sheet.name)), names: namesIn(file.text(workbook)), isFrom1904 }) : []
   for (const [at, { sheet, rows }] of placed.entries()) {
     const lines = rows.map(({ out, row }, index) => `<row r="${out}"${row.attributes}>${written[at]![index]!.map((cell) => sayCell(cell, results[at]?.get(cell))).join('')}</row>`)
     file.write(sheet.part, `${around[at]![0]}<sheetData>${lines.join('')}</sheetData>${around[at]![1]}`)
   }
-  moveNames(file, workbook, (formula) => moveFormula(formula, rowsOf), hasFormulas)
   styles.save()
 }
 
@@ -467,8 +470,12 @@ function sayCell({ row, column, attributes, inside }: CellXml & CellToWork, resu
   return all === '' ? `${open}/>` : `${open}>${all}</c>`
 }
 const textOfXml = (xml: string): string => readText(xml, 0, xml.length).text.replaceAll('_x005F_', '_')
-/** What a cell without a formula holds, for the formulas that need it. */
-function heldIn({ attributes, inside }: CellXml, texts: readonly string[]): Held {
+/** What a cell without a formula holds, for the formulas that need it. An error that stands there works like a formula with nothing but this error. */
+function heldIn(cell: CellXml, texts: readonly string[]): Pick<CellToWork, 'held' | 'formula'> {
+  const held = wordsIn(cell, texts)
+  return /\st="e"/.test(cell.attributes) && typeof held === 'string' ? { formula: held } : { held }
+}
+function wordsIn({ attributes, inside }: CellXml, texts: readonly string[]): Held {
   if (inside === '') return null
   const type = /\st="([^"]*)"/.exec(attributes)?.[1] ?? 'n'
   const value = /<v\b[^>]*>([^<]*)<\/v>/.exec(inside)?.[1]
@@ -625,6 +632,16 @@ function movedIn(move: (formula: string) => string, whole: string, open: string,
     if (error instanceof RowsAreGone) return whole
     throw error
   }
+}
+
+/** The names that somebody has given to cells or to a value, as the workbook has them now. One of a single sheet says which one by its place. */
+function namesIn(xml: string): NonNullable<Around['names']> {
+  const root = mapXml(xml)
+  const sheets = (childNamed(root, 'sheets')?.children ?? []).map((one) => attributeIn(xml, one, 'name') ?? '')
+  return (childNamed(root, 'definedNames')?.children ?? []).map((one) => {
+    const place = attributeIn(xml, one, 'localSheetId')
+    return { name: attributeIn(xml, one, 'name') ?? '', sheet: place === null ? null : (sheets[Number(place)] ?? ''), formula: readText(xml, one.inside, one.outside).text }
+  })
 }
 
 /** The names of the workbook, the charts and the pivot tables say in which sheet their cells stand. */

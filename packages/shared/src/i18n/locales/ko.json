@@ -8962,6 +8962,7 @@
   "dataAnswer.says.open": "{{of}}의 “{{field}}”는 {{sources}}에 있으며, 어느 것을 셀지는 아직 정해지지 않았습니다. 여기서는 {{taken}}의 것을 씁니다.",
   "dataAnswer.says.orderedOnly": "모든 날짜를 기준으로 집계했습니다: {{numbers}}. 질문의 기간은 행의 순서만 정합니다.",
   "dataAnswer.says.otherWay": "“{{number}}”는 회사 맵에 따르면 {{links}}를 통해 “{{of}}”를 찾습니다.",
+  "dataAnswer.says.overToo": "“{{of}}”의 “{{field}}”은(는) 이미 없거나 끝난 것을 나타냅니다. 여기서는 그것도 함께 셉니다.",
   "dataAnswer.says.ownNames": "“{{field}}”의 이름은 “{{of}}”에서 가져온 것입니다. “{{where}}”의 “{{other}}”에서는 같은 항목을 {{names}} 등 다른 이름으로 부릅니다.",
   "dataAnswer.says.partOf": "“{{part}}”가 {{of}}에 대해 말하는 내용은 여기서 볼 수 있는 행에 대해서만 있습니다. 나머지 행에서는 비어 있습니다.",
   "dataAnswer.says.rowsWith": "“{{of}}” 중 {{rule}}인 행만 볼 수 있으며, 이 답변은 그 행만 다룹니다.",
