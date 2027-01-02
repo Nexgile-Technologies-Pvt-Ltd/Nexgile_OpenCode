@@ -161,16 +161,16 @@ test('one mistake in the connection is not said again at each call', () => {
 describe('a start', () => {
   const AFTER = 'workflows/after-a-task.yaml'
   test('has a limit for each sender only where somebody says who that is', () => {
-    const [limit, limited] = ['limit: { at_once: 5, per_hour: 200, in_a_row: 10 }', 'limit: { at_once: 5, per_hour: 200, in_a_row: 10, per_sender: 30 }']
-    expect(said(swap(AFTER, limit, limited)).map((one) => one.slice(0, one.indexOf(' At "triggers')))).toEqual([`error wrong_value ${AFTER} triggers[0].limit.per_sender: Nothing says who the sender is, so this limit would count nothing. Write "from" beside "limit", with the field of the input that says it, such as from: "\${input.email}".`])
-    expect(codes('tasks', swap(AFTER, limit, `${limited}\n    from: "\${input.name}"`))).toEqual([])
+    const sender = '    from: ${input.task}\n'
+    expect(said(swap(AFTER, sender, '')).map((one) => one.slice(0, one.indexOf(' At "triggers')))).toEqual([`error wrong_value ${AFTER} triggers[0].limit.per_sender: Nothing says who the sender is, so this limit would count nothing. Write "from" beside "limit", with the field of the input that says it, such as from: "\${input.email}".`])
+    expect(codes('tasks', swap(AFTER, sender, '    from: ${input.name}\n'))).toEqual([])
     const api = 'triggers[1].limit.per_sender'
     expect(codes('tasks', swap(AFTER, '{ id: by-hand, kind: manual }', '{ id: by-program, kind: api, limit: { per_sender: 30 } }'))).toEqual([`wrong_value ${AFTER} ${api}`])
     expect(codes('tasks', swap(AFTER, '{ id: by-hand, kind: manual }', '{ id: by-program, kind: api, limit: { per_sender: 30 }, from: "${input.task}" }'))).toEqual([])
     // an email says it by itself
     const todoist = EXAMPLE_APPS.todoist!
     const starts = Object.fromEntries(Object.entries(todoist.starts).map(([id, versions]) => [id, versions.map((one) => ({ ...one, output: { ...one.output, properties: { ...one.output.properties, mail: { type: 'string' }, from: { type: 'string' } } } }))])) as typeof todoist.starts
-    expect(checkPackage(changed('tasks', swap(AFTER, limit, limited)), { apps: { ...EXAMPLE_APPS, todoist: { ...todoist, starts } } }).findings).toEqual([])
+    expect(checkPackage(changed('tasks', swap(AFTER, sender, '')), { apps: { ...EXAMPLE_APPS, todoist: { ...todoist, starts } } }).findings).toEqual([])
   })
 
   const input = 'input: { name: "${output.title}" }'

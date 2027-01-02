@@ -4540,7 +4540,6 @@ const READS_MANY: Record<string, string> = {
   readWaitingForPeople: 'counts what waits for people, every five minutes for Studio',
   countStoppedRuns: 'counts the open runs that a new stop meets',
   countOpenWork: 'an operator checks what came back from a backup',
-  listQuestionsFor: 'looks through what people are asked just now, once when somebody has opened a file with its password',
   listRunsOfEngine: 'as countOpenWork, page by page',
   startOfOldestRun: 'asks the open runs for the oldest one, once an hour',
   countRuns: 'an administrator looks for the cases of a person, and hears how far it is',

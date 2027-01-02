@@ -187,7 +187,7 @@ test('S4 a customer who asks for it is deleted in every place at once: not one o
     if (it.found > 0) await must('POST', `/${number}/decisions`, { version: (await must('GET', `/${number}`)).version, place, ids: null, as: 'delete' })
   }
   await until('it is deleted', async () => (await isStill()) && now.places.looked.every(({ found: it }: { found: { found: number; delete: number } }) => it.found + it.delete === 0), 60_000)
-  expect(now.places.looked.map(({ place, found: it }: { place: string; found: { gone: number } }) => [place, it.gone])).toEqual([['cases', 5], ['memory', 1], ['kept', 0], ['bases', 0], ['channels', 0], ['messages', 1]])
+  expect(now.places.looked.map(({ place, found: it }: { place: string; found: { gone: number } }) => [place, it.gone])).toEqual([['cases', 5], ['memory', 1], ['kept', 0], ['bases', 0], ['channels', 0], ['messages', 1], ['starts', 0]])
   expect(await inTables(first)).toEqual([])
   const after = new Set((await inTables(MARKS)).map((one) => one.split(': ')[1]!))
   // a talk is deleted as a whole, and the one in the chat program was one talk about all eight
