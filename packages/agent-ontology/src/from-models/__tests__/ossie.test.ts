@@ -17,7 +17,7 @@ const shop = drafts(files)
 const numbers = numbersByName(shop)
 
 describe('the made-up shop', () => {
-  test('66 numbers give what their formulas ask for', () => {
+  test('67 numbers give what their formulas ask for', () => {
     const wrong: string[] = []
     for (const [name, known] of Object.entries(KNOWN.ossie)) {
       const number = numbers.get(name)
@@ -26,7 +26,7 @@ describe('the made-up shop', () => {
       if (value === null || Math.abs(value - Number(known)) > 1e-9 * Math.max(1, Math.abs(Number(known)))) wrong.push(`${name}: ${number.content.formula} where ${number.content.where} gives ${value}, and the model ${known}`)
     }
     expect(wrong).toEqual([])
-    expect(Object.keys(KNOWN.ossie)).toHaveLength(66)
+    expect(Object.keys(KNOWN.ossie)).toHaveLength(67)
     expect([...numbers.keys()].filter((name) => !Object.hasOwn(KNOWN.ossie, name))).toEqual([])
   })
 
@@ -35,7 +35,7 @@ describe('the made-up shop', () => {
       'other shop: description: about_all', 'other shop: instructions: orders', 'other orders: extensions: settings', 'other orders: display (3): display', 'question How much did we sell last month?: question', 'table best_orders: made_table',
       ...['rebate', 'after_rebate', 'size_class', 'is_web', 'order_month'].map((name) => `field orders.${name}: made_field`), 'field orders.customer_state: unreadable_field', 'field lines.line_total: made_field', 'field best_orders.customer: made_table', 'field best_orders.best: made_table',
       'link customers_to_best: made_table', 'link orders_to_stores: link_without_end', 'link months: link_by_formula',
-      'number median_order: function (median)', 'number spread: function (stddev)', 'number sum_of_different: function (sum)', 'number running_turnover: over_rows', 'number turnover_companies: several_tables (orders, customers)', 'number turnover_any_case: any_case', 'number good_or_bad: own_result',
+      'number spread: function (stddev)', 'number sum_of_different: function (sum)', 'number running_turnover: over_rows', 'number turnover_companies: several_tables (orders, customers)', 'number turnover_any_case: any_case', 'number good_or_bad: own_result',
       'number not_a_field: not_in_file (orders.total)', 'number measure_of_source: not_in_file (source.best)', 'number of_tableau: other_language (TABLEAU)', 'number broken: not_readable (")" is missing, it ends too early)', 'number turnover_by_hour: function (extract)',
       'number no_table_said: not_in_file (amount)', 'number no_such_field: not_in_file (orders.shipping)', 'number no_such_table: not_in_file (stores.id)', 'number all_rows: not_readable (nothing says whose rows count)', 'number best_average: made_table',
       'number turnover_per_customer: several_tables (Order, Customer)',

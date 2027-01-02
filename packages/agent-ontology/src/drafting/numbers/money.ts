@@ -17,14 +17,14 @@ export interface Term<Name> {
 }
 interface Reading<Name> { nameIn(expr: Expr): Name | null; columnOf(name: Name): string; /** The map says that it is a rate, whatever its name is. */ isRate?(name: Name): boolean }
 
-const ADDS: ReadonlySet<string> = new Set(['sum', 'average'])
+const ADDS: ReadonlySet<string> = new Set(['sum', 'average', 'median', 'percentile'])
 
 export function termsIn<Name>(formula: Expr, read: Reading<Name>): Term<Name>[] {
   const columnsIn = (expr: Expr): Name[] => [...everyPart(expr)].flatMap((part) => read.nameIn(part) ?? [])
   const outside = (expr: Expr, isLess: boolean): Term<Name>[] => {
     if (expr.kind === 'minus') return outside(expr.of, !isLess)
     if (expr.kind === 'math') return [...outside(expr.left, isLess), ...outside(expr.right, expr.op === '-' ? !isLess : isLess)]
-    return expr.kind === 'call' && ADDS.has(expr.name) && expr.args[0] ? inside(expr.args[0], { isLess, by: expr.args[1] ? columnsIn(expr.args[1]) : [] }) : []
+    return expr.kind === 'call' && ADDS.has(expr.name) && expr.args[0] ? inside(expr.args[0], { isLess, by: expr.args.slice(1).flatMap(columnsIn) }) : []
   }
   const inside = (expr: Expr, at: Pick<Term<Name>, 'isLess' | 'by'>): Term<Name>[] => {
     if (expr.kind === 'minus') return inside(expr.of, { ...at, isLess: !at.isLess })

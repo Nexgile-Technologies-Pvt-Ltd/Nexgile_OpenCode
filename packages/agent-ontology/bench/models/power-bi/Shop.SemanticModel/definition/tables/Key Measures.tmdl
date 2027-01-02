@@ -352,6 +352,18 @@ table 'Key Measures'
 	measure 'Middle order' = MEDIAN(Orders[Amount])
 		lineageTag: 0
 
+	measure 'Middle line' = MEDIANX('Order Lines', 'Order Lines'[Quantity] * 'Order Lines'[Unit Price])
+		lineageTag: 0
+
+	measure 'Nine of ten paid orders' = CALCULATE(PERCENTILE.INC(Orders[Amount], 0.9), Orders[Status] = "paid")
+		lineageTag: 0
+
+	measure 'Nine of ten lines' = PERCENTILEX.INC('Order Lines', 'Order Lines'[Quantity], .9)
+		lineageTag: 0
+
+	measure 'Nine of ten by another rule' = PERCENTILE.EXC(Orders[Amount], 0.9)
+		lineageTag: 0
+
 	measure 'Best three' = SUMX(TOPN(3, Orders, Orders[Amount], DESC), Orders[Amount])
 		lineageTag: 0
 

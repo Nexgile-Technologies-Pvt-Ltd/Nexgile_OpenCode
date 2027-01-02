@@ -12,7 +12,7 @@
 import { isNoUnit, isOfColumn, isSameName } from '@nexgile/agent-spec/asked'
 import { startOf } from '@nexgile/agent-spec/cut'
 import { closest, parseExpression, type Expr } from '@nexgile/agent-spec/expr'
-import { checkAcross, checkNumber, fieldOfThing, idOfName, isObjectPlace, isWay, namesInText, nameOfId, objectPlace, placeId, ratesFor, Reach, type MapForNumbers, type NameAt } from '@nexgile/agent-spec/meanings'
+import { checkAcross, checkNumber, fieldOfThing, idOfName, isObjectPlace, isWay, namesInText, NUMBER_FUNCTIONS, nameOfId, objectPlace, placeId, ratesFor, Reach, type MapForNumbers, type NameAt } from '@nexgile/agent-spec/meanings'
 import { isSeveralRows, keyFields, leadingPart, type BusinessObject, type MapThing, type ObjectField, type PackageNumber } from '@nexgile/agent-spec/schema'
 import { sentenceOf } from '../../across/with-model.ts'
 import { isCurrency, nameOver, type SaidNumber } from '../../from-queries/index.ts'
@@ -590,6 +590,8 @@ class Reader {
       const value = Math.abs(Number(one.value))
       switch (one.is) {
         case 'scale': if (!SCALES.has(value) && !proof.hasNumber(value)) stop(`Nothing says "${one.value}".`); break
+        // "what 90 of a hundred", "90 %" and "9 of 10" say 0.9
+        case 'place': if (value !== 0.5 && ![value, 100 * value, 10 * value].some((said) => proof.hasNumber(Number(said.toFixed(4))))) stop(`Nothing says "${one.value}". When a sentence says it, name that sentence in "sentences". Otherwise take median(…), or leave the number out.`); break
         case 'number':
           // paid back "within 5 days" is not paid back on the same day
           if (one.ofDays && value <= 1 && !proof.hasNumber(value, true) && saysDays(sentences.map((id) => this.sentences.get(id)!))) stop(`A sentence that it names says how many days, and "${one.value}" is not what it says. Take the number of the sentence. When this number does not rest on that sentence, leave it out of "sentences".`)
@@ -819,9 +821,9 @@ const isSameAt = (one: At, other: At): boolean => one.object === other.object &&
 /** Whether only one currency is left. */
 const fixes = (where: Expr | null, currency: string): boolean =>
   where !== null && [...everyPart(where)].some((part) => part.kind === 'compare' && part.op === '==' && [part.left, part.right].some((one) => { const name = columnIn(one); const own = name?.slice(name.lastIndexOf('.') + 1); return own !== undefined && (own === currency || isCurrency(own)) }))
-const ADDING: ReadonlySet<string> = new Set(['sum', 'average'])
+const ADDING: ReadonlySet<string> = new Set(['sum', 'average', 'median', 'percentile'])
 const SUM_ALONE: ReadonlySet<string> = new Set(['sum'])
-const COUNTING: ReadonlySet<string> = new Set(['sum', 'average', 'min', 'max', 'count', 'count_different'])
+const COUNTING: ReadonlySet<string> = new Set([...NUMBER_FUNCTIONS])
 /** A name for a part that is the same wherever it stands. */
 const alike = (expr: Expr): string => JSON.stringify(expr, (key, value: unknown) => (key === 'from' || key === 'to' ? undefined : value))
 /** A share of itself, and hours out of whole days: both give a value, and it looks like a number of the company. */
@@ -833,7 +835,7 @@ function saysNothing(formula: Expr): void {
   if (parts.some((part) => part.kind === 'math' && part.op === '*' && [part.left, part.right].some((one) => one.kind === 'call' && one.name === 'days_between') && [part.left, part.right].some((one) => one.kind === 'literal' && one.type !== 'boolean' && [24, 1_440].includes(Number(one.value)))))
     stop('days_between knows only whole days. Hours between two times are minutes_between(start, end) / 60.')
 }
-type Literal = { is: 'scale'; value: string } | { is: 'day'; value: string } | { is: 'number'; value: string; ofDays: boolean } | { is: 'text'; value: string; column: string | null }
+type Literal = { is: 'scale' | 'place'; value: string } | { is: 'day'; value: string } | { is: 'number'; value: string; ofDays: boolean } | { is: 'text'; value: string; column: string | null }
 const isNumber = (expr: Expr): expr is Extract<Expr, { kind: 'literal'; type: 'whole' | 'decimal' }> => expr.kind === 'literal' && (expr.type === 'whole' || expr.type === 'decimal')
 /** Everything in a formula that is no name: somebody has to have said it. */
 function* literalsOf(expr: Expr, column: string | null = null, isCompared = false, ofDays = false): Generator<Literal> {
@@ -852,7 +854,10 @@ function* literalsOf(expr: Expr, column: string | null = null, isCompared = fals
     case 'call': {
       const first = expr.args[0] ? columnIn(expr.args[0]) : null
       const isOfColumn = ['one_of', 'starts_with', 'contains'].includes(expr.name)
-      for (const one of expr.args) yield* literalsOf(one, isOfColumn ? first : null, isOfColumn && isNumber(one))
+      for (const [at, one] of expr.args.entries()) {
+        if (at === 1 && expr.name === 'percentile' && one.kind === 'literal') yield { is: 'place', value: String(one.value) }
+        else yield* literalsOf(one, isOfColumn ? first : null, isOfColumn && isNumber(one))
+      }
       return
     }
     case 'not':

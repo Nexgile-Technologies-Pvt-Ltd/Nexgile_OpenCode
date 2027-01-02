@@ -6,7 +6,7 @@ import { parseExpression, type Expr } from '@nexgile/agent-spec/expr'
 import { keptOf, moved } from '@nexgile/agent-spec/meanings'
 import { nameWords } from '@nexgile/agent-spec/names'
 import type { ObjectField } from '@nexgile/agent-spec/schema'
-import { call, columnsOf, compare, math, number, write } from './tree.ts'
+import { call, columnsOf, compare, math, number, withValue, write } from './tree.ts'
 
 /** By how many places the map moves the point of this column: -2 for cents, 3 for thousands. 0: it is there in full. */
 export type MovesOf = (path: readonly string[]) => number
@@ -14,7 +14,7 @@ export type MovesOf = (path: readonly string[]) => number
 /** What the source says is `expr` times ten to the power of `more`. */
 interface Said { expr: Expr; more: number }
 
-const AGGREGATES: ReadonlySet<string> = new Set(['sum', 'average', 'min', 'max', 'number', 'decimal'])
+const AGGREGATES: ReadonlySet<string> = new Set(['sum', 'average', 'percentile', 'min', 'max', 'number', 'decimal'])
 /** With one of these, a hundredth is a share, and not euros made of cents. */
 const SHARES: ReadonlySet<string> = new Set(['pct', 'percent', 'percentage', 'prozent', 'proz', 'rate', 'rates', 'satz', 'quote', 'share', 'anteil', 'discount', 'rabatt', 'skonto', 'vat', 'mwst', 'ust', 'tax', 'steuer', 'margin', 'marge', 'taux', 'remise', 'tasa', 'descuento', 'sconto', 'aliquota', 'taxa', 'desconto', 'ratio', 'factor', 'faktor'])
 
@@ -83,10 +83,10 @@ function over(expr: Expr, movesOf: MovesOf): Said {
         const [first, ...rest] = one.args
         if (first === undefined) return { expr: one, more: 0 }
         const of = walk(first)
-        if (AGGREGATES.has(one.name)) return { expr: call(one.name, of.expr, ...rest.map(plain)), more: of.more }
+        if (AGGREGATES.has(one.name)) return { expr: withValue(one, of.expr, rest.map(plain)), more: of.more }
         if (one.name === 'one_of') return { expr: call(one.name, of.expr, ...rest.map((other) => times(walk(other).expr, walk(other).more - of.more))), more: 0 }
         // whether it is there, and how many different ones there are, does not depend on it
-        return { expr: call(one.name, of.expr, ...rest.map(plain)), more: 0 }
+        return { expr: withValue(one, of.expr, rest.map(plain)), more: 0 }
       }
       default: return { expr: one, more: 0 }
     }

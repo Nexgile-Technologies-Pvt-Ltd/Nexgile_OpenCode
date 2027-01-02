@@ -4,7 +4,8 @@
  */
 export { ROW_FUNCTIONS, ROW_HELP, allOf, checkRows, columnOf, columnsIn, fixedIn, isKept, isNever, partsOf, rightsOf, rowTypes } from './rows.ts'
 export type { AskedTable, CheckedRows, Columns, RowsOptions } from './rows.ts'
-export { NUMBER_FUNCTIONS, NUMBER_HELP, checkFormula, checkNumber, unitLike } from './number.ts'
+export { NOT_OF_SEVERAL, NUMBER_FUNCTIONS, NUMBER_HELP, checkFormula, checkNumber, unitLike } from './number.ts'
+export { hasPlace, MIDDLE } from './middle.ts'
 export { differByTax, HAS, looksLikeRate, mixedTax, taxOf, taxOfField, taxOfTree, unsaidTax } from './tax.ts'
 export type { TaxMixed, TaxOf, TaxSaid } from './tax.ts'
 export { COINS, factorOf, keptOf, madeTwice, moved, movesOf, placesOfCoin, sayMadeTwice } from './kept.ts'

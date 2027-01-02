@@ -47,6 +47,16 @@ describe('one query over tables', () => {
     // without a table of rates it is a number of two tables like any other
     expect(said('select sum(l.pieces * p.cost) a from lines l join products p on p.id = l.product')).toEqual({ a: 'sum(lines.pieces * products.cost)' })
   })
+  test('the value in the middle, and the one below which nine of ten lie', () => {
+    expect(said(`select median(amount) a, percentile_cont(0.5) within group (order by amount) b, percentile_cont(0.9) within group (order by amount desc) c,
+      percentile_cont(0.9) within group (order by case when state = 'done' then amount end) d, median(amount) / avg(amount) e from orders`)).toEqual({
+      a: 'median(orders.amount)', b: 'median(orders.amount)', c: 'percentile(orders.amount, 0.1)', d: 'percentile(orders.amount, 0.9) | where orders.state == "done"', e: 'median(orders.amount) / average(orders.amount)',
+    })
+    // an order that is joined to its lines would stand several times among the others
+    expect(said(`select median(o.amount) a, median(l.amount) b ${JOINED}`)).toEqual({ a: 'no: counts_twice (orders)', b: 'median(lines.amount) | [only_joined orders] | [only_joined products]' })
+    // the middle of the sums of customers is no number of the map, and neither is the middle of middles
+    expect(said('select median(a) m from (select customer, sum(amount) a from orders group by customer) x')).toEqual({ m: 'no: by_group' })
+  })
   test('the days of a question are no part of the number', () => {
     expect(said("select count(*) n from orders where ordered_on >= '2026-11-01' and ordered_on < '2026-12-01' and state <> 'cancelled'")).toEqual({ n: 'count() | where orders.state != "cancelled" | by orders.ordered_on | from 2026-11-01 to 2026-11-30' })
     expect(said("select count(*) n from orders where ordered_on between '2026-01-01' and '2026-12-31'")).toEqual({ n: 'count() | by orders.ordered_on | from 2026-01-01 to 2026-12-31' })
@@ -63,7 +73,8 @@ expect(said('select sum(orders.amount) a from orders, products')).toEqual({ a: '
   test.each([
     ['select sum(amount) over (partition by customer) a from orders', { a: 'no: over_rows' }],
     ['select customer, sum(amount) a from orders group by customer having sum(amount) > 5', { customer: 'group', a: 'no: own_result' }],
-    ['select median(amount) a, stddev(amount) b from orders', { a: 'no: function (median)', b: 'no: function (stddev)' }],
+    ['select stddev(amount) a, percentile_disc(0.9) within group (order by amount) b from orders', { a: 'no: function (stddev)', b: 'no: function (percentile_disc)' }],
+    ['select percentile_cont(0.5) within group (order by amount) over () a from orders', { a: 'no: over_rows' }],
     ['select sum(amount) a from orders where exists (select 1 from lines where lines.order_id = orders.id)', 'no: query_inside'],
     ['select sum(amount) a from orders where customer in (select id from customers)', 'no: query_inside'],
     ['select sum(a.amount) s from orders a join orders b on a.id = b.id', 'no: twice (orders)'],

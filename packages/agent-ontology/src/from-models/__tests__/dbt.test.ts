@@ -14,7 +14,7 @@ const numbers = numbersByName(shop)
 const leftOf = ({ left }: ReturnType<typeof draft>) => left.map(({ kind, name, why }) => `${kind} ${name}: ${why.code}${why.name === undefined ? '' : ` (${why.name})`}`)
 
 describe('the made-up shop', () => {
-  test('73 numbers give what dbt gives', () => {
+  test('76 numbers give what dbt gives', () => {
     const wrong: string[] = []
     for (const [name, known] of Object.entries(KNOWN.dbt)) {
       const number = numbers.get(name)
@@ -24,7 +24,7 @@ describe('the made-up shop', () => {
       if (value === null || Math.abs(value - Number(known)) > 1e-9 * Math.max(1, Math.abs(Number(known)))) wrong.push(`${name}: ${number.content.formula} where ${number.content.where} gives ${value}, and dbt ${known}`)
     }
     expect(wrong).toEqual([])
-    expect(Object.keys(KNOWN.dbt)).toHaveLength(73)
+    expect(Object.keys(KNOWN.dbt)).toHaveLength(76)
     // and nothing else came in without somebody knowing what it should be
     expect([...numbers.keys()].filter((name) => !Object.hasOwn(KNOWN.dbt, name))).toEqual([])
   })
@@ -35,8 +35,8 @@ describe('the made-up shop', () => {
       'question Turnover by month: question',
       'other orders.id: 2 tests: test',
       'number switched_off: switched_off',
-      'number running_sales: over_time', 'number top_price: function (percentile)',
-      'number Turnover since January: over_time', 'number Growth to last month: over_time', 'number visit_to_order: conversion', 'number median_order: function (median)', 'number balance: not_over_days',
+      'number running_sales: over_time',
+      'number Turnover since January: over_time', 'number Growth to last month: over_time', 'number visit_to_order: conversion', 'number one_of_ten_orders: function (percentile_disc)', 'number balance: not_over_days',
       'number turnover_rounded: function (round)', 'number turnover_of_companies: several_tables (orders, customers)', 'number turnover_of_target: macro (var("home_country"))', "number turnover_by_macro: macro (only_active('orders'))",
       'number turnover_week: function (extract)', 'number no_such_measure: not_in_file (gone)', 'number circle: circle (circle)', 'number stock_value: function (greatest)',
     ])

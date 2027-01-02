@@ -259,7 +259,7 @@ class SnowflakeReader {
   }
   private aggregated({ name, field }: NonNullable<Metric['aggregation']>, table: string, columns: Columns, notes: Notes) {
     const isDistinct = name === 'count_distinct'
-    if (!isDistinct && !['sum', 'avg', 'min', 'max', 'count'].includes(name)) throw new Untold('function', name)
+    if (!isDistinct && !['sum', 'avg', 'median', 'min', 'max', 'count'].includes(name)) throw new Untold('function', name)
     return new Formula(table, field.names, columns, notes, 'snowflake').outside({ is: 'call', name: isDistinct ? 'count' : name, args: [field.sql()], ...(isDistinct ? { isDistinct } : {}) }, YES)
   }
 

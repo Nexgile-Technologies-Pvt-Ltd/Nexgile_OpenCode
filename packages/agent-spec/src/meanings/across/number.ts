@@ -11,7 +11,7 @@ import { closest, parseExpression, type Expr, type ExprProblem, type ExprType } 
 import type { PackageNumber } from '../../schema/numbers.ts'
 import type { ObjectField, Rates } from '../../schema/objects.ts'
 import { isSeveralRows, keyFields, leadingPart, type MapThing } from '../../schema/things.ts'
-import { checkFormulaTree, checkNumber, unitLike, wrongTax, type NumberProblem } from '../number.ts'
+import { checkFormulaTree, checkNumber, NOT_OF_SEVERAL, unitLike, wrongTax, type NumberProblem } from '../number.ts'
 import { checkRowsTree, columnOf, columnsIn, fixedIn, isNever, partsOf } from '../rows.ts'
 import { taxOf, taxOfField, taxOfTree, type TaxOf, type TaxSaid } from '../tax.ts'
 import { madeTwice, sayMadeTwice } from '../kept.ts'
@@ -344,6 +344,7 @@ class Across {
         }
         const made = this.number(found, [...above, id], inner)
         if (made.type === null) return null
+        if (this.parts.some((part) => part.number === found && part.calls.some((call) => call.name === 'percentile'))) return say('not_allowed', `"${found}" says which value lies at a place among all rows of one table, such as the one in the middle. ${NOT_OF_SEVERAL} So no other number is made of it.`, at)
         others.set(name, made)
         return made.type
       },

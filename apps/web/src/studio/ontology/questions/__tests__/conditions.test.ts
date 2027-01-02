@@ -27,9 +27,11 @@ describe('a formula', () => {
     }
     expect(simpleFormula(' sum( net_amount ) ')).toEqual({ how: 'sum', column: 'net_amount' })
     expect(simpleFormula('sum()')).toEqual({ how: 'sum', column: '' })
+    expect(formulaText('percentile', 'hours')).toBe('percentile(hours, 0.9)')
+    expect(['percentile(hours,.90)', 'percentile(, 0.9)'].map(simpleFormula)).toEqual([{ how: 'percentile', column: 'hours' }, { how: 'percentile', column: '' }])
   })
   test('that says more stays a text', () => {
-    for (const formula of ['', 'sum(a) / count()', 'sum(a, b == "c")', 'count(a)', 'median(a)', 'a', 'sum(a) + sum(b)']) expect(simpleFormula(formula), formula).toBeNull()
+    for (const formula of ['', 'sum(a) / count()', 'sum(a, b == "c")', 'count(a)', 'median(a, b == "c")', 'sum(a, 0.9)', 'percentile(a)', 'percentile(a, 0.95)', 'a', 'sum(a) + sum(b)']) expect(simpleFormula(formula), formula).toBeNull()
   })
   test('without a column yet is one that waits for it', () => {
     expect(formulaText('sum', null)).toBe('sum()')
@@ -47,7 +49,7 @@ test('an amount is read as people write it, and what is no number is none', () =
 
 test('a price has an average and no sum, and a text has neither', () => {
   const fits = (isAmount: boolean, ...may: string[]) => SIMPLE_FORMULAS.filter((how) => fitsFormula(how, { isAmount, may }))
-  const some = SIMPLE_FORMULAS.filter((how) => how !== 'sum' && how !== 'average')
+  const some = SIMPLE_FORMULAS.filter((how) => !['sum', 'average', 'median', 'percentile'].includes(how))
   expect(fits(true, 'show', 'add_up')).toEqual([...SIMPLE_FORMULAS])
   expect(fits(true, 'add_up')).toEqual([...SIMPLE_FORMULAS])
   expect(fits(true, 'show')).toEqual(SIMPLE_FORMULAS.filter((how) => how !== 'sum'))

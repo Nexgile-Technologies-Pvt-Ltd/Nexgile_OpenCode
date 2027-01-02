@@ -118,6 +118,24 @@ test('a number: its functions in one row, over the rows that always count, those
   expect([read([null, '0', '2']), read(['10', '4', '0'])]).toEqual([null, null])
 })
 
+test('a number that is the one in the middle: each row has its place, and the two values around the share come back', () => {
+  const number = checkNumber({ formula: 'percentile(net, 0.9, region == "DE") - median(net, region == "DE") + count()', where: 'state != "x"' }, { fields })
+  expect(number.problems).toEqual([])
+  const { text, values, columns, read } = writeNumber(QUESTION_SQL.postgresql, ROWS, number, ASKING)
+  const at = (sign: string, share: string) => `b."v0" is not null and (b."v0_place" - 1) * ${share.split('/')[1]} ${sign} (b."v0_all" - 1) * ${share.split('/')[0]} then b."v0" end))::text`
+  // what both of them take of a row stands there once
+  expect(text).toBe(
+    `select (max(case when ${at('<=', '9/10')} as "n0", (min(case when ${at('>=', '9/10')} as "n1", (max(b."v0_all"))::text as "n2", (max(case when ${at('<=', '5/10')} as "n3", (min(case when ${at('>=', '5/10')} as "n4", (max(b."v0_all"))::text as "n5", (count(*))::text as "n6"`
+    + ` from (select a.*, row_number() over (order by case when a."v0" is null then 1 else 0 end, a."v0") as "v0_place", count(a."v0") over () as "v0_all"`
+    + ` from (select case when f."ctry""cd" = $1 then f."net"::numeric end as "v0" from "sales"."orders" f where (f."state" is null or not (f."state" = $2))) a) b`)
+  expect([values, columns.length]).toEqual([['DE', 'x'], 7])
+  // of 4 values the place for 0.9 is 2.7 behind the first one, and the one in the middle lies half way between the second and the third
+  expect(written(read(['30', '100', '4', '20', '30', '4', '5'])!, 6)).toBe('59')
+  expect(read([null, null, '0', null, null, '0', '5'])).toBeNull()
+  // without a place among the values nothing stands around the rows
+  expect(writeNumber(QUESTION_SQL.postgresql, ROWS, checkNumber({ formula: 'sum(net)' }, { fields }), ASKING).text).not.toContain('a.*')
+})
+
 test('numbers are fractions: nothing is lost, and what somebody wrote is compared up to its last digit', () => {
   expect(['.5', '-.5', '1.2E+3', '12e-2', '007', '4812330.10'].map((text) => written(exactOf(text)!, 6))).toEqual(['0.5', '-0.5', '1200', '0.12', '7', '4812330.1'])
   expect(['', '.', 'NaN', '1,5', '1.2.3', 'Infinity'].map(exactOf)).toEqual([null, null, null, null, null, null])

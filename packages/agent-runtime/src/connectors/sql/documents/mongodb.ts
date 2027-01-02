@@ -335,8 +335,8 @@ class MongoSession implements Session {
       return { rows, all: false }
     },
     '/number': async (question, signal) => {
-      const { rows } = await askMongo((await this.line.client).db(this.settings.database), { question, limit: 1, timeoutMs: MAX_READ_MS, mostBytes: bytesOf(this.settings.most_megabytes ?? MOST_MEGABYTES) }, signal)
-      return { rows: rows as (string | null)[][] }
+      const { rows, more } = await askMongo((await this.line.client).db(this.settings.database), { question, limit: question.lines, timeoutMs: MAX_READ_MS, mostBytes: bytesOf(this.settings.most_megabytes ?? MOST_MEGABYTES) }, signal)
+      return { rows: rows as (string | null)[][], isCut: more }
     },
     '/found': async ({ table, columns, keys }, signal) => {
       const { collection, list } = await this.placeThere([table.name], signal)

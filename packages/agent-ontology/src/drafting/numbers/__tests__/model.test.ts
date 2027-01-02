@@ -312,6 +312,18 @@ describe('what code takes of the answer', () => {
     expect(problem({ ...busy, sentences: ['s1'] })).toContain('Nothing says "90"')
     expect(problem({ ...active, where: 'days_between(held_on, today()) < 60', sentences: ['s2'] })).toContain('Nothing says "60"')
   })
+  test('the one in the middle needs no sentence, and the share of any other place does', () => {
+    const cost = { over: 'part', title: 'Usual cost' }
+    expect(one({ ...cost, formula: 'median(cost_eur)' }).said.formula).toBe('median(cost_eur)')
+    expect(one({ ...cost, formula: 'percentile(cost_eur, 0.5)' }).said.formula).toBe('percentile(cost_eur, 0.5)')
+    expect(problem({ ...cost, formula: 'percentile(cost_eur, 0.9)' })).toContain('Nothing says "0.9". When a sentence says it')
+    const given90 = (text: string) => ({ given: { ...given, sentences: [...SENTENCES, { id: 's9', word: 'Usual cost', text, paper: 'handbook.md', dated: null }] } })
+    for (const text of ['90 % of the parts cost less.', 'What 90 of a hundred parts cost at most.', 'The 0.9 place of the costs.', '9 of 10 parts cost less.']) expect(one({ ...cost, formula: 'percentile(cost_eur, 0.9)', sentences: ['s9'] }, given90(text)).said.formula).toBe('percentile(cost_eur, 0.9)')
+    expect(problem({ ...cost, formula: 'percentile(cost_eur, 0.9)', sentences: ['s9'] }, given90('80 % of the parts cost less.'))).toContain('Nothing says "0.9"')
+    // the middle of all and the place of nine of ten are two numbers
+    const measure = (formula: string) => measureIn({ object: 'part', formula }, map)!
+    expect([isSame(measure('median(cost_eur)'), measure('percentile(cost_eur, 0.50)')), isSame(measure('median(cost_eur)'), measure('percentile(cost_eur, 0.9)')), isSame(measure('median(cost_eur)'), measure('average(cost_eur)'))]).toEqual([true, false, false])
+  })
   test('a percentage of each row is averaged, and may be multiplied with an amount', () => {
     expect(one({ over: 'part', formula: 'average(rebate_pct)' }).said.formula).toBe('average(rebate_pct)')
     expect(one({ over: 'part', formula: 'sum(cost_eur * rebate_pct)' }).said.formula).toBe('sum(cost_eur * rebate_pct)')

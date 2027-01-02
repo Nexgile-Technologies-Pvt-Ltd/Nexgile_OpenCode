@@ -17,7 +17,7 @@ const shop = drafts(files)
 const numbers = numbersByName(shop)
 
 describe('the made-up shop', () => {
-  test('72 numbers give what Snowflake gives', () => {
+  test('75 numbers give what Snowflake gives', () => {
     const wrong: string[] = []
     for (const [name, known] of Object.entries(KNOWN.snowflake)) {
       const number = numbers.get(name)
@@ -26,7 +26,7 @@ describe('the made-up shop', () => {
       if (value === null || Math.abs(value - Number(known)) > 1e-9 * Math.max(1, Math.abs(Number(known)))) wrong.push(`${name}: ${number.content.formula} where ${number.content.where} gives ${value}, and Snowflake ${known}`)
     }
     expect(wrong).toEqual([])
-    expect(Object.keys(KNOWN.snowflake)).toHaveLength(72)
+    expect(Object.keys(KNOWN.snowflake)).toHaveLength(75)
     expect([...numbers.keys()].filter((name) => !Object.hasOwn(KNOWN.snowflake, name))).toEqual([])
   })
 
@@ -36,7 +36,7 @@ describe('the made-up shop', () => {
       'filter orders.is_late: filter_alone', 'other orders.with_tax: private: rights', 'other orders: sample values of 2 fields: sample_values', 'filter orders.only_gifts: filter_alone', 'other customers.customer_name: tags: settings', 'table best_orders: made_table',
       ...['size_class', 'is_late', 'is_web', 'order_month', 'rebate', 'after_rebate', 'with_tax'].map((name) => `field orders.${name}: made_field`), 'field lines.line_total: made_field', 'field lines.margin_of_line: made_field', 'field customers.spent: made_field', 'field best_orders.best: made_table',
       'link orders_to_prices: link_by_formula', 'link orders_to_stores: link_without_end',
-      'number median_order: function (median)', 'number open_balance: not_over_days', 'number turnover_by_second_link: other_link', 'number turnover_over_minimum: parameter (minimum)', 'number running_turnover: over_rows', 'number states: list',
+      'number one_of_ten_orders: function (percentile_disc)', 'number open_balance: not_over_days', 'number turnover_by_second_link: other_link', 'number turnover_over_minimum: parameter (minimum)', 'number running_turnover: over_rows', 'number states: list',
       'number turnover_companies: several_tables (orders, customers)', 'number turnover_any_case: any_case', 'number good_or_bad: own_result', 'number whole_euros: changes_values (number)', 'number full_rows: function (count(orders.*))', 'number broken: not_readable (")" is missing, it ends too early)',
       'number average_spent: by_group', 'number average_best: made_table', 'number moving_average: over_rows', 'number average_per_customer: by_group', 'number average_of_groups: by_group', 'number physical: not_in_file (orders.shipping)', 'number nothing_known: not_in_file (budget)',
       'number round_and_round: circle (round_and_round)', 'number round_and_square: circle (round_and_square)', 'number turnover_per_customer: several_tables (Order, Customer)',
@@ -149,7 +149,7 @@ describe('what a name means', () => {
   })
   test('the older default way to add a fact up, and a number of the same name that somebody wrote', () => {
     const facts = (aggregation: string) => `      - { name: x, expr: a * 2, default_aggregation: ${aggregation} }\n`
-    expect(['sum', 'avg', 'AVG', 'min', 'max', 'count', 'count_distinct', 'median'].map((aggregation) => becomes({ facts: facts(aggregation) }))).toEqual(['sum(a * 2)', 'average(a * 2)', 'average(a * 2)', 'min(a * 2)', 'max(a * 2)', 'count() where not is_missing(a)', 'changes_values: count(distinct …)', 'function: median'])
+    expect(['sum', 'avg', 'AVG', 'min', 'max', 'count', 'count_distinct', 'median'].map((aggregation) => becomes({ facts: facts(aggregation) }))).toEqual(['sum(a * 2)', 'average(a * 2)', 'average(a * 2)', 'min(a * 2)', 'max(a * 2)', 'count() where not is_missing(a)', 'changes_values: count(distinct …)', 'median(a * 2)'])
     expect(becomes({ facts: facts('sum'), expr: 'MAX(x)' })).toBe('max(a * 2)')
   })
 })

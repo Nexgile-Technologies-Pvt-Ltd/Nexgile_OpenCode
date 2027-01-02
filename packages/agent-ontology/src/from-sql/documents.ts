@@ -21,7 +21,7 @@ export interface DocumentService {
   /** The values as texts, for some documents. `all`: it is every one of them. */
   '/rows': { sent: { table: TableName; columns: readonly string[]; rows: number }; answer: { rows: Cells[]; all: boolean } }
   /** What the functions of a number come to, over every document. Null: this system answers no such question. */
-  '/number': { sent: Omit<NumberPipeline, 'value'>; answer: { rows: Cells[] } | null }
+  '/number': { sent: Omit<NumberPipeline, 'value'>; answer: { rows: Cells[]; /** There are more of them. */ isCut: boolean } | null }
   /** For each key, how many documents have it: none, one, or two for several. */
   '/found': { sent: { table: TableName; columns: readonly string[]; keys: readonly Cells[] }; answer: { counts: number[] } }
 }

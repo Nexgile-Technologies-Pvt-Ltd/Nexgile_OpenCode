@@ -2,8 +2,6 @@
 import { add, compare, divide, type Exact, multiply, parseExact, subtract, wholeNumber } from '../expr/number.ts'
 import type { Share } from '../expr/tree.ts'
 
-export const MIDDLE: Share = { at: '0.5', isOne: false }
-
 /** The place lies among values that the source has put together, so nobody knows what stands there. It would happen if somebody put two groups together afterwards, and no number is better than one of the two ends. */
 class NotAmongThem extends Error {
   override readonly name = 'NotAmongThem'

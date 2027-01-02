@@ -142,10 +142,30 @@ describe('a formula in SQL', () => {
       "count(*) filter (where paid_on between '2026-01-01' and '2026-01-31')": 'count() where paid_on >= 2026-01-01 and paid_on <= 2026-01-31',
     })
   })
+  test('the value in the middle, and the one below which nine of ten lie', () => {
+    each({
+      'median(total)': 'median(total)',
+      "median(total) filter (where state = 'paid')": 'median(total) where state == "paid"',
+      "median(total) filter (where state = 'paid') / sum(net)": 'median(total, state == "paid") / sum(net)',
+      "median(case when state = 'paid' then total end)": 'median(total) where state == "paid"',
+      'median(total - net) / sum(net)': 'median(total - net) / sum(net)',
+      '-median(-total)': '-median(-total)',
+      'percentile_cont(0.5) within group (order by total)': 'median(total)',
+      'percentile_cont(0.90) within group (order by total asc)': 'percentile(total, 0.9)',
+      "percentile_cont(.9) within group (order by total desc) filter (where state = 'paid')": 'percentile(total, 0.1) where state == "paid"',
+      'percentile(total, 0.25)': 'percentile(total, 0.25)',
+      'quantile_cont(total, 0.75)': 'percentile(total, 0.75)',
+      'approx_percentile(total, 0.9)': 'percentile(total, 0.9) [estimated]',
+    })
+  })
   test('what the map cannot say has its reason, and nothing is made of it', () => {
     each({
-      'median(total)': 'no: function: median',
-      'percentile_cont(0.5) within group (order by total)': 'no: function: percentile_cont',
+      'percentile_disc(0.9) within group (order by total)': 'no: function: percentile_disc',
+      'percentile_cont(1) within group (order by total)': 'no: function: percentile_cont',
+      'percentile(total)': 'no: function: percentile',
+      'median(total, 2)': 'no: function: median',
+      'median(distinct total)': 'no: function: median',
+      "median(case when state = 'paid' then total else net end)": 'no: changes_values: case',
       'sum(total) over (order by paid_on)': 'no: over_rows',
       'sum(total) / (select sum(total) from orders)': 'no: query_inside',
       'count(*) filter (where exists (select 1))': 'no: query_inside',

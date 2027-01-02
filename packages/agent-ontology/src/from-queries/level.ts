@@ -361,7 +361,7 @@ export class Level implements Names<Sql> {
     const others = [...space.used.keys()].filter((id) => id !== rates?.table)
     const check = (expr: Expr): void => {
       if (expr.kind === 'math') { check(expr.left); check(expr.right) } else if (expr.kind === 'minus') check(expr.of)
-      else if (expr.kind === 'call' && (expr.name === 'sum' || expr.name === 'average' || expr.name === 'count')) {
+      else if (expr.kind === 'call' && (expr.name === 'sum' || expr.name === 'average' || expr.name === 'percentile' || expr.name === 'count')) {
         const over = 'over' in expr && typeof expr.over === 'string' ? [expr.over] : expr.args[0] ? [...new Set(columnsOf(expr.args[0]).map(({ table }) => table))] : []
         if (over.length > 0 && !over.some((id) => { const reached = this.reached(id, space); return others.every((other) => reached.has(other)) })) throw new Untold('counts_twice', over.join(', '))
       }
@@ -486,7 +486,7 @@ export class Level implements Names<Sql> {
 
 /** The amounts in the sums of a formula and in the functions like it, without their conditions. */
 function* summed(sql: Sql): Generator<Sql> {
-  if (sql.is === 'call' && /^(?:sum|avg|average|min|max)$/.test(sql.name)) yield* valuesIn(sql.args[0]!)
+  if (sql.is === 'call' && /^(?:sum|avg|average|min|max|median|percentile|percentile_cont|quantile\w*|approx_\w*|percentile_approx)$/.test(sql.name)) for (const arg of sql.args) yield* valuesIn(arg)
   else for (const part of inside(sql)) yield* summed(part)
 }
 function* valuesIn(sql: Sql): Generator<Sql> {

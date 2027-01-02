@@ -102,6 +102,7 @@ export const NOTES = {
   replaces_filter: 'When somebody asks for single values of {name}, the model shows the same number for each of them. Here each one has its own.',
   several_days: 'The parts of this number count by different days ({name}), so it cannot be asked for a time. Say which day counts.',
   whole_division: 'Some databases leave out what is behind the point when two whole numbers are divided. Here nothing is left out.',
+  estimated: 'The source estimates this value, because that is faster. Here it is worked out of all rows.',
   from_midnight: '{name} holds a time. The model compares it with the first moment of a day, and so does this formula: a whole day is in it or not.',
   loads_part: 'The model loads only some years of its table by {name}, and here all of them count.',
   by_calendar: 'The model asks a calendar of its own. Here {name} counts, also for a day that its calendar does not have.',
@@ -122,7 +123,7 @@ export interface Note {
   name?: string
 }
 /** Those that hardly ever change a value. */
-export const NOTES_OF_LOW_RISK: ReadonlySet<string> = new Set(['zero_instead', 'rounded', 'blank_text', 'empty_is_zero', 'same_name', 'replaces_filter', 'percent', 'by_calendar', 'hidden'])
+export const NOTES_OF_LOW_RISK: ReadonlySet<string> = new Set(['zero_instead', 'rounded', 'blank_text', 'empty_is_zero', 'same_name', 'replaces_filter', 'estimated', 'percent', 'by_calendar', 'hidden'])
 export const sayNote = ({ code, name }: Note): string => NOTES[code].replace('{name}', () => name ?? '')
 
 /** Something that the map cannot say. It ends the translation of one number, and never the reading of the file. */

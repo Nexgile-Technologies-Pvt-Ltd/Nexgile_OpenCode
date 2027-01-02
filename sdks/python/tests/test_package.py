@@ -1068,6 +1068,11 @@ def test_conditions_and_formulas_have_the_bare_names_of_the_columns() -> None:
             lambda c: c.sum(expr.working_days_between(c.row.ordered, c.row.shipped, "Shop day")),
             'sum(working_days_between(ordered, shipped, "Shop day"))',
         ),
+        (lambda c: c.median(c.row.net, c.row.state == "open") - c.average(c.row.net), 'median(net, state == "open") - average(net)'),
+        (
+            lambda c: c.percentile(c.row.net, Decimal("0.9")) + c.percentile(c.row.net, Decimal("0.25"), c.row.state == "open"),
+            'percentile(net, 0.9) + percentile(net, 0.25, state == "open")',
+        ),
         (lambda c: c.count_different(c.row.state) + c.count(), "count_different(state) + count()"),
         ("sum(net)", "sum(net)"),
     ]
@@ -1085,6 +1090,7 @@ def test_conditions_and_formulas_have_the_bare_names_of_the_columns() -> None:
         (lambda: rows(LEAD, lambda c: c.row["net amount"] > 1), 'net amount\' is no field of an object.'),
         (lambda: rows(LEAD, lambda c: c.row[wrong(3)] > 1), "3 is no field of an object."),
         (lambda: a_number("one", formula=lambda c: c.sum(wrong("net")), object="order", source=source("person", "Mia"), owner=LEAD, valid_from="2027-01-01"), "sum() goes over the rows, and 'net' is the same in each of them. Name a column: c.sum(c.row.net_amount)."),
+        (lambda: a_number("one", formula=lambda c: c.percentile(c.row.net, Decimal(90)), object="order", source=source("person", "Mia"), owner=LEAD, valid_from="2027-01-01"), 'percentile() needs a share between 0 and 1, and this is Decimal(\'90\'): Decimal("0.9") is'),
         (lambda: data.field(data.text(), agents_may=wrong("show")), 'agents_may is "never", or a list such as ["show", "group"]. Here it is \'show\'.'),
         (lambda: known("7", from_=datetime(2025, 1, 1)), "is a moment, and here stands a day"),
         (lambda: known(wrong(0.5)), "A float loses digits"),

@@ -45,20 +45,22 @@ export const textOfParts = (parts: readonly ConditionPart[]): string =>
 
 // --- Formulas ---------------------------------------------------------------------------------------------------------------------------------
 
-export const SIMPLE_FORMULAS = ['sum', 'average', 'count', 'count_different', 'min', 'max'] as const
+export const SIMPLE_FORMULAS = ['sum', 'average', 'median', 'percentile', 'count', 'count_different', 'min', 'max'] as const
 export type SimpleFormula = (typeof SIMPLE_FORMULAS)[number]
 
+/** What nine of ten lie below. Another share is written as a text. */
+const NINE_OF_TEN = '0.9'
 /** `sum(net_amount)` as what is done with which column. Its column is empty until somebody chooses one, and null for a number of rows. Null: more than that, and it stays a text. */
 export function simpleFormula(formula: string): { how: SimpleFormula; column: string | null } | null {
-  const [, how, column] = /^\s*([a-z_]+)\(\s*([A-Za-z_][A-Za-z0-9_]*)?\s*\)\s*$/.exec(formula) ?? []
+  const [, how, column, share] = /^\s*([a-z_]+)\(\s*([A-Za-z_][A-Za-z0-9_]*)?\s*(?:,\s*(0?\.\d+)\s*)?\)\s*$/.exec(formula) ?? []
   const one = SIMPLE_FORMULAS.find((name) => name === how)
-  if (!one || (one === 'count' && column !== undefined)) return null
+  if (!one || (one === 'count' && column !== undefined) || (one === 'percentile' ? Number(share) !== Number(NINE_OF_TEN) : share !== undefined)) return null
   return { how: one, column: one === 'count' ? null : column ?? '' }
 }
-export const formulaText = (how: SimpleFormula, column: string | null): string => (how === 'count' ? 'count()' : `${how}(${column ?? ''})`)
+export const formulaText = (how: SimpleFormula, column: string | null): string => (how === 'count' ? 'count()' : `${how}(${column ?? ''}${how === 'percentile' ? `, ${NINE_OF_TEN}` : ''})`)
 /** Whether a column can stand in it. A price has no sum, and whoever may see each price may have the average price. */
 export const fitsFormula = (how: SimpleFormula, { isAmount, may }: { isAmount: boolean; may: readonly unknown[] }): boolean =>
-  how === 'sum' ? isAmount && may.includes('add_up') : how === 'average' ? isAmount && (may.includes('add_up') || may.includes('show')) : may.length > 0
+  how === 'sum' ? isAmount && may.includes('add_up') : how === 'average' || how === 'median' || how === 'percentile' ? isAmount && (may.includes('add_up') || may.includes('show')) : may.length > 0
 
 // --- Amounts ----------------------------------------------------------------------------------------------------------------------------------
 

@@ -5,6 +5,7 @@
 import { checkTree, closest, parseExpression, type Expr, type ExprField, type ExprProblem, type ExprType, type RateType } from '../expr/index.ts'
 import type { PackageNumber } from '../schema/numbers.ts'
 import type { ObjectField } from '../schema/objects.ts'
+import { isPlace, partsOfPlace, withPlaces, wrongShare } from './middle.ts'
 import { taxOfField, taxOfTree, type TaxSaid } from './tax.ts'
 import { madeTwice, sayMadeTwice } from './kept.ts'
 import type { SaidDays } from '../working-days/index.ts'
@@ -13,17 +14,21 @@ import { changedInRow, rateOf, ratesOfTable, withRates } from './rate.ts'
 import { isMoneyField, unitOfField, unitOfNumber, type UnitOf } from './units.ts'
 import { checkRowsTree, checkRows, columnOf, columnsIn, currencyOf, fixedIn, inWordsOfRows, isNever, partsOf, rightsOf, rowTypes, type AskedTable, type Columns } from './rows.ts'
 
-export const NUMBER_FUNCTIONS = ['sum', 'average', 'min', 'max', 'count', 'count_different'] as const
+export const NUMBER_FUNCTIONS = ['sum', 'average', 'median', 'percentile', 'min', 'max', 'count', 'count_different'] as const
 export type NumberFunction = (typeof NUMBER_FUNCTIONS)[number]
 /** How each of them is written and what it gives, for a message and for whoever writes one. */
 export const NUMBER_HELP: Readonly<Record<NumberFunction, { usage: string; help: string }>> = {
   sum: { usage: 'sum(amount) or sum(amount, condition)', help: 'All values of the rows added up. Of no row it is 0.' },
   average: { usage: 'average(amount) or average(amount, condition)', help: 'The sum divided by the number of rows that have a value.' },
+  median: { usage: 'median(value) or median(value, condition)', help: 'The one in the middle: half of the rows have less, and half have more. A few that are very large change nothing in it.' },
+  percentile: { usage: 'percentile(value, 0.9) or percentile(value, 0.9, condition)', help: 'The value below which this share of the rows lies: how long nine of ten wait at most.' },
   min: { usage: 'min(value) or min(value, condition)', help: 'The smallest value.' },
   max: { usage: 'max(value) or max(value, condition)', help: 'The largest value.' },
   count: { usage: 'count() for all rows, or count(condition)', help: 'How many rows there are, or how many fit a condition.' },
   count_different: { usage: 'count_different(column) or count_different(column, condition)', help: 'How many different values a column has. An empty one does not count.' },
 }
+/** Why a number of several tables has none of them. */
+export const NOT_OF_SEVERAL = 'What lies in several tables or sources is put together of their answers, and no median comes out of the medians of each.'
 /** What can be worked out for each row beside + - * /: how long something took. */
 const IN_EACH_ROW: ReadonlySet<string> = new Set(['days_between', 'minutes_between', 'working_days_between', 'today'])
 const isFunction = (name: string): name is NumberFunction => (NUMBER_FUNCTIONS as readonly string[]).includes(name)
@@ -110,8 +115,11 @@ class Formula {
       const near = closest(name, NUMBER_FUNCTIONS)
       return this.say('unknown_function', `"${name}" is no function of a formula. ${near ? `Did you mean ${near}?` : `There are ${NUMBER_FUNCTIONS.join(', ')}.`}`, expr)
     }
-    const [value, condition, more] = name === 'count' ? [undefined, args[0], args[1]] : args
+    const [value, condition, more] = name === 'count' ? [undefined, args[0], args[1]] : partsOfPlace(expr)
     if (more !== undefined || (name !== 'count' && value === undefined)) return this.say('wrong_arguments', `Write ${NUMBER_HELP[name].usage}.`, expr)
+    const ofShare = wrongShare(expr)
+    if (ofShare !== null) { this.errors.push(ofShare); return null }
+    if (isPlace(name) && this.numbers !== undefined) return this.say('not_allowed', `"${name}" goes over the rows of one table. ${NOT_OF_SEVERAL} Name the table that has the value with "object", in place of "thing".`, expr)
     if (condition) {
       const column = columnOf(condition)
       if (name === 'count' && column !== null && Object.hasOwn(this.table.fields, column) && this.table.fields[column]!.type !== 'boolean') return this.say('wrong_arguments', `"${column}" is no condition. Write count() for all rows, count(not is_missing(${column})) for those that have one, or count_different(${column}) for its different values.`, condition)
@@ -151,10 +159,10 @@ class Formula {
     if (type.kind !== 'whole' && type.kind !== 'decimal' && type.kind !== 'money') return this.say('wrong_type', `${column === null ? 'This' : `"${column}"`} is no number, so it cannot be added up.`, value)
     const rights = column === null ? null : rightsOf(fields[column])
     // whoever may see each price may see the average price, although a sum of prices means nothing
-    if (rights !== null && !rights.includes('add_up') && name === 'average' && !rights.includes('show')) return this.say('not_allowed', `There is no average of "${column}": its table says neither "show" nor "add_up" for it. Take another column, or add one of them.`, value)
+    if (rights !== null && !rights.includes('add_up') && name !== 'sum' && !rights.includes('show')) return this.say('not_allowed', `There is no ${name} of "${column}": its table says neither "show" nor "add_up" for it. Take another column, or add one of them.`, value)
     if (rights !== null && !rights.includes('add_up') && name === 'sum') return this.say('not_allowed', `"${column}" may not be added up: its table does not say "add_up" for it. A price of one piece or the number of an order has no sum. ${rights.includes('show') ? `Write average(${column}), take` : 'Take'} another column, or add "add_up" when a sum of it means something.`, value)
     const one = this.inOneCurrency(type, value, fields)
-    return one && name === 'average' && one.kind === 'whole' ? { kind: 'decimal' } : one
+    return one && name !== 'sum' && one.kind === 'whole' ? { kind: 'decimal' } : one
   }
 
   /** The average rate of one currency is a rate still. Pieces times a rate are an amount that nobody has called one. */
@@ -168,7 +176,7 @@ class Formula {
     }
     const open = [rate.from, rate.to].find(({ currency }) => currency === null)
     if (open === undefined) return name === 'sum' ? this.say('not_allowed', `"${columns[0]}" is a rate, and a sum of rates says nothing. Take the amount with it: sum(amount * ${columns[0]}).`, value) : { kind: 'decimal', rate }
-    return this.say('wrong_currency', `"${columns[0]}" is the rate of the currency that "${open.holder}" names in each row, and two currencies have no ${name === 'average' ? 'average' : 'one'} in common. An amount is taken with the rate of its own row, inside of the sum: sum(amount ${open === rate.from ? '*' : '/'} ${columns[0]}). Or let only one currency count: ${open.holder} == "USD" in "where".`, value)
+    return this.say('wrong_currency', `"${columns[0]}" is the rate of the currency that "${open.holder}" names in each row, and two currencies have no ${name === 'average' || isPlace(name) ? name : 'one'} in common. An amount is taken with the rate of its own row, inside of the sum: sum(amount ${open === rate.from ? '*' : '/'} ${columns[0]}). Or let only one currency count: ${open.holder} == "USD" in "where".`, value)
   }
 
   private inOneCurrency(type: ExprType, value: Expr, fields: Columns): ExprType | null {
@@ -196,7 +204,7 @@ export function checkFormulaTree(expr: Expr, text: string, table: AskedTable, op
   const formula = new Formula(text, table, options)
   const type = formula.check(expr)
   const isGood = formula.errors.length === 0 && type !== null
-  return { expr: isGood ? expr : null, type: isGood ? type : null, columns: columnsIn(expr), errors: formula.errors, warnings: formula.warnings }
+  return { expr: isGood ? withPlaces(expr) : null, type: isGood ? type : null, columns: columnsIn(expr), errors: formula.errors, warnings: formula.warnings }
 }
 
 export interface NumberProblem extends ExprProblem {

@@ -3,7 +3,7 @@ import type { Expr } from '@nexgile/agent-spec/expr'
 import { all, bare, isYes, math, minus, partsOf } from './tree.ts'
 
 const conditionOf = (expr: Extract<Expr, { kind: 'call' }>): Expr | undefined => expr.args[expr.name === 'count' ? 0 : 1]
-const AGGREGATES: ReadonlySet<string> = new Set(['sum', 'average', 'min', 'max', 'count', 'count_different'])
+const AGGREGATES: ReadonlySet<string> = new Set(['sum', 'average', 'percentile', 'min', 'max', 'count', 'count_different'])
 
 export function functionsIn(formula: Expr): Extract<Expr, { kind: 'call' }>[] {
   switch (formula.kind) {

@@ -361,7 +361,18 @@ class Reader {
     }
     if (this.isWord('order', 'separator', 'within')) throw new Untold('over_rows')
     this.needSign(')')
-    if (this.isWord('within')) throw new Untold('function', name)
+    // percentile_cont(0.9) within group (order by total): the value stands behind the share, and the largest first turns it round
+    if (this.takeWord('within')) {
+      if (args.length !== 1 || args[0]!.is !== 'number') throw new Untold('function', name)
+      this.needWord('group')
+      this.needSign('(')
+      this.needWord('order')
+      this.needWord('by')
+      args.push(this.either())
+      if (this.takeWord('desc')) args.push({ is: 'yes', value: true })
+      else this.takeWord('asc')
+      this.needSign(')')
+    }
     let only: Sql | undefined
     if (this.takeWord('filter')) {
       this.needSign('(')

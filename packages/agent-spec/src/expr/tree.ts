@@ -51,7 +51,7 @@ export type Expr = Spot &
     | { kind: 'compare'; op: CompareOp; left: Expr; right: Expr }
     | { kind: 'math'; op: MathOp; left: Expr; right: Expr }
     | { kind: 'logic'; op: LogicOp; left: Expr; right: Expr }
-    | { kind: 'call'; name: string; args: Expr[]; /** Of `percentile`, which stands in questions alone. */ share?: Share }
+    | { kind: 'call'; name: string; args: Expr[]; /** Of `percentile` in a question, and in the formula of a number after its check (`meanings/middle.ts`). */ share?: Share }
   )
 
 /** Words of the language, and those of other languages that people write by mistake. A column with such a name is written as `${row.not}`. */

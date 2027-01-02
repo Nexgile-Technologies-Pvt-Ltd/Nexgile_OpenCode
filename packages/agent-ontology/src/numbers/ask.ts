@@ -6,8 +6,7 @@
  * the record. Nothing here knows a source, and nothing here holds a row.
  */
 import type { Expr } from '@nexgile/agent-spec/expr'
-import { partsOf } from '@nexgile/agent-spec/meanings'
-import { daysOfPart } from '@nexgile/agent-spec/meanings'
+import { daysOfPart, NOT_OF_SEVERAL, partsOf } from '@nexgile/agent-spec/meanings'
 import type { AcrossNumber, ChosenRows, DaySpan, DaySplit, FieldAt, LevelOf, NumberPart, Step, WantedOf } from '@nexgile/agent-spec/meanings'
 import type { Rates } from '@nexgile/agent-spec/schema'
 
@@ -115,6 +114,8 @@ export function callsFor(part: NumberPart): { calls: PartCall[]; of: Array<{ cal
   const of = part.calls.map(({ name, args }, index) => {
     const call = calls.length
     const [value, only] = args
+    // whoever writes a question hears it before (`asked/numbers.ts`)
+    if (name === 'percentile') throw new NoNumber(`"${part.number}" says which value lies at a place among all rows of one table. ${NOT_OF_SEVERAL}`)
     if (name === 'average') calls.push({ name: 'sum', args, isOfAverage: true }, { name: 'count', args: [and([only, ...hasValue(value!)])!], isOfAverage: true })
     else calls.push({ name: name as PartCall['name'], args })
     return { call, is: name === 'average' ? ('average' as const) : ('value' as const), currency: part.changed[index]! }

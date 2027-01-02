@@ -140,7 +140,7 @@ const number: Sentences = (about) => {
   const of = { name, value: v.formula(content.formula as Json, say), object: named.titleOf(ofThing === null ? { kind: 'object', id: object } : { kind: 'thing', id: ofThing }) }
   // made of other numbers alone, it goes over no rows of its own
   const ofTables = (namedInNumber({ thing: content.thing, formula: content.formula } as Parameters<typeof namedInNumber>[0])?.tables.length ?? 0) > 0
-  const isOfNumbers = inIt !== null && inIt.numbers.length > 0 && !/\b(?:sum|average|min|max|count|count_different)\s*\(/.test(textOf(content.formula)!)
+  const isOfNumbers = inIt !== null && inIt.numbers.length > 0 && !/\b(?:sum|average|median|percentile|min|max|count|count_different)\s*\(/.test(textOf(content.formula)!)
   return [
     // its name stands above it
     isShort ? t(ofThing === null ? 'companyMap.plain.numberShort' : isOfNumbers ? 'companyMap.plain.numberOfNumbersShort' : ofTables ? 'companyMap.plain.numberOfTablesShort' : 'companyMap.plain.numberOfThingShort', of)

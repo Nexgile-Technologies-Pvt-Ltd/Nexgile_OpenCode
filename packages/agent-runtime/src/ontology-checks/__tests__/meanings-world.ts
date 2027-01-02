@@ -181,13 +181,23 @@ export function worksOut(expr: Expr, rows: readonly Row[], world: World): number
       const values = some.map((row) => valueOf(value!, row, world)).filter((one) => (one.is === 'text' ? !isBlank(one.value) : one.value !== null))
       if (expr.name === 'count_different') return new Set(values.map(({ is, value: one }) => (is === 'text' && world.ignoresCapitals ? String(one).toUpperCase() : one))).size
       const numbers = values.map((one) => Number(one.value))
+      if (expr.name === 'percentile') return atPlace(numbers.toSorted((a, b) => a - b), Number(expr.share!.at))
       const sum = numbers.reduce((all, one) => all + one, 0)
       return expr.name === 'sum' ? sum : numbers.length === 0 ? null : expr.name === 'average' ? sum / numbers.length : expr.name === 'min' ? Math.min(...numbers) : Math.max(...numbers)
     }
     default: throw new Error('A formula has functions and numbers.')
   }
 }
+/** Between two values as far from the one to the other as the share lies between them. */
+function atPlace(sorted: readonly number[], share: number): number | null {
+  const place = (sorted.length - 1) * share
+  const [low, high] = [sorted[Math.floor(place)], sorted[Math.ceil(place)]]
+  return low === undefined || high === undefined ? null : low + (high - low) * (place - Math.floor(place))
+}
 export const FORMULAS: [formula: string, where?: string][] = [
+  ['median(net)'], ['median(net, region == "DE")'], ['median(net)', 'state != "cancelled"'], ['percentile(net, 0.9)'], ['percentile(qty, 0.25)'], ['median(weight)'], ['median(net / 3)'], ['median(days_between(day, sent))'],
+  ['percentile(days_between(day, sent), 0.9, state != "cancelled")'], ['median(net, region == "XX")'], ['median(net)', 'is_missing(net)'], ['percentile(net, 0.9) - median(net)'], ['median(net, paid) - median(net, not paid)'],
+  ['100 * median(net) / average(net)'], ['-(median(qty)) + sum(net) / count() - min(net)'], ['median(net) / median(qty)'], ['median(net) * count(paid) / count_different(qty)'],
   ['sum(net)'], ['sum(net)', 'state != "cancelled"'], ['sum(net)', 'net > 100000000'], ['sum(net * qty)'], ['sum(net - net * 0.19)'], ['sum(qty * qty)'], ['sum(weight)'], ['sum(net, region == "DE") / sum(net)'],
   ['average(net)'], ['average(net)', 'is_missing(net)'], ['average(qty)'], ['average(weight, paid)'], ['average(net / 3)'], ['min(net)'], ['max(net)'], ['min(net)', 'region == "XX"'], ['max(days_between(day, booked))'], ['average(days_between(placed, sent))'], ['average(minutes_between(placed, sent)) / 60'], ['max(minutes_between(placed, sent))'], ['sum(minutes_between(sent, placed), paid)'], ['min(minutes_between(placed, sent))', 'sent >= 2026-10-25 and placed >= 2026-10-25'],
   ['count()'], ['count(paid)'], ['count(not paid)'], ['count(not is_missing(net))'], ['100 * count(sent <= day) / count()'], ['count() / count(region == "XX")'], ['1 - 2 * count(paid) / count()'], ['-(sum(net))'], ['sum(net) / 7 / 11'],

@@ -91,6 +91,9 @@ describe('over the rows of a table', () => {
     ['sum(net_amount, region == "DE") / sum(net_amount)', '(the sum of Net amount where Region is “DE”) ÷ the sum of Net amount'],
     ['average(minutes_between(promised_day, shipped_day)) / 60', 'the average of the minutes from Promised day to Shipped day ÷ 60'],
     ['average(days_between(promised_day, shipped_day))', 'the average of the days from Promised day to Shipped day'],
+    ['median(days_between(promised_day, shipped_day))', 'the median of the days from Promised day to Shipped day'],
+    ['percentile(days_between(promised_day, shipped_day), 0.9)', 'the value of the days from Promised day to Shipped day that 90% of all stay below'],
+    ['percentile(net_amount, 0.995, state == "paid")', 'the value of Net amount that 99.5% of all stay below where State is “paid”'],
     ['max(net_amount) - min(net_amount)', 'the largest Net amount − the smallest Net amount'],
     ['count_different(region)', 'the number of different values of Region'],
     // what is wrong stands there as it is written

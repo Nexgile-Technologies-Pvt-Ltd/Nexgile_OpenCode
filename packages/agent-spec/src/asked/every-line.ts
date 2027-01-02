@@ -12,7 +12,7 @@ import { wordOf } from './scope.ts'
 export const EVERY_LINE = 'The question only chooses by them what has at least one such row.'
 
 /** What a number goes through, as its formula says it: `sum(line.pieces)`, and `count()` of its own table. */
-const GOES_THROUGH = /\b(?:sum|average|median|count|count_different)\(\s*(?:([a-z][\w-]*)\.)?/gi
+const GOES_THROUGH = /\b(?:sum|average|median|percentile|count|count_different)\(\s*(?:([a-z][\w-]*)\.)?/gi
 const isDay = (table: AskableTable, name: string): boolean => { const field = table.fields[name]; return field?.type === 'string' && (field.format === 'date' || field.format === 'date-time') }
 const nameOf = (path: string): { as: string; name: string } => { const at = path.lastIndexOf('.'); return { as: path.slice(0, at), name: path.slice(at + 1) } }
 

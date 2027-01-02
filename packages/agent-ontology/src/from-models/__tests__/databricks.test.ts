@@ -17,7 +17,7 @@ const shop = drafts(files)
 const numbers = numbersByName(shop)
 
 describe('the made-up shop', () => {
-  test('69 numbers give what Databricks gives', () => {
+  test('72 numbers give what Databricks gives', () => {
     const wrong: string[] = []
     for (const [name, known] of Object.entries(KNOWN.databricks)) {
       const number = numbers.get(name)
@@ -26,7 +26,7 @@ describe('the made-up shop', () => {
       if (value === null || Math.abs(value - Number(known)) > 1e-9 * Math.max(1, Math.abs(Number(known)))) wrong.push(`${name}: ${number.content.formula} where ${number.content.where} gives ${value}, and Databricks ${known}`)
     }
     expect(wrong).toEqual([])
-    expect(Object.keys(KNOWN.databricks)).toHaveLength(69)
+    expect(Object.keys(KNOWN.databricks)).toHaveLength(72)
     expect([...numbers.keys()].filter((name) => !Object.hasOwn(KNOWN.databricks, name))).toEqual([])
   })
 
@@ -38,7 +38,7 @@ describe('the made-up shop', () => {
       ...['order_month', 'Size class', 'is_web', 'after_rebate', 'days_until_shipped'].map((name) => `field orders.${name}: made_field`), 'field orders.turnover_of_state: unreadable_field', 'field orders.whole_customer: not_readable ("customer" is a whole table)',
       'other people: how 1 value is shown: display', 'other shop.metrics.cheap_stock: source.*: another_file (shop.metrics.stock)', 'other shop.metrics.cheap_stock: source.*: another_file (shop.metrics.stock)',
       'number average_best: made_table', 'number turnover_by_region: several_tables (order_lines, orders.customers)',
-      'number median_order: function (median)', 'number first_state: function (any_value)', 'number turnover_over_minimum: parameter (minimum)', 'number turnover_companies: several_tables (orders, customer)', 'number credit_of_orders: several_tables (orders, customer)',
+      'number first_state: function (any_value)', 'number turnover_over_minimum: parameter (minimum)', 'number turnover_companies: several_tables (orders, customer)', 'number credit_of_orders: several_tables (orders, customer)',
       'number segments: several_tables (orders, customer)', 'number rolling_turnover: over_time', 'number turnover_year_before: over_time', 'number last_balance: not_over_days', 'number turnover_all_days: share_of_all', 'number average_per_customer: by_group', 'number turnover_all_segments: share_of_all',
       'number full_rows: function (count(customer.*))', 'number share_of_state: function (any_value)', 'number states_list: list', 'number turnover_any_case: any_case', 'number web_lower: any_case', 'number good_or_bad: own_result',
       'number round_and_round: circle (round_and_round)', 'number round_and_square: circle (round_and_square)', 'number unknown_number: not_in_file (budget)', 'number turnover_of_struct: not_in_file (payment.amount)',

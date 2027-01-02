@@ -99,7 +99,7 @@ const besideRates = (expr: Expr): string[] => {
   return columnsIn(expr).filter((path) => !ofRates.has(path))
 }
 /** What is worked out of a column over many rows, and how many arguments say of what. One more is the condition of the rows that it takes. */
-const WORKED: Readonly<Record<string, number>> = { average: 1, min: 1, max: 1, sum: 1, count_different: 1, count: 0 }
+const WORKED: Readonly<Record<string, number>> = { average: 1, percentile: 1, min: 1, max: 1, sum: 1, count_different: 1, count: 0 }
 function usesOf({ where, columns, order, keys, isGrouped }: CheckedQuestion): Use[] {
   const calls = [...columns.flatMap(({ from }) => ('formula' in from ? [...partsOf(from.formula)] : [])), ...order.flatMap(({ by }) => ('formula' in by ? [...partsOf(by.formula)] : []))]
     .flatMap((part) => (part.kind === 'call' && Object.hasOwn(WORKED, part.name) ? [part] : []))

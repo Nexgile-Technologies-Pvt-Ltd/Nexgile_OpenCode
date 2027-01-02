@@ -12,13 +12,12 @@
  */
 import { parseExact } from '../expr/number.ts'
 import type { Expr, Share } from '../expr/tree.ts'
-import { columnsIn, isInWorkingDays, partsOf } from '../meanings/index.ts'
+import { columnsIn, isInWorkingDays, MIDDLE, partsOf } from '../meanings/index.ts'
 import type { Askable } from './askable.ts'
 import type { CheckedColumn, CheckedKey, CheckedQuestion } from './check.ts'
 import { fieldAt, type LineFormula, type LineTest } from './over-lines.ts'
 import { QueryError } from './problem.ts'
 import { both, call, not } from './rows.ts'
-import { MIDDLE } from './share-of-values.ts'
 
 type Call = Extract<Expr, { kind: 'call' }>
 /** So that nothing of a number is lost on the way. */

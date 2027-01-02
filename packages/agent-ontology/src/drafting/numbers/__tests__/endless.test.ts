@@ -7,7 +7,7 @@ const ends = (formula: string): string[] => lengthsIn(said(formula)).map(({ long
 
 test('the lengths of a number are the times between two columns that it adds up, each once', () => {
   const one = ['until: max(days_between(since, until))']
-  for (const formula of ['average(days_between(since, until))', 'sum(days_between(since, until)) / count()', 'sum(days_between(since, until), kind == "A") / sum(days_between(since, until))', 'max(days_between(since, until))']) expect([formula, ends(formula)]).toEqual([formula, one])
+  for (const formula of ['average(days_between(since, until))', 'median(days_between(since, until))', 'percentile(days_between(since, until), 0.9)', 'sum(days_between(since, until)) / count()', 'sum(days_between(since, until), kind == "A") / sum(days_between(since, until))', 'max(days_between(since, until))']) expect([formula, ends(formula)]).toEqual([formula, one])
   expect(ends('average(minutes_between(opened, closed)) / 60')).toEqual(['closed: max(days_between(opened, closed))'])
   expect(ends('sum(days_between(since, until) * amount) + sum(days_between(since, paid))')).toEqual([...one, 'paid: max(days_between(since, paid))'])
   expect(ends('average(days_between(today(), contract.until))')).toEqual(['contract.until: max(days_between(today(), contract.until))'])

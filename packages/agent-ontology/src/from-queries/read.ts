@@ -240,7 +240,10 @@ class Reader {
     const names = namesOf(at.name)
     const name = names.map(({ text }) => text).join('.').toLowerCase()
     if (at.over != null) throw new Untold('over_rows')
-    if (listOf(at.within_group).length > 0) throw new Untold(/listagg|string_agg|group_concat/.test(name) ? 'list' : 'function', name)
+    const [among, second] = listOf(at.within_group)
+    // percentile_cont(0.9) within group (order by amount): the value stands behind the share
+    const order = among === undefined ? null : /^percentile_(?:cont|disc)$/.test(name) && !second && isJson(among) && isJson(among.options) && [null, 'Asc', 'Desc'].includes((among.options.sort ?? null) as null) ? { of: among.expr, isDown: among.options.sort === 'Desc' } : undefined
+    if (order === undefined) throw new Untold(/listagg|string_agg|group_concat/.test(name) ? 'list' : 'function', name)
     const [how, inside] = partOf(at.args)
     if (how === 'Subquery') throw new Untold('query_inside')
     const list = isJson(inside) ? inside : {}
@@ -252,6 +255,7 @@ class Reader {
       if (form === 'QualifiedWildcard') return { is: 'star', of: namesOf(expr).map(({ text }) => text).join('.') }
       return this.expr(expr)
     })
+    if (order) args.push(this.expr(order.of), ...(order.isDown ? [{ is: 'yes', value: true } as const] : []))
     const only = at.filter == null ? undefined : this.expr(at.filter)
     const plain = Object.hasOwn(SAME, name) ? SAME[name]! : name
     if (args.length === 0 && name === 'today') return today
@@ -375,7 +379,7 @@ function renamed(query: Query, columns: readonly unknown[]): Query {
   return { ...query, outputs: query.outputs.map((output, at) => ({ ...output, name: names[at] ?? output.name })) }
 }
 
-const OVER_ROWS = /^(?:sum|avg|average|count|min|max|median|stddev|variance|measure|agg|mean|try_sum|try_avg|sumif|listagg|string_agg|array_agg|group_concat|approx|percentile|any_value|first_value|last_value)(?:$|_)/
+const OVER_ROWS = /^(?:sum|avg|average|count|min|max|median|stddev|variance|measure|agg|mean|try_sum|try_avg|sumif|listagg|string_agg|array_agg|group_concat|approx|percentile|any_value|first_value|last_value|quantile)(?:$|_)/
 /** A function over many rows stands somewhere in it. */
 export function isOverRows(sql: Sql): boolean {
   if (sql.is === 'call' && OVER_ROWS.test(sql.name)) return true
@@ -391,7 +395,7 @@ export function queryIn(statement: unknown, { given, tables }: Inside = ALONE): 
   const names = kind === 'CreateView' && isJson(of) ? listOf(of.columns) : []
   try { return renamed(reader.query(query, tables), names) } catch (error) { if (error instanceof Untold) return refusal(error); throw error }
 }
-const COUNTS = /\b(?:sum|count|count_big|avg|min|max)\s*\(/i
+const COUNTS = /\b(?:sum|count|count_big|avg|min|max|median|percentile_cont)\s*\(/i
 /**
  * What a procedure counts, each query alone. `parse`: the tree of the database's parser, or null. Nothing of it is run. Empty: it counts nothing for anybody, as most procedures do.
  */

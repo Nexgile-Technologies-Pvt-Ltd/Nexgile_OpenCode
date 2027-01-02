@@ -72,7 +72,7 @@ const isReshapeCall = (expr: Expr): boolean => expr.kind === 'call' && isReshape
 const isLong = (expr: Expr): boolean => (expr.kind === 'call' && LISTS.has(expr.name)) || isReshapeCall(expr)
 /** Functions that go through the rows of a table. Each can have a condition behind its value, and `count` has only that. */
 const OF_ROWS: Readonly<Record<string, string>> = {
-  sum: 'studio.words.rows.sum', average: 'studio.words.rows.average', min: 'studio.words.rows.min', max: 'studio.words.rows.max', count: 'studio.words.rows.count', count_different: 'studio.words.rows.different',
+  sum: 'studio.words.rows.sum', average: 'studio.words.rows.average', median: 'studio.words.rows.median', percentile: 'studio.words.rows.percentile', min: 'studio.words.rows.min', max: 'studio.words.rows.max', count: 'studio.words.rows.count', count_different: 'studio.words.rows.different',
 }
 
 /** "The largest of a and b": what stands beside it would be read as a part of it. Over rows it is another one, with one column. */
@@ -160,12 +160,15 @@ function listWords(t: TFunction, { name, args }: Extract<Expr, { kind: 'call' }>
 
 /** "the sum of Net amount where State is “shipped”". */
 function rowsWords(t: TFunction, { name, args }: Extract<Expr, { kind: 'call' }>, titles: StepTitles): string | null {
-  const [value, condition] = name === 'count' ? [undefined, args[0]] : args
+  // percentile(hours, 0.9, state == "done"): the share stands between the two
+  const share = name === 'percentile' ? args[1] : undefined
+  const at = share?.kind === 'literal' ? Number(share.value) : null
+  const [value, condition] = name === 'count' ? [undefined, args[0]] : share ? [args[0], args[2]] : args
   const what = value ? valueWords(t, value, titles) : ''
   const when = condition ? conditionOf(t, condition, titles) : ''
-  if (what === null || when === null || args.length > (name === 'count' ? 1 : 2)) return null
+  if (what === null || when === null || args.length > (name === 'count' ? 1 : share ? 3 : 2) || (name === 'percentile' && at === null)) return null
   const { counted } = ofColumns(titles) ?? {}
-  const words = name === 'count' && counted !== undefined ? t('studio.words.rows.countOf', { what: counted }) : t(OF_ROWS[name]!, { value: what })
+  const words = name === 'count' && counted !== undefined ? t('studio.words.rows.countOf', { what: counted }) : t(OF_ROWS[name]!, { value: what, ...(at !== null && { share: numberFormat(activeLanguage(), { style: 'percent', maximumFractionDigits: 4 }).format(at) }) })
   return when ? t('studio.words.rows.where', { value: words, condition: when }) : words
 }
 

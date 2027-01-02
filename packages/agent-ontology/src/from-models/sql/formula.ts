@@ -2,10 +2,11 @@
  * From SQL with sums and counts to the formula of a number. Each function of it gets the condition of its rows, and what all of them have in common
  * becomes the `where` of the number later (`../formula.ts`).
  */
-import type { Expr } from '@nexgile/agent-spec/expr'
+import type { Expr, Share } from '@nexgile/agent-spec/expr'
+import { MIDDLE } from '@nexgile/agent-spec/meanings'
 import type { Columns, Found, Names, Notes } from '../scope.ts'
 import { hasDivision, isSum } from '../formula.ts'
-import { all, any, call, column, columnName, count, isYes, math, minus, not, number, ZERO, type ColumnName } from '../tree.ts'
+import { all, any, call, column, columnName, count, isYes, math, minus, not, number, placeAmong, shareOf, ZERO, type ColumnName } from '../tree.ts'
 import { Untold } from '../why.ts'
 import { partsIn, type Sql } from './parse.ts'
 import { asCase, cutsDecimals, OR_ELSE, Rows, type Engine } from './rows.ts'
@@ -20,6 +21,8 @@ interface Piece {
 
 const AVERAGE: ReadonlySet<string> = new Set(['avg', 'average', 'mean', 'try_avg'])
 const SUM: ReadonlySet<string> = new Set(['sum', 'try_sum'])
+/** The value first, and its share behind it. */
+const PLACES: ReadonlySet<string> = new Set(['percentile', 'quantile', 'quantile_cont', 'approx_percentile', 'percentile_approx', 'approx_quantile'])
 /** Functions over many rows that no formula of the map has. */
 const OTHER_FUNCTIONS = /^(?:median|percentile|approx|quantile|stddev|std|var|corr|covar|regr|mode|skew|kurtosis|any_value|first|last|hll|max_by|min_by|arg_max|arg_min|bool_|every|bit_)/
 const LISTS = /^(?:array_agg|string_agg|listagg|group_concat|collect_|list$|json_agg|object_agg|top)/
@@ -95,7 +98,7 @@ export class Formula {
       case 'reference': { const name = columnName(formula); return name !== null && this.rows.columns.kindOf(name) === 'integer' }
       case 'minus': return this.isWholeNumber(formula.of)
       case 'math': return formula.op !== '/' && this.isWholeNumber(formula.left) && this.isWholeNumber(formula.right)
-      case 'call': return formula.name.startsWith('count') || (formula.name !== 'average' && this.isWholeNumber(formula.args[0]!))
+      case 'call': return formula.name.startsWith('count') || (formula.name !== 'average' && formula.name !== 'percentile' && this.isWholeNumber(formula.args[0]!))
       default: return false
     }
   }
@@ -118,6 +121,17 @@ export class Formula {
     if (/^(?:count_if|countif)$/.test(name) && args.length === 1) { const one = each(); return count(all(when, this.condition(one)), this.tableIn(one)) }
     if (name === 'sum_if' || name === 'sumif') return args.length === 2 ? this.sum(each(), all(when, this.condition(second!))) : this.no(name)
     if ((name === 'min' || name === 'max') && args.length === 1) return this.end(name, each(), when)
+    if (!isDistinct) {
+      const among = placeIn(sql)
+      if (among) {
+        if (name.includes('approx')) this.notes.add('estimated')
+        const pieces = [...this.pieces(this.rows.whole(among.of), when)].filter(({ value }) => value.is !== 'nothing')
+        const [only] = pieces
+        if (pieces.length !== 1) throw new Untold('changes_values', 'case')
+        const each = this.rows.number(only!.value, [])
+        return placeAmong(among.share, only!.sign === 1 ? each : minus(each), only!.when)
+      }
+    }
     if ((name === 'measure' || name === 'agg') && args.length === 1) {
       const asked = first!.is === 'name' ? first!.parts.map(({ text }) => text) : null
       if (asked && this.names.find(asked, false).is !== 'number') throw new Untold('not_in_file', asked.join('.'))
@@ -271,6 +285,15 @@ export class Formula {
     if (found.is !== 'column') throw new Untold('changes_values', 'count(distinct …)')
     return differentIn(found.column, only!.when, this.rows.columns, this.notes)
   }
+}
+
+/** The value whose place among all is wanted. `percentile_disc` takes one of the values itself, and a formula of the map lies between two of them, so it is none. */
+function placeIn({ name, args }: Extract<Sql, { is: 'call' }>): { of: Sql; share: Share } | null {
+  const [first, second, third] = args
+  if (name === 'median' && args.length === 1) return { of: first!, share: MIDDLE }
+  const [of, share, isLargestFirst] = name === 'percentile_cont' && second !== undefined ? [second, first!, third !== undefined] : PLACES.has(name) && args.length === 2 ? [first!, second!, false] : []
+  const at = share?.is === 'number' ? shareOf(share.text, isLargestFirst) : null
+  return of && at ? { of, share: at } : null
 }
 
 /** `0`, and `0 * c`: a row without a value is none, and every other one gives nothing. */

@@ -17,7 +17,7 @@ export const NumberSchema = z
     ...entryHead,
     object: IdSchema.describe(OBJECT).optional(),
     thing: IdSchema.describe('In place of an object: a thing that lies in several sources, a file in ontology/things/. Then the formula names fields of the thing, whichever source has them.').optional(),
-    formula: ExpressionSchema.describe('How it is worked out: sum(net_amount). A name without quotes is a field of the object. There are sum, average, min, max, count and count_different, joined by + - * /. Over a thing, other numbers can stand in it by their names: 1000 * claims / orders. A field of another thing or object has its name in front: sum(invoice.net_amount).'),
+    formula: ExpressionSchema.describe('How it is worked out: sum(net_amount). A name without quotes is a field of the object. There are sum, average, median, percentile, min, max, count and count_different, joined by + - * /: median(hours_open), and percentile(hours_open, 0.9) for how long nine of ten wait at most. Over a thing, other numbers can stand in it by their names: 1000 * claims / orders. A field of another thing or object has its name in front: sum(invoice.net_amount).'),
     where: ExpressionSchema.describe('Which rows count, always: state != "cancelled". Without it, every row counts.').optional(),
     unit: text({ max: PACKAGE_LIMITS.unit, lines: 'one' }).describe('What it is counted in: a currency such as "EUR", "days", "%".').optional(),
     tax: TaxSchema.describe('Whether the tax is in this amount: "included", "excluded", or "alone" for the tax itself. It is only needed where the fields in the formula do not say it, or where the formula adds the tax: sum(net_amount) * 1.19.').optional(),

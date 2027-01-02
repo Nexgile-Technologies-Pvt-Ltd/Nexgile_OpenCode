@@ -12,6 +12,7 @@
 import type { ColumnKind } from '../from-sql/describe.ts'
 import { startOf } from '@nexgile/agent-spec/cut'
 import type { Expr } from '@nexgile/agent-spec/expr'
+import { moved } from '@nexgile/agent-spec/meanings'
 import { unitOf, type Unit } from './days.ts'
 import { emptyModel, type Left, type Lies, type ModelFile, type Place, type ReadModel, type TheirModel, type TheirTable, type Translated } from './model.ts'
 import { refuse } from './model.ts'
@@ -42,7 +43,11 @@ interface Simple {
   aggTime?: string
   notOverDays: boolean
   name: string
+  /** Of `percentile`. */
+  place?: PlaceAmong
 }
+/** `isOne`: one of the values themselves is wanted. */
+interface PlaceAmong { at: string; isOne: boolean }
 interface Semantic {
   table: TheirTable
   name: string
@@ -212,7 +217,7 @@ class DbtReader {
     for (const measure of listOf(get(one, 'measures'))) {
       const own = filled(get(measure, 'name'))
       if (!own) { this.leave('number', `${name}.?`, place, 'not_readable', 'it has no name'); continue }
-      const simple: Simple = { name: own, agg: (filled(get(measure, 'agg')) ?? '').toLowerCase(), expr: filled(get(measure, 'expr')) ?? own, ...pair('aggTime', filled(get(measure, 'agg_time_dimension'))), notOverDays: has(measure, 'non_additive_dimension') }
+      const simple: Simple = { name: own, agg: (filled(get(measure, 'agg')) ?? '').toLowerCase(), expr: filled(get(measure, 'expr')) ?? own, ...pair('aggTime', filled(get(measure, 'agg_time_dimension'))), notOverDays: has(measure, 'non_additive_dimension'), ...placeOf(get(measure, 'agg_params')) }
       semantic.measures.set(own, simple)
       this.measures.set(own, [...(this.measures.get(own) ?? []), { semantic, simple }])
       measurePlaces.set(simple, { place: at(`semantic_models.${name}.measures.${own}`), group: measure })
@@ -372,7 +377,7 @@ class DbtReader {
           const semantic = metric.within ?? this.semantics.find(({ name }) => name === filled(get(own, 'semantic_model')))
           if (!semantic) throw new Untold('not_in_file', 'the model over whose rows it counts')
           const has_ = (name: string) => get(own, name) ?? get(group, name) ?? get(params, name)
-          return this.simple(semantic, { name: metric.name, agg: agg.toLowerCase(), expr: filled(get(own, 'expr') ?? get(params, 'expr') ?? get(group, 'expr')) ?? metric.name, ...pair('aggTime', filled(has_('agg_time_dimension'))), notOverDays: has_('non_additive_dimension') !== undefined }, filters, columns, notes)
+          return this.simple(semantic, { name: metric.name, agg: agg.toLowerCase(), expr: filled(get(own, 'expr') ?? get(params, 'expr') ?? get(group, 'expr')) ?? metric.name, ...pair('aggTime', filled(has_('agg_time_dimension'))), notOverDays: has_('non_additive_dimension') !== undefined, ...placeOf(get(own, 'agg_params') ?? group) }, filters, columns, notes)
         }
         const measure = inputOf(get(params, 'measure'))
         if (!measure) throw new Untold('not_readable', 'nothing says what it counts')
@@ -436,7 +441,7 @@ class DbtReader {
     return this.simple(found[0]!.semantic, found[0]!.simple, [...filters, ...own], columns, notes)
   }
 
-  private simple(semantic: Semantic, { agg, expr, aggTime, notOverDays }: Simple, filters: readonly string[], columns: Columns, notes: Notes): Translated {
+  private simple(semantic: Semantic, { agg, expr, aggTime, notOverDays, place }: Simple, filters: readonly string[], columns: Columns, notes: Notes): Translated {
     if (notOverDays) throw new Untold('not_over_days')
     const when = this.conditionOf(filters, semantic, columns, notes)
     const made = new Formula(semantic.table.id, this.namesIn(semantic), columns, notes)
@@ -452,8 +457,8 @@ class DbtReader {
         case 'count': return one('count', sql)
         case 'count_distinct': return made.outside({ is: 'call', name: 'count', args: [sql], isDistinct: true }, when)
         case 'sum_boolean': return one('count_if', sql)
-        case 'median':
-        case 'percentile': throw new Untold('function', agg)
+        case 'median': return one('median', sql)
+        case 'percentile': if (!place || place.isOne) throw new Untold('function', place ? 'percentile_disc' : agg); return one('percentile', sql, { is: 'number', text: place.at })
         default: throw new Untold('unknown', agg === '' ? 'agg' : agg)
       }
     })()
@@ -583,6 +588,13 @@ function withHoles(filter: string): { sql: Sql; holes: string[] } {
 function measuresIn({ params, type }: Metric): string[] {
   const names = type === 'simple' ? [get(params, 'measure')] : type === 'ratio' ? [get(params, 'numerator'), get(params, 'denominator')] : type === 'cumulative' ? [get(params, 'measure'), get(params, 'input_metric')] : type === 'conversion' ? [get(get(params, 'conversion_type_params'), 'base_measure'), get(get(params, 'conversion_type_params'), 'conversion_measure')] : listOf(get(params, 'metrics') ?? get(params, 'input_metrics'))
   return names.flatMap((name) => inputOf(name)?.name ?? [])
+}
+
+/** `agg_params: { percentile: 0.9, use_discrete_percentile: true }`, and in the newer form `percentile: 95.0` with `percentile_type: discrete`, where 95 of a hundred are meant. */
+function placeOf(group: unknown): { place?: PlaceAmong } {
+  const said = filled(get(group, 'percentile'))
+  const at = said !== undefined && Number(said) > 1 && Number(said) < 100 ? (moved(said, -2) ?? said) : said
+  return at === undefined ? {} : { place: { at, isOne: get(group, 'use_discrete_percentile') === true || filled(get(group, 'percentile_type'))?.toLowerCase() === 'discrete' } }
 }
 
 const saidSimple = ({ agg, expr }: Simple): string => `${agg || '?'}(${expr})`

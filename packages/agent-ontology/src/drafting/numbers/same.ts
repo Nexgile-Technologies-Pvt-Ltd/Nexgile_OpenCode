@@ -48,7 +48,7 @@ function plain(expr: Expr): string {
     }
     case 'math': return expr.op === '*' || expr.op === '+' ? `${expr.op}(${partsOf(expr, expr.op).map(plain).sort().join(',')})` : `(${plain(expr.left)}${expr.op}${plain(expr.right)})`
     case 'minus': return `-(${plain(expr.of)})`
-    case 'call': { const is = asIs(expr); return is ? plain(is) : `${expr.name}(${expr.args.map(plain).join(',')})` }
+    case 'call': { const is = asIs(expr); return is ? plain(is) : `${expr.name}${expr.share ? `:${Number(expr.share.at)}` : ''}(${expr.args.map(plain).join(',')})` }
     case 'literal': return expr.type === 'whole' || expr.type === 'decimal' ? String(expr.value).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '') : JSON.stringify(expr.value)
     case 'reference': return JSON.stringify(expr.reference.root === 'row' ? expr.reference.path : expr.reference)
     default: return JSON.stringify(expr)
@@ -73,7 +73,7 @@ function needs(expr: Expr): string[] | null {
   const all = parts?.map(needs)
   return all?.every((one) => one !== null) ? all.flat() : null
 }
-const LEAVES_EMPTY: ReadonlySet<string> = new Set(['sum', 'average', 'min', 'max'])
+const LEAVES_EMPTY: ReadonlySet<string> = new Set(['sum', 'average', 'percentile', 'min', 'max'])
 /** Which rows count, without the words "where it is there" about a column that each of its sums needs anyway: "the days until it was paid, of what was paid". */
 function rowsOf({ where: own, calls, day, looksBack }: Pick<NumberPart, 'where' | 'calls' | 'day' | 'looksBack'>): string | null {
   const days = looksBack === undefined ? null : daysBack(looksBack)

@@ -48,7 +48,7 @@ export function documentRows(connection: SqlConnection, whyOf: (error: SqlFailed
       const { value, ...question } = pipeline()
       const answer = await answered(() => ask('/number', question), (error) => (error.code === 'too_expensive' || error.code === 'too_much' ? 'too_much' : whyOf(error)))
       if (!answer.ok) return answer
-      return answer.value === null ? { ok: false, why: 'failed' } : { ok: true, value: value(answer.value.rows) }
+      return answer.value === null ? { ok: false, why: 'failed' } : answer.value.isCut ? { ok: false, why: 'too_much' } : { ok: true, value: value(answer.value.rows) }
     },
   }
 }

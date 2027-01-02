@@ -7,10 +7,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 
 from nexgile_adk._yaml import Json
-from nexgile_adk.errors import WrongPackage
-from nexgile_adk.expr import Column, Expr, Reference, about_rows
+from nexgile_adk.errors import WrongExpression, WrongPackage
+from nexgile_adk.expr import Column, Expr, Reference, about_rows, literal
 from nexgile_adk.part import Condition, Part, Role, expression_text, written
 from nexgile_adk.resources import Connection
 
@@ -103,6 +104,18 @@ class Formula(RowsAcross):
     def average(self, value: Expr, only: Expr | None = None) -> Expr:
         """The sum divided by the number of rows that have a value."""
         return about_rows("average", value, only)
+
+    def median(self, value: Expr, only: Expr | None = None) -> Expr:
+        """The value in the middle: half of the rows have less. A few that lie for weeks do not change it, as they do an average."""
+        return about_rows("median", value, only)
+
+    def percentile(self, value: Expr, share: Decimal, only: Expr | None = None) -> Expr:
+        """The value that this share of the rows stay below: ``c.percentile(c.row.hours, Decimal("0.9"))`` is what nine of ten stay below."""
+        if not isinstance(share, Decimal) or not 0 < share < 1:
+            raise WrongExpression(
+                f'percentile() needs a share between 0 and 1, and this is {share!r}: Decimal("0.9") is the value that 90 of a hundred stay below.'
+            )
+        return about_rows("percentile", value, literal(share), only)
 
     def min(self, value: Expr, only: Expr | None = None) -> Expr:
         """The smallest value."""

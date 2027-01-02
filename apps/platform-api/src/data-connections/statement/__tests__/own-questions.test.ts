@@ -28,6 +28,7 @@ for (let at = 0; questions.length < QUESTIONS; at++) {
 }
 const FORMULAS = [
   'sum(amount)', 'sum(amount) / count()', 'sum(amount / (no + 1))', 'average(amount / 3)', 'count_different(kunnr) / count()', 'average(days_between(booked, posted))', 'max(amount) - min(amount)', 'sum(amount) / (count() + 1) * 100',
+  'median(amount)', 'percentile(days_between(booked, posted), 0.9)', 'median(amount / 3, no > 5) / average(amount)', '100 * count(amount > 5) / count() - percentile(amount, 0.001)',
 ]
 
 describe.each([...DATA_SYSTEMS])('%s', (system) => {

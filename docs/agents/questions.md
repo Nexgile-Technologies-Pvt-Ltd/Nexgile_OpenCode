@@ -291,6 +291,8 @@ known: { from: 2025-01-01, to: 2025-12-31, is: "4812330.10" }
 | --- | --- |
 | `sum(net_amount)` | all values added up. The column needs `add_up`. Of no row it is 0 |
 | `average(net_amount)` | the sum divided by the number of rows that have a value. The column needs `show` or `add_up`: a list price has no sum, and it has an average. A key has neither |
+| `median(hours)` | the value in the middle, for what is typical or usual: a few rows that lie for weeks make an average long, and do not change it |
+| `percentile(hours, 0.9)` | the value that nine of ten stay below. The share lies between 0 and 1 and has at most six digits |
 | `min(…)`, `max(…)` | the smallest and the largest number |
 | `count()` | how many rows there are |
 | `count(shipped_day <= promised_day)` | how many rows fit the condition |
@@ -298,7 +300,9 @@ known: { from: 2025-01-01, to: 2025-12-31, is: "4812330.10" }
 
 - Inside a function there can be `+ - * /`, `days_between(…)`, `working_days_between(…)` and `minutes_between(…)`: `average(days_between(order_day, shipped_day))` says how long a delivery takes, and `average(working_days_between(order_day, shipped_day))` [how many working days](#how-many-working-days).
 - **How long something took in hours** is `average(minutes_between(opened, closed)) / 60`, for two columns that hold a time. Each time counts without its seconds. An hour that is there twice in the night in which the clock changes counts twice, also when the two times come from two sources. A day without a time has no minutes, and is refused.
-- A second value is a condition for this function alone: `sum(net_amount, region == "DE") / sum(net_amount)`.
+- A second value is a condition for this function alone: `sum(net_amount, region == "DE") / sum(net_amount)`. In `percentile` it stands behind the share: `percentile(hours, 0.9, region == "DE")`.
+- **`median` and `percentile`** lie between two values where no row has the place itself: of 1, 2, 3 and 10 the median is 2.5. Rows without a value are left out, and of no row there is none. The columns need what those of an average need. Asked by month or by
+  region, each group has its own one. It is never added up, and the median of a year is not the median of its months. A number over a [thing](#a-number-over-several-sources) cannot have one yet, and neither can a number that is made of other numbers: the check says so.
 - Functions are joined by `+ - * /`. Divided by zero is no answer, and never an error. By how many percent something has changed is no answer either when it was 0 or less before (`packages/agent-spec/src/asked/change.ts`).
 - A column alone, such as `net_amount - 5`, is refused: it has another value in each row. So is a sum of a column that does not say `add_up`, and
   a number made of a column that is `never`.

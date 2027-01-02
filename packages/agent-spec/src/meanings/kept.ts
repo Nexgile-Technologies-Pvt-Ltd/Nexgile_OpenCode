@@ -53,7 +53,7 @@ export const factorOf = (moves: number): string => moved('1', moves)!
 // what somebody makes of it who does not know that it is there in full
 
 /** A hundredth of it in a formula: `net / 100`. */
-const MADE: ReadonlySet<string> = new Set(['sum', 'average', 'min', 'max', 'number', 'decimal'])
+const MADE: ReadonlySet<string> = new Set(['sum', 'average', 'percentile', 'min', 'max', 'number', 'decimal'])
 /** The one field that stands there, alone or added up, and nothing that would make a share or a price of it. */
 function bare(expr: Expr): readonly string[] | null {
   if (expr.kind === 'reference') return expr.reference.root === 'row' ? expr.reference.path : null

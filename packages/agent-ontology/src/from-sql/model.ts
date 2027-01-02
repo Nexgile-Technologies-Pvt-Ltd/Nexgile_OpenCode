@@ -68,7 +68,7 @@ const FOR_QUESTIONS = INSTRUCTIONS.replace(
   `
 
 People will ask questions about these tables in plain language. So give also "numbers": at most 5 numbers of these tables that a company looks at, such as turnover. For each the "table", a "title", a "meaning" in one sentence, and:
-- "formula": sum(column), average(column), min(column), max(column), count(), count(condition) or count_different(column), also several of them with + - * / between them: count(shipped_day <= promised_day) / count().
+- "formula": sum(column), average(column), median(column), percentile(column, 0.9), min(column), max(column), count(), count(condition) or count_different(column), also several of them with + - * / between them: count(shipped_day <= promised_day) / count().
 - "where": which rows always count, such as state != "cancelled". A condition compares columns with == != < <= > >=, and "and", "or" and "not" join several. Texts stand in quotes. Leave it out when every row counts.
 - "unit": a currency such as "EUR", "days" or "%", when the data says it.
 - "day": the column with the day on which a row counts.

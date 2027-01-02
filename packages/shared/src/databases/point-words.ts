@@ -297,6 +297,7 @@ export const SAYS: Readonly<Record<string, string>> = {
   notTried: 'This number was translated from {format}, and nobody has compared it yet. Write down one answer that you know from there, and the check compares it.',
   notTriedHere: 'This number was translated from {format}. Its table is not connected here, so it was not tried.',
   zeroInstead: '[The model|The query there] shows 0 when nothing can be divided. Here there is no number then.',
+  estimated: 'The source estimates this value, because that is faster. Here it is worked out of all rows.',
   rounded: '[The model|The query there] rounds this number to {digits}. Here it has all its digits.',
   blankCounts: '[The model|The query there] counts "nothing filled in" as one more different value of {field}. Here it does not count.',
   blankText: 'A text without a letter in {field} counts as missing here. In [the model|the query there] it may count as a text.',

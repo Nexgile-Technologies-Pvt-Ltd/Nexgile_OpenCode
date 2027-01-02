@@ -346,6 +346,10 @@ export interface FormulaWords {
   sum(value: Amount, only?: BooleanExpr): DecimalExpr
   /** The sum divided by the number of rows that have a value. */
   average(value: Amount, only?: BooleanExpr): DecimalExpr
+  /** The value in the middle: half of the rows have less. A few that lie for weeks do not change it, as they do an average. */
+  median(value: Amount, only?: BooleanExpr): DecimalExpr
+  /** The value that this share of the rows stay below: `percentile(row.hours, '0.9')` is what nine of ten stay below. */
+  percentile(value: Amount, share: string, only?: BooleanExpr): DecimalExpr
   smallest(value: Amount, only?: BooleanExpr): DecimalExpr
   largest(value: Amount, only?: BooleanExpr): DecimalExpr
   /** How many rows there are. */
@@ -356,6 +360,8 @@ export interface FormulaWords {
 const FORMULA_WORDS: FormulaWords = {
   sum: (value, only) => ofRows('sum', 'decimal', value, only),
   average: (value, only) => ofRows('average', 'decimal', value, only),
+  median: (value, only) => ofRows('median', 'decimal', value, only),
+  percentile: (value, share, only) => ofRows('percentile', 'decimal', value, only, share),
   smallest: (value, only) => ofRows('min', 'decimal', value, only),
   largest: (value, only) => ofRows('max', 'decimal', value, only),
   count: (only) => ofRows('count', 'integer', undefined, only),

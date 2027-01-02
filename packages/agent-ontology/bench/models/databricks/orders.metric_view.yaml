@@ -163,6 +163,10 @@ measures:
     expr: "CAST(SUM(CAST(net AS DOUBLE)) AS DECIMAL(18, 2))"
   - name: median_order
     expr: "MEDIAN(amount)"
+  - name: nine_of_ten_web_orders
+    expr: "PERCENTILE(amount, 0.9) FILTER (WHERE channel = 'web')"
+  - name: nine_of_ten_about
+    expr: "APPROX_PERCENTILE(amount, 0.9)"
   - name: first_state
     expr: "ANY_VALUE(state)"
   - name: turnover_over_minimum

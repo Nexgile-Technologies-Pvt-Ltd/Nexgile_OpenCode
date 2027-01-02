@@ -59,7 +59,7 @@ export function meaningsOfDocuments(): void {
         return answer.value && Number(written(answer.value, 15))
       }
       const wrong = async (formula: string, where?: string) => {
-        const here = worksOut(parsed(formula), where === undefined ? ROWS : ROWS.filter((row) => holds(parsed(where), row, world)), world)
+        const here = worksOut(checkNumber({ formula }, OBJECT).formula!, where === undefined ? ROWS : ROWS.filter((row) => holds(parsed(where), row, world)), world)
         const there = await comesTo(formula, where).catch((error: Error) => error.message)
         const isSame = typeof there !== 'number' || here === null ? there === here : Math.abs(there - here) <= 1e-9 * Math.max(1, Math.abs(here))
         return isSame ? null : { formula, where, there, here }

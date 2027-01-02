@@ -170,7 +170,7 @@ class Ideas {
       if (number.rates) set('rule', -1, [], { rates: null })
       else {
         const into = rates?.object ?? this.map.find(({ kind, content }) => kind === 'object' && content.rates !== undefined)?.id
-        if (into !== undefined && /\b(?:sum|average)\b/.test(number.formula)) set('rule', rates ? 4 : 2, ['currency', 'rate'], { rates: rates ?? { object: into } })
+        if (into !== undefined && /\b(?:sum|average|median|percentile)\b/.test(number.formula)) set('rule', rates ? 4 : 2, ['currency', 'rate'], { rates: rates ?? { object: into } })
       }
     }
     const days = new Set([...[...this.numbers.values()].flatMap((other) => (this.isOverSame(other, number) && other.day ? [other.day] : [])), ...Object.entries(table?.fields ?? {}).flatMap(([name, field]) => (isTimeField(field) && mayUse(field, 'group') ? [name] : []))])
@@ -197,6 +197,8 @@ class Ideas {
         for (const { name, weight } of columns) if (name !== args[0]) set('meaning', weight, [name], as(`count_different(${[name, ...args.slice(1)].join(', ')})`))
       }
       if (call.name === 'average') set('meaning', -2, [], as(`sum(${args.join(', ')})`))
+      // a few that lie for weeks make an average long, and people mean the one in the middle
+      if (call.name === 'average' || call.name === 'median') set('meaning', -3, [], as(`${call.name === 'average' ? 'median' : 'average'}(${args.join(', ')})`))
     }
   }
 

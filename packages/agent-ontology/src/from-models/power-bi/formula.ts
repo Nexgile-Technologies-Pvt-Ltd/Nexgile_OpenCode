@@ -8,7 +8,7 @@ import type { Expr } from '@nexgile/agent-spec/expr'
 import { hasDivision, isSum } from '../formula.ts'
 import { Work, type Columns, type Notes } from '../scope.ts'
 import { differentIn } from '../sql/formula.ts'
-import { all, call, changed, column, columnName, columnsOf, count, isYes, math, minus, not, number, same, yes, ZERO } from '../tree.ts'
+import { all, call, changed, column, columnName, columnsOf, count, isYes, math, minus, not, number, placeAmong, same, shareOf, yes, ZERO } from '../tree.ts'
 import { Untold } from '../why.ts'
 import type { Dax } from './parse.ts'
 import { casesOf, DaxRows, NO_VARIABLES, refuseCall, withVariables, type Model, type Term, type Variables } from './rows.ts'
@@ -123,6 +123,8 @@ export class DaxFormula {
       case 'AVERAGE': if (isColumn) return this.average(this.termsOf(one!, one!, place), one!, place); break
       case 'MIN':
       case 'MAX': if (isColumn) return this.end(name, this.termsOf(one!, one!, place)); if (args.length === 2) throw new Untold('own_result'); break
+      case 'MEDIAN': if (isColumn) return this.place('0.5', this.termsOf(one!, one!, place), name); break
+      case 'PERCENTILE.INC': if (args.length === 2 && first!.is === 'column' && second!.is === 'number') return this.place(second!.text, this.termsOf(first!, first!, place), name); break
       case 'COUNT':
       case 'COUNTA': if (isColumn) { const table = this.tableIn(one!); return this.filled(one!, table, this.over(table, place), place) }; break
       case 'COUNTBLANK': if (isColumn) { const table = this.tableIn(one!); return count(all(this.over(table, place), this.rows(table, place).condition({ is: 'call', name: 'ISBLANK', args: [one!] })), this.idOf(table)) } break
@@ -134,8 +136,10 @@ export class DaxFormula {
       case 'MINX':
       case 'MAXX':
       case 'COUNTX':
-      case 'COUNTAX': {
-        if (args.length !== 2) break
+      case 'COUNTAX':
+      case 'MEDIANX':
+      case 'PERCENTILEX.INC': {
+        if (args.length !== (name === 'PERCENTILEX.INC' ? 3 : 2) || (third && third.is !== 'number')) break
         const { table, when, different } = this.table(first!, place)
         // the values of a column one by one are another list than its rows
         if (different) throw new Untold('query_inside')
@@ -143,6 +147,8 @@ export class DaxFormula {
         if (name === 'COUNTX' || name === 'COUNTAX') return this.filled(second!, table, when, place)
         const terms = this.rows(table, place).terms(second!, when)
         if (name === 'SUMX') return this.sum(terms, table)
+        if (name === 'MEDIANX') return this.place('0.5', terms, name)
+        if (third?.is === 'number') return this.place(third.text, terms, name)
         if (name === 'AVERAGEX') return this.average(terms, second!, place, table)
         return this.end(name === 'MINX' ? 'MIN' : 'MAX', terms)
       }
@@ -253,6 +259,15 @@ export class DaxFormula {
     const [only, ...others] = terms
     if (!only || others.length > 0) throw new Untold('changes_values', name)
     return call(name.toLowerCase(), only.sign === 1 ? only.value : minus(only.value), ...(isYes(only.when, true) ? [] : [only.when]))
+  }
+
+  /** Of all values the one in the middle, or the one below which nine of ten lie. */
+  private place(share: string, terms: readonly Term[], name: string): Expr {
+    const [only, ...others] = terms
+    const at = shareOf(share)
+    if (at === null) throw new Untold('function', name)
+    if (!only || others.length > 0) throw new Untold('changes_values', name)
+    return placeAmong(at, only.sign === 1 ? only.value : minus(only.value), only.when)
   }
 
   /** The rows in which a value is there. */

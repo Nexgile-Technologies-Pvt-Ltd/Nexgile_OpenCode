@@ -173,6 +173,12 @@ tables:
         expr: "SUM(items::NUMBER(38,0))"
       - name: median_order
         expr: "MEDIAN(amount)"
+      - name: nine_of_ten_orders
+        expr: "PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY amount)"
+      - name: top_tenth_of_web
+        expr: "PERCENTILE_CONT(0.1) WITHIN GROUP (ORDER BY IFF(channel = 'web', amount, NULL) DESC)"
+      - name: one_of_ten_orders
+        expr: "PERCENTILE_DISC(0.9) WITHIN GROUP (ORDER BY amount)"
       - name: open_balance
         non_additive_dimensions:
           - table: orders

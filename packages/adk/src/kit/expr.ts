@@ -1354,12 +1354,13 @@ export function rowOf<F extends Shape>(fields: F, of: string): ObjectExpr<F> {
 export const rowOfTable = (id: string, fields: Shape, of: string): ObjectExpr<Shape> =>
   term({ node: { kind: 'ref', path: id.replaceAll('-', '_'), bare: true }, kind: 'object', schema: objectOf(fields), of, used: true }) as ObjectExpr<Shape>
 
-/** What a formula says about all rows: `sum(net_amount, region == "DE")`. */
-export const ofRows = (name: string, kind: 'integer' | 'decimal', value: unknown, only: unknown): never => {
+/** What a formula says about all rows: `sum(net_amount, region == "DE")`. `share`: that of a percentile, which stands between the two. */
+export const ofRows = (name: string, kind: 'integer' | 'decimal', value: unknown, only: unknown, share?: string): never => {
   const inner = value === undefined ? null : innerOf(value)
   if (value !== undefined && !inner) throw new ExpressionError(`${name}() needs a column of the row or something that is calculated from one, such as row.net_amount.`)
+  if (share !== undefined && !/^0\.\d*[1-9]\d*$/.test(String(share))) throw new ExpressionError(`${name}() needs a share between 0 and 1 as a text: '0.9' is the value that 90 of a hundred stay below.`)
   if (inner) inner.used = true
-  return result({ kind: 'call', name, args: [...(inner ? [inner.node] : []), ...(only === undefined ? [] : [conditionNode(only, `${name}()`)])] }, kind)
+  return result({ kind: 'call', name, args: [...(inner ? [inner.node] : []), ...(share === undefined ? [] : [{ kind: 'lit' as const, text: share }]), ...(only === undefined ? [] : [conditionNode(only, `${name}()`)])] }, kind)
 }
 
 /** Another number of the map in a formula, by its name: `1000 * claims / orders`. */

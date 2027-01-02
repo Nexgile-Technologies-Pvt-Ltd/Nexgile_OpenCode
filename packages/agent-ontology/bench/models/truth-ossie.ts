@@ -33,6 +33,7 @@ export const OSSIE_TRUTH: Readonly<Record<string, string>> = {
   buyers: 'select count(distinct customer_id) from orders',
   buyers_web: "select count(distinct customer_id) from orders where channel = 'web'",
   average_order: 'select avg(total) from orders',
+  median_order: 'select percentile_cont(0.5) within group (order by total) from orders',
   average_order_zero: 'select avg(coalesce(total, 0)) from orders',
   largest_order: 'select max(total) from orders',
   smallest_web_order: "select min(total) from orders where channel = 'web'",

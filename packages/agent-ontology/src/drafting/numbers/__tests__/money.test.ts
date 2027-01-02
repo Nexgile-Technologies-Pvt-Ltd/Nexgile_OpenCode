@@ -18,6 +18,7 @@ test('what is added up is read part by part', () => {
   expect(terms('(-sum(net * kurs, kind == "G") + sum(net * kurs, kind != "G")) / 100')).toEqual(['-net *kurs by kind', '+net *kurs by kind'])
   expect(terms('sum(net / kurs) - sum(a.cost) + average(-fee)')).toEqual(['+net /kurs', '-a.cost', '-fee'])
   expect(terms('sum(net - tax * kurs)')).toEqual(['+net', '-tax *kurs'])
+  expect(terms('median(net * kurs, kind == "G") - percentile(net / kurs, 0.9, state == "B")')).toEqual(['+net *kurs by kind', '-net /kurs by state'])
   expect(terms('sum(100 / kurs * net)')).toEqual(['+net /kurs'])
   expect(terms('sum(net / (kurs * 100))')).toEqual(['+net /kurs'])
   expect(terms('sum(kurs) + count(kurs > 1) + max(kurs)')).toEqual(['+kurs'])

@@ -40,7 +40,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 2000,
-          "description": "How it is worked out: sum(net_amount). A name without quotes is a field of the object. There are sum, average, min, max, count and count_different, joined by + - * /. Over a thing, other numbers can stand in it by their names: 1000 * claims / orders. A field of another thing or object has its name in front: sum(invoice.net_amount)."
+          "description": "How it is worked out: sum(net_amount). A name without quotes is a field of the object. There are sum, average, median, percentile, min, max, count and count_different, joined by + - * /: median(hours_open), and percentile(hours_open, 0.9) for how long nine of ten wait at most. Over a thing, other numbers can stand in it by their names: 1000 * claims / orders. A field of another thing or object has its name in front: sum(invoice.net_amount)."
         },
         "where": {
           "type": "string",

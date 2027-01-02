@@ -159,7 +159,7 @@ function severalIn(expr: Expr, columns: Columns): ExprProblem[] {
 }
 
 /** The functions of a formula, for a message. */
-const AGGREGATES: ReadonlySet<string> = new Set(['sum', 'average', 'count', 'count_different'])
+const AGGREGATES: ReadonlySet<string> = new Set(['sum', 'average', 'median', 'percentile', 'count', 'count_different'])
 
 /**
  * A condition is read by everybody who reads the package. So a column with personal data is compared with the person who asks, or asked

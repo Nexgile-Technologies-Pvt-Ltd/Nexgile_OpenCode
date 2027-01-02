@@ -2,7 +2,7 @@
  * Formulas and conditions of the map as trees: made, joined, and written as text. A column is named by its table and its field, so that a formula over
  * two tables is noticed. `write` leaves the table out.
  */
-import { isKeptWord, parseExpression, type CompareOp, type Expr } from '@nexgile/agent-spec/expr'
+import { isKeptWord, parseExact, parseExpression, type CompareOp, type Expr, type Share } from '@nexgile/agent-spec/expr'
 import { Untold } from './why.ts'
 
 const NOWHERE = { from: 0, to: 0 }
@@ -56,6 +56,18 @@ export const text = (value: string): Expr => ({ kind: 'literal', type: 'text', v
 export const day = (value: string): Expr => ({ kind: 'literal', type: 'date', value, ...NOWHERE })
 export const yes = (value: boolean): Expr => ({ kind: 'literal', type: 'boolean', value, ...NOWHERE })
 export const call = (name: string, ...args: Expr[]): Expr => measured({ kind: 'call', name, args, ...NOWHERE })
+/** The same function over another value and other conditions. */
+export const withValue = (expr: Extract<Expr, { kind: 'call' }>, value: Expr, rest: readonly Expr[]): Expr => measured({ ...expr, args: [value, ...rest] })
+/** The value below which this share of all lies, `0.5` for the one in the middle. It is written as `median` or `percentile`. */
+export const placeAmong = (share: Share, value: Expr, when: Expr): Expr => measured({ kind: 'call', name: 'percentile', args: [value, ...(isYes(when, true) ? [] : [when])], share, ...NOWHERE })
+/** What another language says of a share: `0.9`, and for the largest first what is left of it. Null: a formula has no such place. */
+export function shareOf(text: string, isLargestFirst = false): Share | null {
+  const value = number(text)
+  const at = value?.kind === 'literal' && value.type === 'decimal' ? parseExact(value.value) : null
+  if (at === null || at.digits > 6 || at.num <= 0n || at.num >= at.den) return null
+  const own = isLargestFirst ? 1 - Number(text) : Number(text)
+  return { at: own.toFixed(at.digits), isOne: false }
+}
 export const compare = (op: CompareOp, left: Expr, right: Expr): Expr => measured({ kind: 'compare', op, left, right, ...NOWHERE })
 export const missing = (of: Expr): Expr => call('is_missing', of)
 
@@ -197,7 +209,7 @@ const bares = new WeakMap<Expr, string>()
 export function bare(expr: Expr): string {
   const known = bares.get(expr)
   if (known !== undefined) return known
-  const own = expr.kind === 'literal' ? [expr.type, expr.value] : expr.kind === 'reference' ? [expr.reference] : expr.kind === 'call' ? [expr.name, ('over' in expr && expr.over) || null] : 'op' in expr ? [expr.op] : []
+  const own = expr.kind === 'literal' ? [expr.type, expr.value] : expr.kind === 'reference' ? [expr.reference] : expr.kind === 'call' ? [expr.name, ('over' in expr && expr.over) || null, ...(expr.share ? [Number(expr.share.at)] : [])] : 'op' in expr ? [expr.op] : []
   const said = `${expr.kind}${JSON.stringify(own)}(${insideOf(expr).map(bare).join(',')})`
   bares.set(expr, said)
   return said
@@ -231,7 +243,11 @@ export function write(expr: Expr, nameOf: (name: ColumnName) => string = ({ fiel
       // "a or b and c" is right, and nobody reads it right
       case 'logic': return [`${inside(part.left, part.left.kind === 'logic' && part.left.op === part.op ? TIGHT[part.op] : TIGHT.not)} ${part.op} ${inside(part.right, TIGHT.not)}`, TIGHT[part.op]]
       case 'math': return [`${inside(part.left, TIGHT[part.op])} ${part.op} ${inside(part.right, TIGHT[part.op] + 1)}`, TIGHT[part.op]]
-      case 'call': return [`${part.name}(${part.args.map((arg) => inside(arg, 0)).join(', ')})`, TIGHT.one]
+      case 'call': {
+        const [value, ...others] = part.args.map((arg) => inside(arg, 0))
+        const said = part.share === undefined ? [part.name] : Number(part.share.at) === 0.5 ? ['median'] : ['percentile', part.share.at]
+        return [`${said[0]}(${[...(value === undefined ? [] : [value]), ...said.slice(1), ...others].join(', ')})`, TIGHT.one]
+      }
     }
   }
   return inside(expr, 0)

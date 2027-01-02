@@ -70,13 +70,21 @@ export function worthOf({ formula, where }: NumberOfMap, all: readonly Row[], co
         return expr.op === '+' ? a + b : expr.op === '-' ? a - b : expr.op === '*' ? a * b : b === 0 ? null : a / b
       }
       case 'call': {
-        const condition = expr.args[expr.name === 'count' ? 0 : 1]
+        const place = expr.name === 'median' ? 0.5 : expr.name === 'percentile' ? outside(expr.args[1]!)! : null
+        const condition = expr.args[expr.name === 'count' ? 0 : expr.name === 'percentile' ? 2 : 1]
         const fitting = condition ? rows.filter((row) => valueIn(condition, row, columnOf) === true) : rows
         if (expr.name === 'count') return fitting.length
         const values = fitting.map((row) => valueIn(expr.args[0]!, row, columnOf)).filter((value) => value !== null)
         if (expr.name === 'count_different') return new Set(values).size
         const numbers = values.map(Number)
         const sum = numbers.reduce((before, value) => before + value, 0)
+        if (place !== null) {
+          if (numbers.length === 0) return null
+          const inOrder = numbers.sort((a, b) => a - b)
+          const at = place * (inOrder.length - 1)
+          const [low, high] = [inOrder[Math.floor(at)]!, inOrder[Math.ceil(at)]!]
+          return low + (high - low) * (at - Math.floor(at))
+        }
         switch (expr.name) {
           case 'sum': return sum
           case 'average': return numbers.length === 0 ? null : sum / numbers.length

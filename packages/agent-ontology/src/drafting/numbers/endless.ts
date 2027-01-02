@@ -26,7 +26,7 @@ export function lengthsIn(said: SaidNumber): Length[] {
   })
   return [...new Map(all.map((one) => [one.longest.formula, one])).values()]
 }
-const OVER_ROWS: ReadonlySet<string> = new Set(['sum', 'average', 'min', 'max'])
+const OVER_ROWS: ReadonlySet<string> = new Set(['sum', 'average', 'median', 'percentile', 'min', 'max'])
 const TODAY = 'today()'
 const nameIn = (expr: Expr): string | null => (expr.kind === 'call' && expr.name === 'today' ? TODAY : columnIn(expr))
 

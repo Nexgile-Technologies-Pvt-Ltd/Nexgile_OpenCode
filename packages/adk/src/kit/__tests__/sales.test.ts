@@ -58,6 +58,8 @@ test('conditions and formulas in code become the texts of the format, with the b
     number('n2', { object: () => order, formula: ({ row, count }) => count(row.shipped.atMost(row.promised)).times(100).dividedBy(count()), ...FROM }),
     number('n3', { object: order, formula: ({ row, largest, smallest }) => largest(row.net).minus(smallest(row.net, row.region.is('DE'))), ...FROM }),
     number('n4', { object: order, formula: ({ row, countDifferent }) => countDifferent(row.rep), where: ({ row }) => row.net.above('0.5'), ...FROM }),
+    number('n6', { object: order, formula: ({ row, median, average }) => median(daysBetween(row.ordered, row.shipped), row.region.is('DE')).minus(average(daysBetween(row.ordered, row.shipped))), ...FROM }),
+    number('n7', { object: order, formula: ({ row, percentile }) => percentile(row.net, '0.9').plus(percentile(row.net, '0.25', row.region.is('DE'))), ...FROM }),
     number('n5', { object: order, formula: ({ row, sum }) => sum(workingDaysBetween(row.ordered, row.shipped)), where: ({ row }) => workingDaysBetween(row.ordered, row.shipped, 'Day in "the shop"').above(2), ...FROM }),
   ]
   const { numbers } = modelOf(...formulas)
@@ -65,6 +67,8 @@ test('conditions and formulas in code become the texts of the format, with the b
     'average(days_between(ordered, shipped))', 'count(shipped <= promised) * 100 / count()', 'max(net) - min(net, region == "DE")', 'count_different(rep)', 'sum(working_days_between(ordered, shipped))',
   ])
   expect(numbers.n4!.where).toBe('net > 0.5')
+  expect([numbers.n6!.formula, numbers.n7!.formula]).toEqual(['median(days_between(ordered, shipped), region == "DE") - average(days_between(ordered, shipped))', 'percentile(net, 0.9) + percentile(net, 0.25, region == "DE")'])
+  for (const share of ['90', '0', '1', '.25', '1.5', '-0.5', 'nine']) expect(() => modelOf(number('n8', { object: order, formula: ({ row, percentile }) => percentile(row.net, share), ...FROM }))).toThrow("'0.9' is the value that 90 of a hundred stay below")
   // where the map has more than one kind of working days, a number names the word
   expect(numbers.n5!.where).toBe('working_days_between(ordered, shipped, "Day in \\"the shop\\"") > 2')
 })

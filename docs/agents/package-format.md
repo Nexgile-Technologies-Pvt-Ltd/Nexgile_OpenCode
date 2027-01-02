@@ -2487,7 +2487,7 @@ approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0
 | --- | --- | --- | --- |
 | `object` | yes, without `thing` | text | The business object over whose rows it is worked out: a file in ontology/objects/ with "questions". |
 | `thing` |  | text | In place of an object: a thing that lies in several sources, a file in ontology/things/. Then the formula names fields of the thing, whichever source has them. |
-| `formula` | yes | text | How it is worked out: sum(net_amount). A name without quotes is a field of the object. There are sum, average, min, max, count and count_different, joined by + - * /. Over a thing, other numbers can stand in it by their names: 1000 * claims / orders. A field of another thing or object has its name in front: sum(invoice.net_amount). |
+| `formula` | yes | text | How it is worked out: sum(net_amount). A name without quotes is a field of the object. There are sum, average, median, percentile, min, max, count and count_different, joined by + - * /: median(hours_open), and percentile(hours_open, 0.9) for how long nine of ten wait at most. Over a thing, other numbers can stand in it by their names: 1000 * claims / orders. A field of another thing or object has its name in front: sum(invoice.net_amount). |
 | `where` |  | text | Which rows count, always: state != "cancelled". Without it, every row counts. |
 | `unit` |  | text | What it is counted in: a currency such as "EUR", "days", "%". |
 | `tax` |  | `included`, `excluded`, `alone` | Whether the tax is in this amount: "included", "excluded", or "alone" for the tax itself. It is only needed where the fields in the formula do not say it, or where the formula adds the tax: sum(net_amount) * 1.19. |
@@ -2506,7 +2506,7 @@ approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0
 
 <!-- end -->
 
-A formula has the functions `sum`, `average`, `min`, `max`, `count` and `count_different`, joined by `+ - * /`. What stands inside one is
+A formula has the functions `sum`, `average`, `median`, `percentile`, `min`, `max`, `count` and `count_different`, joined by `+ - * /`. What stands inside one is
 worked out for each row, and a second value is a condition: `count(shipped_day <= promised_day) / count()`. More in
 [Questions about data](questions.md#a-number-with-one-meaning).
 

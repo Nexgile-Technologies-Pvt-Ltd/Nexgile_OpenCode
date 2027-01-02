@@ -108,6 +108,19 @@ semantic_models:
       - name: middle_total
         agg: median
         expr: total
+      - name: nine_of_ten_totals
+        agg: percentile
+        expr: total
+        agg_params:
+          percentile: 0.9
+          use_discrete_percentile: false
+          use_approximate_percentile: false
+      - name: one_of_the_totals
+        agg: percentile
+        expr: total
+        agg_params:
+          percentile: 0.9
+          use_discrete_percentile: true
       - name: open_balance
         agg: sum
         expr: net
@@ -313,6 +326,13 @@ metrics:
   - name: median_order
     type: simple
     type_params: { measure: middle_total }
+  - name: nine_of_ten_orders
+    type: simple
+    type_params: { measure: nine_of_ten_totals }
+    filter: "{{ Dimension('order__state') }} = 'paid'"
+  - name: one_of_ten_orders
+    type: simple
+    type_params: { measure: one_of_the_totals }
   - name: balance
     type: simple
     type_params: { measure: open_balance }
