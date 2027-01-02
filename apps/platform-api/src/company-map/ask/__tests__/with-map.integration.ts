@@ -348,6 +348,22 @@ describe('a question over two systems', () => {
     }
   })
 
+  test('a list of amounts, asked for as how many rows come back, is no amount: the model hears it, and the card never has a currency beside a count of rows', async () => {
+    const list = (unit: string | null) => withMap({ query: 'SELECT invoice.amount, customer.region FROM invoice JOIN customer ON customer.customer_no = invoice.customer_no', row: 'how_many', unit, no_check: 'One way.' })
+    for (const unit of ['EUR', '€', 'dollars']) {
+      model.reset(first([list(unit)], [withMap({ query: 'SELECT customer.region, sum(invoice.amount) AS cost FROM invoice JOIN customer ON customer.customer_no = invoice.customer_no GROUP BY customer.region', row: 'all', unit: 'EUR', label_column: 'region', no_check: 'One way.' })]))
+      const { card } = (await ask(`What did we write on invoices in ${unit}, by region?`)).answer!
+      expect(told()).toContain(`is how many rows come back, and that is ${INVOICES.length.toLocaleString('en')} and no amount in ${unit}.`)
+      expect([model.asked.length, card!.points!.labels.length > 1]).toEqual([2, true])
+    }
+    // it stays with it
+    model.reset(first([list('EUR')], [list('EUR')], [['cannot_answer', { reasons: [{ why: 'missing', of: null }], closest: [] }]]))
+    expect((await ask('What did we write on invoices, in each region?')).answer!.result).toBe('none')
+    // and who means how many there are gets that, without a currency
+    model.reset(first([list('EUR')], [list('invoices')]))
+    expect((await ask('How many invoices did we write, in euros?')).answer!.card).toMatchObject({ value: String(INVOICES.length), unit: 'invoices' })
+  })
+
   test('how many things fit, when the query counts them itself: the number is the one it counted, and not that there is one row', async () => {
     const owes = new Map<number, number>()
     for (const { customer, cents } of INVOICES) owes.set(customer, (owes.get(customer) ?? 0) + cents)

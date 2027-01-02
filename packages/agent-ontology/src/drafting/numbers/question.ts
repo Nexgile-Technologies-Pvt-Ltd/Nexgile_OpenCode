@@ -188,6 +188,12 @@ export function numbersQuestions(given: NumbersGiven): NumbersQuestion[] {
   })
 }
 
+/** The same question once more, for a model that gave none at all: of eleven tables of a company, asked twelve times, a good one said twice that there is nothing to count (#2519). */
+export const noneYet = `You said:
+{"numbers":[]}
+
+These tables are in use, so people count what is in them. Give "numbers" once more. Go through the tables one by one: how many there are of what stands in it, what they are worth together where it has an amount, how many of them are still open where it says so, and how long something takes where it has two days. Leave out what is counted already. Give an empty list only when none of these tables can give one.`
+
 /** The same question once more, for what it forgot: a model gives the numbers that stand in its sentences, and few of those that a table can give beside them. */
 export const moreBeside = (taken: readonly { id: string; title: string }[]): string =>
   `These numbers are there already:\n${taken.map(({ id, title }) => `${nameOfId(id)}: ${title}`).join('\n')}\n\nGive "numbers" once more, only those that are missing and that people of this company ask for. Go through the tables one by one, and through the sentences that none of them rests on. What is missing most often: how long something takes on average, from one day to another day of the same row; which share of what was paid, sent back or delivered was late or on time; what something is worth on average; what was won or lost; and a number that is made of two that are there, such as complaints for every 1,000 lessons or how much of a plan was reached. Everything else holds as before. Leave "numbers" empty when nothing is missing.`

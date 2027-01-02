@@ -81,6 +81,8 @@ export type MapAnswered =
 
 const wayTitle = (title: string): string => `${title.slice(0, DATA_LIMITS.titleChars - 14)} (second way)`
 const TOO_MANY = `More than ${DATA_LIMITS.rowsMax.toLocaleString('en')} rows come back, or the query has a LIMIT or a CASE, so how many come back says nothing. Let the query give one row for each thing that fits, or count them with count(*).`
+/** "Workshop costs by branch", answered with a list of 2,021 jobs and `how_many`, was €2,021 (#2519). */
+const ROWS_ARE_NO_AMOUNT = (unit: string, rows: number): string => `With row: how_many the number is how many rows come back, and that is ${rows.toLocaleString('en')} and no amount in ${unit}. When an amount was asked for, add it up with sum(…), with GROUP BY for each one that was asked for, and say which row has it, or all. When you mean how many there are, say no currency as the unit.`
 const LOST = 'The question was asked, and its answer was lost on the way. Ask once more.'
 
 /** One small question with the names of the map, whose rows a model looks at. */
@@ -109,6 +111,7 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   for (const one of [asked, checked]) if (one && one.question.state !== 'ok') return { ...noNumber(one), ...(one === checked && { isOfCheck: true as const }) }
   if (asked.answer === null || (checked && checked.answer === null)) return { no: { why: 'away', message: LOST }, isForModel: false }
 
+  if (isCount && look.unit !== null && isInCurrency(look.unit)) return { no: { why: 'other', message: ROWS_ARE_NO_AMOUNT(look.unit, asked.answer.rows.length) }, isForModel: true }
   if (isNoCount(asked, isCount)) return { no: { why: 'other', message: TOO_MANY }, isForModel: true }
   if (checked && isNoCount(checked, other?.isCount)) return { no: { why: 'other', message: TOO_MANY }, isForModel: true, isOfCheck: true }
   const stands = await whatStandsThere(env, asking, { query: asked.question.question, asking: look.question, notes: asked.answer.notes, seen }, (small) => lookInMap(env, asking, { title: `${title} (what stands there)`, query: small }, signal))
