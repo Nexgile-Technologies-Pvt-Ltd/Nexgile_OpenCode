@@ -9,6 +9,7 @@ import { programKey, type ScreenEntry, type SeenScreen } from '@nexgile/spec-mod
 import { leaveLine } from '../../modules/runners/line/store.ts'
 import { sessionSubject } from '../../modules/runners/line/work.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 const textArray = (values: readonly string[]) => `{${values.map((v) => `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`).join(',')}}`
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -52,7 +53,7 @@ export async function programsOf(tx: OrgTx, projectId: string): Promise<ProgramH
            (select count(*)::int from lost_program_notes n where n.org_id = p.org_id and n.program_id = p.id and n.kind = 'question' and n.done_at is null) as questions,
            exists (select 1 from lost_program_sessions r where r.org_id = p.org_id and r.program_id = p.id and r.status in ('queued', 'running')) as running,
            exists (select 1 from spec_documents d where d.org_id = p.org_id and d.id = p.document_id and d.deleted_at is null) as "documentLive"
-    from lost_programs p where p.org_id = ${tx.orgId} and p.project_id = ${projectId} order by lower(p.name), p.id`
+    from lost_programs p where p.org_id = ${tx.orgId} and p.project_id = ${projectId} order by ${nameOrder(tx, tx.fragment`p.name`)}, p.id`
 }
 
 export async function findProgram(tx: OrgTx, projectId: string, id: string, lock = false): Promise<ProgramRow | null> {

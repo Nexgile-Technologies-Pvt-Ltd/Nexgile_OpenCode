@@ -10,6 +10,7 @@ import type { PublishTarget, PublishTargetInProject, PublishTargetKind, PublishT
 import type { ConnectionCredential } from '../../knowledge/connections/kinds.ts'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../../notifications/email-data.ts'
 import type { TargetConfig } from './check.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 const LABEL = 'publish-target'
 
@@ -57,7 +58,7 @@ export async function listTargets(tx: OrgTx, id: string | null = null): Promise<
   return tx.named('specs.publishing.targets')<TargetRow>`
     select t.id, t.kind, t.name, t.config, t.credential_expires_at as "credentialExpiresAt", t.problem, t.elsewhere, t.last_checked_at as "lastCheckedAt", t.created_at as "createdAt",
       (select count(*) from publish_projects p where p.org_id = t.org_id and p.target_id = t.id)::int as projects
-    from publish_targets t where t.org_id = ${tx.orgId} and (${id}::uuid is null or t.id = ${id}::uuid) order by lower(t.name), t.id`
+    from publish_targets t where t.org_id = ${tx.orgId} and (${id}::uuid is null or t.id = ${id}::uuid) order by ${nameOrder(tx, tx.fragment`t.name`)}, t.id`
 }
 
 export const findTarget = async (tx: OrgTx, id: string): Promise<TargetRow | null> => (await listTargets(tx, id))[0] ?? null

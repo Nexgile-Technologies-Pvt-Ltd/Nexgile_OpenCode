@@ -18,6 +18,7 @@ import { testsProblem, type TestsProblem } from './errors'
 import { labelsOfPage } from './model'
 import { CaseStatusBadge, FIELD, LabelChips, TestsProblemNotice } from './parts'
 import { selectAllOf } from './runs-model'
+import { compareNames } from '../by-name'
 
 const SEARCH_SETTLE_MS = 300
 
@@ -66,7 +67,7 @@ export function CasePickerView(props: CasePickerViewProps) {
   const { state, selected, inRun } = props
   // by number, whatever order the pages came in (they are read grouped by status, for the counts)
   const shown = state.items.filter((c) => c.status !== 'deprecated').sort((a, b) => a.number - b.number)
-  const labels = [...props.labels].sort((a, b) => a[1].localeCompare(b[1]))
+  const labels = [...props.labels].sort((a, b) => compareNames(a[1], b[1]))
   const full = selected.size >= TEST_RUN_LIMITS.executionsPerRun
   return (
     <fieldset className="flex min-w-0 flex-col gap-2" data-case-picker="">

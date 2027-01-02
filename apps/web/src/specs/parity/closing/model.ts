@@ -25,6 +25,7 @@ import { codeOf, detailsOf, reasonOf } from '../../../shell/errors'
 import { isPickTooLarge, pickedType } from '../../editor/attachments/picked'
 import { specsProblem } from '../../specs-errors'
 import type { ParityProblem } from '../model'
+import { compareNames } from '../../by-name'
 
 export const KIND_KEYS = {
   data_keep: 'specs.closing.kind.dataKeep',
@@ -68,7 +69,7 @@ export const dateStateOf = (d: Pick<ClosingDate, 'due' | 'doneOn' | 'waitsForSec
 /** What has to be done first: what is due, then what waits for a second person, what comes later, and what is done. */
 const ORDER: readonly DateState[] = ['due', 'second', 'later', 'done']
 export const inOrder = (dates: readonly ClosingDate[]): readonly ClosingDate[] =>
-  [...dates].sort((a, b) => ORDER.indexOf(dateStateOf(a)) - ORDER.indexOf(dateStateOf(b)) || a.dueOn.localeCompare(b.dueOn) || a.name.localeCompare(b.name))
+  [...dates].sort((a, b) => ORDER.indexOf(dateStateOf(a)) - ORDER.indexOf(dateStateOf(b)) || a.dueOn.localeCompare(b.dueOn) || compareNames(a.name, b.name))
 
 /** The day a person has, as the API takes it. */
 export const dayOf = (at: Date): string => [at.getFullYear(), String(at.getMonth() + 1).padStart(2, '0'), String(at.getDate()).padStart(2, '0')].join('-')

@@ -38,6 +38,7 @@ import { API_SOURCE } from '../source-kind.ts'
 import { getSource, recordSource } from '../sources.ts'
 import { SOURCE_PREVIEW } from '../sync-preview.ts'
 import { refuseOverwriting } from '../../http/meanwhile.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 const iso = (d: Date) => d.toISOString()
 const ids = (list: readonly string[] | undefined): string[] => [...new Set((list ?? []).map((id) => id.toLowerCase()))]
@@ -62,7 +63,7 @@ async function projectsOf(tx: OrgTx, sourceId: string): Promise<KnowledgeSharedP
     select p.id, p.key, p.name, p.archived_at is not null as archived, g.shared_at as "sharedAt"
     from knowledge_source_projects g join spec_projects p on p.org_id = g.org_id and p.id = g.project_id
     where g.org_id = ${tx.orgId} and g.source_id = ${sourceId}
-    order by lower(p.name), p.id`
+    order by ${nameOrder(tx, tx.fragment`p.name`)}, p.id`
   return rows.map((r) => ({ ...r, sharedAt: iso(r.sharedAt) }))
 }
 
@@ -132,7 +133,7 @@ export async function sourcesSharedWith(tx: OrgTx, projectId: string): Promise<K
     from knowledge_source_projects g join knowledge_sources s on s.org_id = g.org_id and s.id = g.source_id and s.shared
       left join knowledge_connections c on c.org_id = s.org_id and c.id = s.connection_id
     where g.org_id = ${tx.orgId} and g.project_id = ${projectId} and s.state <> ${SOURCE_BEING_REMOVED}
-    order by lower(s.name), s.id`
+    order by ${nameOrder(tx, tx.fragment`s.name`)}, s.id`
   return rows.map((r) => ({ ...r, fileCount: Number(r.fileCount), syncedAt: r.syncedAt ? iso(r.syncedAt) : null }))
 }
 

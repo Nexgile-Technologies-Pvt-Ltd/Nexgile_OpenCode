@@ -12,6 +12,7 @@ import { ApiError } from '../../http/errors.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { API_SOURCE } from '../source-kind.ts'
 import { NOT_READ_YET } from './store.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 /** It has readers at the source, and none of them is here; `NOBODY_CHOSEN`: an Admin chose people, and none is here any more. */
 export const NOBODY_HERE = 'nobody_here'
@@ -101,7 +102,7 @@ export async function unreadFiles(tx: OrgTx): Promise<KnowledgeUnreadFiles> {
     source.reasons.push({ reason, files: Number(files) })
     sources.set(id, source)
   }
-  const all = [...sources.values()].sort((a, b) => b.files - a.files || (a.name < b.name ? -1 : a.name > b.name ? 1 : a.id < b.id ? -1 : 1))
+  const all = [...sources.values()].sort((a, b) => b.files - a.files || compareNames(a.name, b.name) || (a.id < b.id ? -1 : 1))
   for (const { reasons } of all) reasons.sort((a, b) => b.files - a.files || (a.reason < b.reason ? -1 : 1))
   return { files: all.reduce((n, s) => n + s.files, 0), sourceCount: all.length, sources: all.slice(0, SOURCES_SHOWN) }
 }

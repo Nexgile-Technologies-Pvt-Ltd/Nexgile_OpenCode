@@ -16,6 +16,7 @@ import { personLabel } from '../org-people'
 import { orgKnowledgePath } from '../paths'
 import { LEVEL_KEYS, ownerWords, standardsProblem, type StandardsProblem } from './model'
 import { RuleLine } from './parts'
+import { compareNames } from '../by-name'
 
 type Client = Pick<PlatformClient, 'call'>
 
@@ -31,7 +32,7 @@ export async function loadKnowledgeFiles(client: Client, orgId: string): Promise
     if (!answer.nextCursor) break
     cursor = answer.nextCursor
   }
-  return files.sort((a, b) => a.name.localeCompare(b.name))
+  return files.sort((a, b) => compareNames(a.name, b.name))
 }
 
 function useSaving(run: () => Promise<void>) {

@@ -29,6 +29,7 @@ import { itemResource, linkJson, linksOf, requireItem } from '../work-items/reco
 import { enqueueBackfill } from './pr-sync.ts'
 import { runVideoSettingsOf } from '../../handoff/films/settings.ts'
 import { prSyncSettingsOf, type PrSyncSettings } from './status-rules.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 type R = typeof SPECS_PRS_ROUTES
 
@@ -85,7 +86,7 @@ export async function projectSettingsJson(tx: OrgTx, projectId: string, settings
       left join git_installations i on i.org_id = r.org_id and i.id = r.installation_id
       left join git_token_credentials t on t.org_id = r.org_id and t.installation_id = r.installation_id
       where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.provider <> 'import'
-      order by lower(r.full_name), c.id
+      order by ${nameOrder(tx, tx.fragment`r.full_name`)}, c.id
       limit ${PROJECT_REPOSITORIES_MAX}`
   const deliveries = await tx.named('specs.pr_sync.last_delivery')<{ at: Date | null }>`
       select max(d.received_at) as at

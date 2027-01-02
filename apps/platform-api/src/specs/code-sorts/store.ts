@@ -8,6 +8,7 @@ import { textArray } from '../../modules/oauth/clients.ts'
 import { repositoryUrlSql } from '../code-imports/address.ts'
 import type { CodeRepositoryAddress } from '../rule-evidence/rows.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 export interface SortRow {
   id: string
@@ -170,7 +171,7 @@ export async function insertRepositories(tx: OrgTx, sort: Pick<SortRow, 'id' | '
 export async function repositoriesOf(tx: OrgTx, sortIds: readonly string[]): Promise<RepositoryRow[]> {
   if (sortIds.length === 0) return []
   return tx.named('specs.code_sorts.repositories')<RepositoryRow>`
-    select ${REPOSITORY(tx)} where x.org_id = ${tx.orgId} and x.sort_id = any(${uuidArray(sortIds)}::uuid[]) order by lower(g.full_name), x.id`
+    select ${REPOSITORY(tx)} where x.org_id = ${tx.orgId} and x.sort_id = any(${uuidArray(sortIds)}::uuid[]) order by ${nameOrder(tx, tx.fragment`g.full_name`)}, x.id`
 }
 
 export async function readRepository(tx: OrgTx, id: string): Promise<RepositoryRow | null> {
@@ -312,7 +313,7 @@ export async function writePieces(tx: OrgTx, sort: { sortId: string; projectId: 
 
 /** The pieces of a repository whose files have them no more. */
 export async function loosePieces(tx: OrgTx, sortRepositoryId: string): Promise<PieceRow[]> {
-  return tx.named('specs.code_sorts.loose')<PieceRow>`select ${PIECE(tx)} from code_sort_pieces p where p.org_id = ${tx.orgId} and p.sort_repository_id = ${sortRepositoryId} and p.file_id is null order by p.name, p.id`
+  return tx.named('specs.code_sorts.loose')<PieceRow>`select ${PIECE(tx)} from code_sort_pieces p where p.org_id = ${tx.orgId} and p.sort_repository_id = ${sortRepositoryId} and p.file_id is null order by ${nameOrder(tx, tx.fragment`p.name`)}, p.id`
 }
 
 export async function deleteLoose(tx: OrgTx, sortRepositoryId: string): Promise<void> {

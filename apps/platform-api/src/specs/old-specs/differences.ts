@@ -39,6 +39,7 @@ import { uuidArray } from '../work-items/rules.ts'
 import { addressesOf, NOWHERE } from './addresses.ts'
 import { bySentence, standOf, type Decided, type ExpertAnswer, type NowSide, type PointOfDifference, type Sides } from './known.ts'
 import type { CodePlace, PlanRow } from './store.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 const L = OLD_SPEC_DIFFERENCE_LIMITS
 
@@ -204,7 +205,7 @@ async function aboutWhich(tx: OrgTx, listed: readonly Difference[]): Promise<{ d
   const counts = Map.groupBy(listed, (d) => (d.documentId && titles.has(d.documentId) ? d.documentId : null))
   const named = [...titles.values()]
     .map((d) => ({ document: { id: d.id, title: d.title, specTitle: d.specTitle }, count: counts.get(d.id)!.length }))
-    .toSorted((a, b) => b.count - a.count || (a.document.title < b.document.title ? -1 : a.document.title > b.document.title ? 1 : a.document.id < b.document.id ? -1 : 1))
+    .toSorted((a, b) => b.count - a.count || compareNames(a.document.title, b.document.title) || (a.document.id < b.document.id ? -1 : 1))
   const none = counts.get(null)?.length ?? 0
   return { documents: [...named.slice(0, L.documents), ...(none > 0 ? [{ document: null, count: none }] : [])], titles }
 }

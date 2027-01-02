@@ -10,6 +10,7 @@ import { foundByWords, QUESTION_CHARS, wordStems } from '../../feedback/verdict-
 import { readFolders } from '../folders/store.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { statementsOf, type Statement } from './edits.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 export interface Page {
   documentId: string
@@ -110,5 +111,5 @@ export async function placesFor(tx: OrgTx, projectId: string, words: string): Pr
     pages.push(page)
   }
   const shown = new Set(pages.map((p) => p.documentId))
-  return { pages, others: all.filter((p) => !shown.has(p.documentId)), folders: folders.map((f) => folderPath(folders, f.id).map((x) => x.name)).sort((a, b) => a.join('\n').localeCompare(b.join('\n'), 'en')) }
+  return { pages, others: all.filter((p) => !shown.has(p.documentId)), folders: folders.map((f) => folderPath(folders, f.id).map((x) => x.name)).sort((a, b) => compareNames(a.join('\n'), b.join('\n'))) }
 }

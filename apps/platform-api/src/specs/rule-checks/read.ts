@@ -28,6 +28,7 @@ import { checkableRules, HOLDS, type CheckableRule } from '../rule-certainty.ts'
 import { samplesToGrade } from '../rule-samples/store.ts'
 import { verdictOf, type Said } from './settle.ts'
 import { answeredBy, answersOf, checksById, checksOfRules, confirmersOf, countAnswered, mayAnswer, noCounts, waitingCounts, waitingFor, type AnswerRow, type CheckRow } from './store.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 const L = RULE_CHECK_LIMITS
 
@@ -173,7 +174,7 @@ export async function sendableAreas(tx: OrgTx, project: SpecsProjectRef, ownersO
   for (const c of checks) if (waits(c)) asked.set(c.documentId, (asked.get(c.documentId) ?? new Set()).add(c.ruleId))
   return {
     areas: order.features.map((f) => ({ feature: featureJson(f), parentId: f.treeParentId, level: f.level, counts: countRules(states.get(f.id) ?? []), waiting: asked.get(f.id)?.size ?? 0, proposed: proposed.get(f.id) ?? [] })),
-    people: people.map((p) => ({ id: p.id, name: p.name, role: p.role, waiting: waiting.get(p.id) ?? 0 })).sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '', 'en') || (a.id < b.id ? -1 : 1)),
+    people: people.map((p) => ({ id: p.id, name: p.name, role: p.role, waiting: waiting.get(p.id) ?? 0 })).sort((a, b) => compareNames(a.name, b.name) || (a.id < b.id ? -1 : 1)),
   }
 }
 
@@ -287,7 +288,7 @@ export async function progressOf(tx: OrgTx, project: SpecsProjectRef, userId: st
     counts: all,
     people: [...byPerson.values()]
       .map(({ id, name, isOutside, counts }) => ({ id, name, active: id !== null && mayAnswer(people.get(id)), ...(isOutside ? { isOutside } : {}), counts }))
-      .sort((a, b) => b.counts.waiting - a.counts.waiting || (a.name ?? '').localeCompare(b.name ?? '', 'en') || ((a.id ?? '') < (b.id ?? '') ? -1 : 1)),
+      .sort((a, b) => b.counts.waiting - a.counts.waiting || compareNames(a.name, b.name) || ((a.id ?? '') < (b.id ?? '') ? -1 : 1)),
     areas: order.features.flatMap((f) => (byArea.has(f.id) ? [{ feature: featureJson(f), ...byArea.get(f.id)! }] : [])),
     attention: { nobody: count((r) => r.nobody), wrong: count((r) => r.wrong), disagree: count((r) => r.disagree) },
   }

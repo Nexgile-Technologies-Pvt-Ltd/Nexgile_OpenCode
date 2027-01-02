@@ -4,6 +4,7 @@ import type { Tx } from '@nexgile/db'
 import { acrossTheirOrganisations, memberMayAcross } from '../../authz/own-roles.ts'
 import { TRY_CODE } from './code.ts'
 import type { Look } from './plan.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 export interface Going {
   id: string
@@ -69,7 +70,7 @@ export async function keepStep(tx: Tx, o: { orgId: string; tryId: string; step: 
 export const organizationsOf = (tx: Tx, ids: readonly string[], limit: number): Promise<TryOrganization[]> =>
   ids.length === 0
     ? Promise.resolve([])
-    : tx.named('specs.connection_tries.organizations')<TryOrganization>`select id, slug::text as slug, name::text as name from organizations where id = any(${ids}::uuid[]) and deleted_at is null order by lower(name), id limit ${limit}`
+    : tx.named('specs.connection_tries.organizations')<TryOrganization>`select id, slug::text as slug, name::text as name from organizations where id = any(${ids}::uuid[]) and deleted_at is null order by ${nameOrder(tx, tx.fragment`name`)}, id limit ${limit}`
 
 /** Those of them that were not deleted. */
 export async function livingOf(tx: Tx, ids: readonly string[]): Promise<ReadonlySet<string>> {
@@ -82,7 +83,7 @@ export async function organizationsToTryIn(tx: Tx, userId: string, limit: number
   await acrossTheirOrganisations(tx, userId)
   return tx.named('specs.connection_tries.mine')<TryOrganization>`
     select o.id, o.slug::text as slug, o.name::text as name from memberships m join organizations o on o.id = m.org_id
-    where m.user_id = ${userId} and ${memberMayAcross(tx, 'org.update')} and o.deleted_at is null and not o.personal order by lower(o.name), o.id limit ${limit}`
+    where m.user_id = ${userId} and ${memberMayAcross(tx, 'org.update')} and o.deleted_at is null and not o.personal order by ${nameOrder(tx, tx.fragment`o.name`)}, o.id limit ${limit}`
 }
 
 export const nameOf = async (tx: Tx, userId: string | null): Promise<string | null> => {

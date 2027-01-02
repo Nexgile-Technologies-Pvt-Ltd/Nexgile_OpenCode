@@ -42,6 +42,7 @@ import { asksByName } from './names.ts'
 import { isKept, statusOf } from '../tree/deletions.ts'
 import { refuseOverwriting } from '../../http/meanwhile.ts'
 import { LABEL_REASON, RULE_OF } from './read.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 interface LabelRow {
   id: string
@@ -117,7 +118,7 @@ export async function listLabels(tx: OrgTx, who: { decides: boolean; hosted: boo
   const files = who.decides ? await filesOf(tx) : null
   const names = who.decides ? await seenAs(tx) : new Map<string, string>()
   const connections = who.decides
-    ? await tx.named('knowledge.labels.connections')<{ id: string; name: string }>`select id, left(name, 200) as name from org_ai_connections where org_id = ${tx.orgId} order by lower(name), id`
+    ? await tx.named('knowledge.labels.connections')<{ id: string; name: string }>`select id, left(name, 200) as name from org_ai_connections where org_id = ${tx.orgId} order by ${nameOrder(tx, tx.fragment`name`)}, id`
     : []
   return {
     labels: rows.map((r) => ({ ...labelJson(r, files && (files.get(r.id) ?? 0)), ...(names.has(r.id) ? { seenAs: names.get(r.id)! } : {}) })),

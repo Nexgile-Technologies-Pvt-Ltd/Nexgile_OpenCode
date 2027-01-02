@@ -20,6 +20,7 @@ import { asOneSystem, FILE_BYTES, filesToRead, joined, partsOfRepository, type F
 import { asPeopleCallThem } from './names.ts'
 import { withoutIdleStandIns } from './reached.ts'
 import { withSharedFolders } from './shared.ts'
+import { compareNames } from '../../../text-search/name-order.ts'
 
 export interface PartsRead {
   parts: FoundPart[]
@@ -119,7 +120,7 @@ export async function readParts(env: PartsEnv, orgId: string, repositories: read
     })),
   )
   const read = all.filter((r) => r !== null)
-  notRead.sort((a, b) => (a.repository.fullName < b.repository.fullName ? -1 : 1))
+  notRead.sort((a, b) => compareNames(a.repository.fullName, b.repository.fullName))
   const found = read.flatMap((r) => r.found.parts)
   if (!o.deep) return { parts: joined(found), read: read.length, notRead, broken: [] }
 

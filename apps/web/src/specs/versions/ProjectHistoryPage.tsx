@@ -18,7 +18,7 @@ import { currentPath, navigateShell, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { peopleOf } from '../areas/model'
 import { projectAllows } from '../permissions'
-import { byTitle } from '../by-name'
+import { byTitle, compareNames } from '../by-name'
 import type { ActivityLookup } from '../components/ActivityList'
 import { linkedSettings } from '../components/activity-place'
 import { NotRead, useChoices } from '../components/choices'
@@ -166,7 +166,7 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
     setNamesRound((n) => n + 1)
     if (specs.error !== null) void specsStore.refresh()
   }
-  const documentChoices = [...documents.values()].filter((d) => !filters.specId || d.specId === filters.specId).sort((a, b) => a.label.localeCompare(b.label))
+  const documentChoices = [...documents.values()].filter((d) => !filters.specId || d.specId === filters.specId).sort((a, b) => compareNames(a.label, b.label))
   const skillChoices = documentChoices.filter((d) => d.skill)
   const groups = shows === 'versions' && page.status === 'ready' ? historyGroups(page.items) : []
   const set = (change: Partial<TimelineFilters>) => navigateShell(`${currentPath()}${searchOfVersions({ ...filters, ...change })}`, { replace: true })

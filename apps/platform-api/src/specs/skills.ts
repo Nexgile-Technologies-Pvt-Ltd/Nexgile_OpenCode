@@ -50,6 +50,7 @@ import { changedCopies } from './skill-uses/changed.ts'
 import { projectSkillUses, skillUses } from './skill-uses/read.ts'
 import { isProtectedSkill } from './writing-rules.ts'
 import { askBeforeSending, askEnv } from './restricted/ways-out.ts'
+import { compareNames } from '../text-search/name-order.ts'
 
 /** Characters of a description the list answers with (the front matter may hold more, which the checks say). */
 const DESCRIPTION_MAX_CHARS = 4096
@@ -107,7 +108,7 @@ export async function listSkills(tx: OrgTx, projectId: string, libraryOn = false
   const rows = await listProjectDocs(tx, projectId, 'skill')
   const order = new Map<string, number>(SKILL_CATEGORIES.map((c, i) => [c, i]))
   const view = await libraryViews(tx, rows, libraryOn)
-  return rows.map((d) => skillSummary(d, view(d))).sort((a, b) => (order.get(a.category)! - order.get(b.category)!) || a.title.localeCompare(b.title, 'en') || (a.name < b.name ? -1 : 1))
+  return rows.map((d) => skillSummary(d, view(d))).sort((a, b) => (order.get(a.category)! - order.get(b.category)!) || compareNames(a.title, b.title) || (a.name < b.name ? -1 : 1))
 }
 
 /** EDT-8: rows of the ratings answer at most (skills, deleted ones included, and the row without a skill). */
@@ -150,7 +151,7 @@ export async function skillRatings(tx: OrgTx, projectId: string, month: string):
     const d = byId.get(r.skillId)
     return { skill: { id: r.skillId, name: d?.name ?? null, title: d?.title ?? null, deleted: !d || d.deleted }, up: r.up, down: r.down }
   })
-  items.sort((a, b) => (a.skill === null ? 1 : 0) - (b.skill === null ? 1 : 0) || b.up + b.down - (a.up + a.down) || (a.skill?.title ?? '').localeCompare(b.skill?.title ?? '', 'en') || (a.skill?.id ?? '').localeCompare(b.skill?.id ?? ''))
+  items.sort((a, b) => (a.skill === null ? 1 : 0) - (b.skill === null ? 1 : 0) || b.up + b.down - (a.up + a.down) || compareNames(a.skill?.title, b.skill?.title) || (a.skill?.id ?? '').localeCompare(b.skill?.id ?? ''))
   return { month, items: items.slice(0, RATING_ROWS_MAX), total: { up: totals[0]?.up ?? 0, down: totals[0]?.down ?? 0 } }
 }
 

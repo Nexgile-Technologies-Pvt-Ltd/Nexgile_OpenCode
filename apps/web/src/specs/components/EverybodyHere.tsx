@@ -8,11 +8,12 @@ import * as Menu from '@radix-ui/react-dropdown-menu'
 import { formatNumber } from '../../format'
 import { initialsOf } from '../../initials'
 import type { PageBarPerson } from './PageBar'
+import { compareNames } from '../by-name'
 
 export function EverybodyHere({ people, more, label, title }: { people: readonly PageBarPerson[]; more: number; label: string; title: string }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const list = useRef<HTMLUListElement>(null)
-  const byName = [...people].sort((a, b) => Number(b.self ?? false) - Number(a.self ?? false) || a.name.localeCompare(b.name, i18n.language || 'en'))
+  const byName = [...people].sort((a, b) => Number(b.self ?? false) - Number(a.self ?? false) || compareNames(a.name, b.name))
   return (
     <Menu.Root modal={false}>
       <Menu.Trigger aria-haspopup="dialog" title={title} className="page-bar-more-people" data-everybody-here="">

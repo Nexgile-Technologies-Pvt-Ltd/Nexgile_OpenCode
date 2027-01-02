@@ -23,6 +23,7 @@ import { estimateOf } from './estimate.ts'
 import { asksForLines, hasLines, jobCosts, readCheck, repositoriesOf, ruleRows } from './store.ts'
 import { TRIES, worksByItself } from './work.ts'
 import { holdsWords } from '../../text-search/looked-for.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 const L = RULE_REASON_REVIEW_LIMITS
 
@@ -296,8 +297,8 @@ export async function ruleReasonRows(tx: OrgTx, projectId: string, viewer: Viewe
     select ${STATE_ROW(tx)} from states s
     where (${query.state ?? null}::text is null or s.state = ${query.state ?? null} or (${query.state === 'fits'} and s.state in ('kept', 'reason'))) and (${holdsWords(tx, tx.fragment`concat_ws(' ', s.ref, s.text, s.title)`, query.search)}
         or exists (select 1 from fitting f join pairs p on p.id = f.id join rule_wishes w on w.org_id = p.org_id and w.id = p.wish_id where f.rule_id = s.id and ${holdsWords(tx, tx.fragment`concat_ws(' ', w.name, w.title)`, query.search)}))
-      and (${after === null} or (s.title collate "C", s.document_id, s.position, s.id) > (${after?.title ?? ''}::text collate "C", ${after?.documentId ?? null}::uuid, ${after?.position ?? 0}::int, ${after?.id ?? null}::uuid))
-    order by s.title collate "C", s.document_id, s.position, s.id limit ${most + 1}`
+      and (${after === null} or (${nameOrder(tx, tx.fragment`s.title`)}, s.document_id, s.position, s.id) > (${after?.title ?? ''}::text, ${after?.documentId ?? null}::uuid, ${after?.position ?? 0}::int, ${after?.id ?? null}::uuid))
+    order by ${nameOrder(tx, tx.fragment`s.title`)}, s.document_id, s.position, s.id limit ${most + 1}`
   const page = rows.slice(0, most)
   const last = page.at(-1)
   return { rules: await rowsJson(tx, page, hidden), nextCursor: rows.length > page.length && last ? cursorOf([last.title, last.documentId, last.position, last.id]) : null }
@@ -373,7 +374,7 @@ export async function bestReasons(tx: OrgTx, projectId: string, who: { userId: s
   const [column, ids] = 'ruleIds' in of ? [tx.fragment`s.id`, of.ruleIds] : [tx.fragment`s.document_id`, of.documentIds]
   const rows = await tx.named('specs.rule_reasons.best_of')<StateRow>`
     with ${STATES(tx, projectId, hidden)}
-    select ${STATE_ROW(tx)} from states s where s.state in ('kept', 'reason') and ${column} = any(${uuidArray([...new Set(ids)])}::uuid[]) order by s.title collate "C", s.document_id, s.position, s.id`
+    select ${STATE_ROW(tx)} from states s where s.state in ('kept', 'reason') and ${column} = any(${uuidArray([...new Set(ids)])}::uuid[]) order by ${nameOrder(tx, tx.fragment`s.title`)}, s.document_id, s.position, s.id`
   const pairs = new Map(
     (await tx.named('specs.rule_reasons.best_pairs')<{ id: string; wishId: string; fit: number | null; quote: string | null }>`
       select id, wish_id as "wishId", fit, quote from rule_reason_pairs where org_id = ${tx.orgId} and id = any(${uuidArray(rows.flatMap((r) => r.bestId ?? []))}::uuid[])`).map((p) => [p.id, p]),

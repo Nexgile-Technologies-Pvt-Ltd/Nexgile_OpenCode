@@ -2900,6 +2900,7 @@ The base tables:
   about to get one, and `workspaces_code_index` on the machines that read code for the search. Expand only.
 - `0860_company_map_words.sql` (CMP-8, [when a source changes](company-map-changes.md#when-a-source-writes-its-words-in-another-way)) lets `company_map_key_counts` have a row for an object too, and adds
   `words`: how many of its rows have each word by which a number chooses them, and how many other values the column has. Expand only: a column that may be null, and a wider check.
+- `0861_name_order.sql` (#2528, [writing queries](#writing-queries)) adds the collation `name_order`, in which "Step 2" stands before "Step 10". Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
@@ -3019,6 +3020,12 @@ await db.withOrg(orgId, async (tx) => {
   row by another table holds the row by a statement of its own first (`select … for update`) and looks and writes in the next one, as
   `dropLimits` in `studio/improve/limits-store.ts` does; and whoever changes the other table holds the same row before. `oneAfterTheOther` in
   `test/helpers/at-once.ts` is for the test of such a pair.
+- A list that people read by name has one order, the one in which somebody looks for a name: "Step 2" before "Step 10", whatever is written in capitals, and "Ärger" beside "Arbeit".
+  In a query that is ``order by ${nameOrder(tx, tx.fragment`f.name`)}, f.id``, and for the next page the same on the left side of `>`; a list that code sorts takes `compareNames` (both of
+  `text-search/name-order.ts`), and one that the browser sorts the `compareNames` of `apps/web/src/specs/by-name.ts`. The cursor of a page holds the name as it is, in full. The order is the collation
+  `name_order` of `0861`, which is as fast as `lower(name)`; it needs a PostgreSQL with ICU, as the official packages, images and managed services have it. No index and no unique rule uses it, so that
+  a newer ICU breaks nothing: PostgreSQL may say once in each connection that the collation was made with another version, until `alter collation name_order refresh version`.
+  `scripts/__tests__/name-order.test.ts` finds a list of Specs or of the documents that has an order of its own. Names for a program, such as paths and the short names in an address, keep theirs.
 - `tx.fragment` is the same tagged template without running it: a condition to interpolate into another query of
   the transaction (``const visible = tx.fragment`exists (… where w.user_id = ${userId})` `` then
   ``tx.sql`… where ${visible}` ``). Its values stay bound parameters. PLT-10's activity visibility rules use it.

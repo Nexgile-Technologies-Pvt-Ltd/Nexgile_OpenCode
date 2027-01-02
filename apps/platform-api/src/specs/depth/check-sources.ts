@@ -19,6 +19,7 @@ import { knowledgeFileText } from '../../knowledge/text.ts'
 import type { Written } from '../recovery/new-product.ts'
 import { knowledgeToRead, openSources } from '../recovery/reading-documents.ts'
 import type { CheckedSource } from './check-store.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 /** Characters of the files together, and of what else is shown. */
 const SOURCE_CHARS = 60_000
@@ -101,7 +102,7 @@ export async function sourcesToRead(tx: OrgTx, retriever: KnowledgeRetriever | n
     for (const [id, some] of byFile) add(id, some.map((h) => h.snippet).join('\n\n[…]\n\n'))
   }
   // in an order of their own, so that the same files make the same beginning of a prompt and the same sha
-  chosen.sort((a, b) => a.name.localeCompare(b.name, 'en') || (a.id < b.id ? -1 : 1))
+  chosen.sort((a, b) => compareNames(a.name, b.name) || (a.id < b.id ? -1 : 1))
   const names = new Map<string, number>()
   const nameOnce = (name: string) => {
     const n = (names.get(name) ?? 0) + 1

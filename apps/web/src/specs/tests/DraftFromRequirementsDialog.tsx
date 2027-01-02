@@ -27,6 +27,7 @@ import { statusOf } from '../../shell/errors'
 import { criteriaDocumentOf } from './draft-with-agent'
 import { testsProblem, type TestsProblem } from './errors'
 import { FIELD, LABEL, TestsProblemNotice } from './parts'
+import { compareNames } from '../by-name'
 
 /** A spec the dialog offers, with the document its cases are drafted from. */
 export interface DraftableSpec {
@@ -52,7 +53,7 @@ export function draftableSpecs(specs: readonly { id: string; slug: string; title
       const document = criteriaDocumentOf(s.documents)
       return document ? [{ id: s.id, slug: s.slug, title: s.title, document: { id: document.id, kind: document.kind, title: document.title } }] : []
     })
-    .sort((a, b) => a.title.localeCompare(b.title) || a.slug.localeCompare(b.slug))
+    .sort((a, b) => compareNames(a.title, b.title) || a.slug.localeCompare(b.slug))
 }
 
 interface Load {

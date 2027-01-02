@@ -95,6 +95,7 @@ import { AddingList, Elsewhere } from './adding/AddingList'
 import { isUnsent, SHORT_LIST } from './adding/line'
 import { filesOfDrop } from './adding/pick'
 import type { KnowledgeUploadDeps } from './upload'
+import { compareNames } from '../by-name'
 
 type KnowledgeClient = Pick<PlatformClient, 'call'>
 
@@ -133,7 +134,7 @@ type SearchState = { status: 'idle' } | { status: 'searching'; query: string } |
 /** KB-2: how often the organisation's page reads its folders and files again (a project's follows its event stream). */
 export const KNOWLEDGE_REFRESH_MS = 30_000
 
-const byName = (a: KnowledgeFile, b: KnowledgeFile) => (a.name === b.name ? a.id.localeCompare(b.id) : a.name < b.name ? -1 : 1)
+const byName = (a: KnowledgeFile, b: KnowledgeFile) => compareNames(a.name, b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 
 /** `rows` with `changed` put in (new ones added in name order). */
 function merged(rows: readonly KnowledgeFile[], changed: readonly KnowledgeFile[]): KnowledgeFile[] {

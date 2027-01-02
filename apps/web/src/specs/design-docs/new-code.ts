@@ -8,6 +8,7 @@ import { codeOf, reasonOf } from '../../shell/errors'
 import { flagsStore } from '../../shell/flags'
 import { REVERSE_ENGINEERING_SOURCE } from '../home/areas'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { compareNames } from '../by-name'
 
 /** The skill that writes a document from code: the project's copy of it is chosen in the chat. */
 export const WRITE_DOCUMENT_SOURCE = REVERSE_ENGINEERING_SOURCE
@@ -46,7 +47,7 @@ export function linkableDocuments(items: readonly DesignDocumentSummary[]): Arra
   for (const d of items) times.set(d.title, (times.get(d.title) ?? 0) + 1)
   return items
     .map((d) => ({ id: d.id, name: d.name, label: times.get(d.title)! > 1 ? `${d.title} (${d.name})` : d.title }))
-    .sort((a, b) => a.label.localeCompare(b.label))
+    .sort((a, b) => compareNames(a.label, b.label))
 }
 
 const REASON_KEYS: Readonly<Record<string, string>> = {

@@ -13,6 +13,7 @@ import { forNobody, type OrgTx } from '@nexgile/db'
 import type { RestrictedSources } from '@nexgile/platform-client'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { findLiveKnowledgePlace, findLiveProject, projectPeople } from '../authz.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 const IDS = /(?<![0-9a-f-])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-f-])/gi
 /** Ids that are read from one call, and files that are noted of one answer. */
@@ -65,7 +66,7 @@ export async function strictestLabel(tx: OrgTx, labelIds: readonly (string | nul
   const ids = [...new Set(labelIds)].filter((id): id is string => id !== null)
   if (ids.length === 0) return null
   const [row] = await tx.named('specs.restricted.strictest')<{ id: string; name: string }>`
-    select l.id, l.name from knowledge_labels l where l.org_id = ${tx.orgId} and l.id = any(${textArray(ids)}::uuid[]) order by l.position nulls first, lower(l.name), l.id limit 1`
+    select l.id, l.name from knowledge_labels l where l.org_id = ${tx.orgId} and l.id = any(${textArray(ids)}::uuid[]) order by l.position nulls first, ${nameOrder(tx, tx.fragment`l.name`)}, l.id limit 1`
   return row ?? null
 }
 

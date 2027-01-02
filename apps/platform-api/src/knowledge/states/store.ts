@@ -17,6 +17,7 @@ import { decideCopies } from '../copies/store.ts'
 import { copiesOn } from '../copies/switch.ts'
 import { changeAuditActor, fileJson, lockKnowledge, requireFile, type KnowledgeActor } from '../files.ts'
 import { cleanWords, keyOf, meaningOf, stateOfWords, type WordMap } from './words.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 /** What a person says of a file whose place they may change (`knowledge.manage`, asked by the route). */
 export async function setState(tx: OrgTx, audit: AuditSink, actor: KnowledgeActor, fileId: string, body: KnowledgeStateBody): Promise<KnowledgeFile> {
@@ -85,7 +86,7 @@ export async function connectionStates(tx: OrgTx, connectionId: string): Promise
   if (!connection) throw new ApiError('not_found')
   const rows = await tx.named('knowledge.states.words')<{ word: string; files: number }>`
     select w.word, count(*)::int as files from knowledge_files f join knowledge_sources s on s.id = f.source_id and s.org_id = f.org_id cross join lateral unnest(f.state_words) as w (word)
-    where f.org_id = ${tx.orgId} and s.connection_id = ${connectionId} and f.status <> 'deleted' group by w.word order by files desc, lower(w.word) collate "C", w.word collate "C" limit 1000`
+    where f.org_id = ${tx.orgId} and s.connection_id = ${connectionId} and f.status <> 'deleted' group by w.word order by files desc, ${nameOrder(tx, tx.fragment`w.word`)} limit 1000`
   const words = new Map<string, { word: string; files: number }>()
   for (const { word, files } of rows) {
     const known = words.get(keyOf(word))

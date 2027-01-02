@@ -36,6 +36,7 @@ import type { SpecsChangeActor } from '../store.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { refuseOverwriting } from '../../http/meanwhile.ts'
 import { dayAfter, periodOf } from './days.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 export interface DeputiesContext {
   audit: AuditSink
@@ -86,7 +87,7 @@ async function placesOf(tx: OrgTx, people: readonly string[], projectIds: readon
   const users = uuidArray([...new Set(people)])
   const projects = await tx.named('specs.deputies.projects')<Project>`
     select id::text as id, key, name, visibility from spec_projects
-    where org_id = ${tx.orgId} and kind not in ('org_knowledge', 'private') and archived_at is null and (${ids}::uuid[] is null or id = any(${ids}::uuid[])) order by name, id`
+    where org_id = ${tx.orgId} and kind not in ('org_knowledge', 'private') and archived_at is null and (${ids}::uuid[] is null or id = any(${ids}::uuid[])) order by ${nameOrder(tx, tx.fragment`name`)}, id`
   const members = await tx.named('specs.deputies.org_roles')<{ userId: string; who: Standing }>`
     select m.user_id::text as "userId", ${standingOfRow(tx)} as who from memberships m where m.org_id = ${tx.orgId} and m.user_id = any(${users}::uuid[])`
   const own = await tx.named('specs.deputies.project_roles')<{ userId: string; projectId: string; role: SpecsRole }>`

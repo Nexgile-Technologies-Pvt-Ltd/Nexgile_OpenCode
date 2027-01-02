@@ -24,6 +24,7 @@ import { codeOf, reasonOf } from '../../shell/errors'
 import { CHANGED_MEANWHILE } from '../components/SavedMeanwhile'
 import { safeStorage } from '../agent/chat/drawer-state'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { compareNames } from '../by-name'
 
 const L = RULE_SAMPLE_LIMITS
 
@@ -170,7 +171,7 @@ export function peopleToOffer(areas: RuleCheckAreas): OfferedPerson[] {
     const rules = Object.values(a.counts).reduce((n, r) => n + r, 0)
     for (const id of a.proposed) knows.set(id, (knows.get(id) ?? 0) + rules)
   }
-  return areas.people.map((p) => ({ id: p.id, name: p.name, knows: knows.get(p.id) ?? 0 })).toSorted((a, b) => b.knows - a.knows || (a.name ?? '').localeCompare(b.name ?? '') || (a.id < b.id ? -1 : 1))
+  return areas.people.map((p) => ({ id: p.id, name: p.name, knows: knows.get(p.id) ?? 0 })).toSorted((a, b) => b.knows - a.knows || compareNames(a.name, b.name) || (a.id < b.id ? -1 : 1))
 }
 
 // ---- an answer ----

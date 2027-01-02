@@ -33,6 +33,7 @@ import { limitReached, type SpecsChangeActor } from '../store.ts'
 import { record, recordOwn, type ProgrammesContext } from './events.ts'
 import { frozenNumbers, numbersOf } from './numbers.ts'
 import { requireProgramme } from './store.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 const L = PROGRAMME_RELEASE_LIMITS
 const iso = (d: Date | null): string | null => (d ? new Date(d).toISOString() : null)
@@ -136,7 +137,7 @@ const plannedProjects = (tx: OrgTx, releaseId: string, userId: string) => tx.nam
   ${said(tx)}
   left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
   where r.org_id = ${tx.orgId} and r.id = ${releaseId}
-  order by lower(p.name), p.id`
+  order by ${nameOrder(tx, tx.fragment`p.name`)}, p.id`
 
 const frozenProjects = (tx: OrgTx, releaseId: string, userId: string) => tx.named('specs.programmes.frozen_projects')<ProjectRow>`
   select p.id, coalesce(rp.project_name, p.name) as name, p.key, p.visibility, pm.role as "projectRole", p.archived_at is not null as archived, rp.left_out as "leftOut", coalesce(rp.published, false) as publishes,
@@ -146,7 +147,7 @@ const frozenProjects = (tx: OrgTx, releaseId: string, userId: string) => tx.name
   left join spec_releases sr on sr.org_id = rp.org_id and sr.id = rp.project_release_id and sr.deleted_at is null
   left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
   where rp.org_id = ${tx.orgId} and rp.release_id = ${releaseId} and (rp.numbers is not null or (rp.left_out and p.id is not null))
-  order by lower(coalesce(rp.project_name, p.name)), rp.id`
+  order by ${nameOrder(tx, tx.fragment`coalesce(rp.project_name, p.name)`)}, rp.id`
 
 /** A project's line for a reader who is this in the organisation; `live` are the numbers of now of a planned release. */
 function projectLine(r: ProjectRow, who: Who, live: ReadonlyMap<string, ProgrammeNumbers> | null): ProgrammeReleaseProject {
@@ -267,7 +268,7 @@ function ofProjectRows(tx: OrgTx, projectId: string, releaseId: string | null) {
     join programme_releases r on r.org_id = pp.org_id and r.programme_id = pp.programme_id and r.state = 'planned'
     ${said(tx)}
     where pp.org_id = ${tx.orgId} and pp.project_id = ${projectId} and (${releaseId}::uuid is null or r.id = ${releaseId}::uuid)
-    order by lower(g.name), g.id, r.release_date nulls last, r.created_at desc, r.id desc`
+    order by ${nameOrder(tx, tx.fragment`g.name`)}, g.id, r.release_date nulls last, r.created_at desc, r.id desc`
 }
 
 /** The planned releases of every programme the project is in. */

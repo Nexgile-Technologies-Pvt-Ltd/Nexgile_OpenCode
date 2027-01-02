@@ -87,6 +87,7 @@ import { ITEM_TYPE_KEYS, STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/m
 import { BUG_STATUS_KEYS } from '../tests/bugs-model'
 import { STATUS_KEYS as TEST_CASE_STATUS_KEYS } from '../tests/model'
 import { feedbackItemPath, isDocumentKind, ownDocPath, releasePath, specPath, testBugPath, testCasePath, testRunPath } from '../paths'
+import { byName } from '../by-name'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 export interface Words {
@@ -1956,7 +1957,7 @@ export async function loadKnowledgeFileOptions(client: Pick<PlatformClient, 'cal
     seen.add(f.id)
     out.push({ id: f.id, name: f.name, origin: f.projectId === null ? 'organisation' : 'project' })
   }
-  return out
+  return byName(out, (file) => file.name)
 }
 
 /**

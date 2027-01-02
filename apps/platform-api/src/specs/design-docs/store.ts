@@ -38,6 +38,7 @@ import { linkCheckJob } from './link-job.ts'
 import { connectionsByName, documentRepositorySql, linkFilePathSql, linkFileRepositorySql, linkRepositorySql } from './link-repository.ts'
 import { rebuildDocumentMentions, storeMentionsOfNew } from './mentions.ts'
 import { rebuildDocumentBlocks, storeBlocksOfNew } from './registry.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null)
 
@@ -450,7 +451,7 @@ async function otherChecksOf(tx: OrgTx, documentId: string): Promise<{ checks: R
     join spec_project_repositories p on p.org_id = c.org_id and p.id = c.repository_id
     join repositories g on g.org_id = p.org_id and g.id = p.git_repository_id
     where c.org_id = ${tx.orgId} and c.document_id = ${documentId}
-    order by lower(g.full_name), c.repository_id
+    order by ${nameOrder(tx, tx.fragment`g.full_name`)}, c.repository_id
     limit ${DESIGN_DOC_LIMITS.linksStored}`
   return {
     checks: rows.map((r) => ({
@@ -612,7 +613,7 @@ export async function listDesignDocs(tx: OrgTx, projectId: string, scope?: Desig
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.spec_id is null and d.kind = 'system_design' and d.deleted_at is null and d.retired_at is null
       and (${scope ?? null}::text is null or coalesce(d.design_scope, 'overview') = ${scope ?? null}::text)
     order by case coalesce(d.design_scope, 'overview') when 'overview' then 0 when 'service' then 1 when 'module' then 2 when 'category' then 3 when 'feature' then 4 else 5 end,
-             lower(g.name), d.name, d.id
+             ${nameOrder(tx, tx.fragment`g.name`)}, ${nameOrder(tx, tx.fragment`d.title`)}, d.name, d.id
     limit 1000`
   const out = rows.map(({ code, document, external, ok, missing, outsideRepo, unchecked, checkedAt, createdAt, updatedAt, markdown, releaseId, releaseName, releaseDeleted, featureId, featureTitle, ...d }) => ({
     ...d,

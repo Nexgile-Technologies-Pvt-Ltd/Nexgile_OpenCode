@@ -17,8 +17,8 @@
  *   reason; the server checks every move again (409 `tree_invalid`).
  */
 import { FEATURE_TREE_MAX_DEPTH, type FeatureTreeNode, type FeatureTreeSpec, type MoveFeatureBody } from '@nexgile/platform-client'
-import { collator } from '../../format'
 import { holdsWords } from '../../shell/find-words'
+import { compareNames } from '../by-name'
 
 export const FEATURE_VIEWS = ['tree', 'az', 'recent'] as const
 export type FeatureView = (typeof FEATURE_VIEWS)[number]
@@ -93,7 +93,6 @@ export interface RowOptions {
   order?: ((a: FeatureTreeNode, b: FeatureTreeNode) => number) | null
   /** Keys of the features the person collapsed (under this filter). */
   collapsed: ReadonlySet<string>
-  locale: string
 }
 
 /**
@@ -130,9 +129,7 @@ export function visibleRows(nodes: readonly FeatureTreeNode[], opts: RowOptions)
     subsOf = (id) => (children.get(id) ?? []).filter(shown)
   } else {
     const flat = nodes.filter(matches)
-    // one for the whole list: `localeCompare` with a language makes one for each pair
-    const { compare } = collator(opts.locale)
-    const byTitle = (a: FeatureTreeNode, b: FeatureTreeNode) => compare(a.title, b.title) || a.name.localeCompare(b.name)
+    const byTitle = (a: FeatureTreeNode, b: FeatureTreeNode) => compareNames(a.title, b.title) || compareNames(a.name, b.name)
     tops = opts.view === 'az' ? flat.sort(byTitle) : flat.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : byTitle(a, b)))
     subsOf = () => []
   }

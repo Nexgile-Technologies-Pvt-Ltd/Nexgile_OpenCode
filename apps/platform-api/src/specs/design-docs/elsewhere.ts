@@ -38,6 +38,7 @@ import { defaultBranchTree } from './link-check.ts'
 import { code, OWN_REPOSITORY, pathIn, rewriteLinks, suggestRewrite, unescape, type LinkRewriter } from './moved-links.ts'
 import { documentRepositorySql } from './link-repository.ts'
 import { documentFileOf } from './store.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 const SOURCE_REF = 'links:elsewhere'
 const SOURCE_KEY = `agent:${SOURCE_REF}`
@@ -181,7 +182,7 @@ export async function checkElsewhere(env: ElsewhereEnv, input: { orgId: string; 
       }
     })),
   )
-  out.notRead.sort((a, b) => (a.fullName < b.fullName ? -1 : 1))
+  out.notRead.sort((a, b) => compareNames(a.fullName, b.fullName))
 
   const has = (repositoryId: string, p: string): 'file' | 'folder' | null => places.get(repositoryId)?.get(p) ?? null
   const actor: SuggestionActor = { userId, source: 'agent', sourceRef: SOURCE_REF }
