@@ -19,7 +19,7 @@ import { ApiError } from '../../http/errors.ts'
 import { idsOfBoth } from '../../http/meanwhile.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import type { SpecsEventContext } from '../activity.ts'
-import { allowedSpecsActions, findLiveProject, projectPeople, type SpecsProjectRef } from '../authz.ts'
+import { allowedSpecsActions, findLiveProject, heldActionsOn, projectPeople, type SpecsProjectRef } from '../authz.ts'
 import { syncFeatureRules } from '../feature-rules.ts'
 import { readSystem, repositoriesOf } from '../old-system/store.ts'
 import { checkableRules, wordingKey } from '../rule-certainty.ts'
@@ -55,7 +55,9 @@ export async function placeOf(tx: OrgTx, projectId: string, userId: string): Pro
   const project = await findLiveProject(tx, projectId)
   if (!project) throw new ApiError('not_found')
   const { allowed } = await allowedSpecsActions(tx, { userId }, project)
-  return { project, viewer: { userId, mayDraw: allowed.includes('document.edit'), mayGrade: allowed.includes('document.suggest') } }
+  const mayDraw = allowed.includes('document.edit')
+  const seesAll = mayDraw || (await heldActionsOn(tx, { userId }, project)).includes('document.edit')
+  return { project, viewer: { userId, mayDraw, seesAll, mayGrade: allowed.includes('document.suggest') } }
 }
 
 export async function sampleOf(tx: OrgTx, projectId: string, id: string, opts: { lock?: boolean } = {}): Promise<SampleRow> {
@@ -171,7 +173,7 @@ async function giveNext(tx: OrgTx, now: SampleNow, userId: string, at: Date): Pr
 const isAsked = (now: SampleNow, userId: string) => now.graders.some((g) => g.userId === userId)
 
 async function nextJson(tx: OrgTx, project: SpecsProjectRef, now: SampleNow, viewer: SampleViewer, { id, waits }: Awaited<ReturnType<typeof giveNext>>, at: Date): Promise<RuleSampleNext> {
-  return { sample: await sampleJson(tx, project, now, viewer, at), next: id === null ? null : ((await rulesJson(tx, project.id, now, [id], { ...viewer, mayDraw: false }, at))[0] ?? null), waits }
+  return { sample: await sampleJson(tx, project, now, viewer, at), next: id === null ? null : ((await rulesJson(tx, project.id, now, [id], { ...viewer, seesAll: false }, at))[0] ?? null), waits }
 }
 
 export async function nextRule(tx: OrgTx, env: RuleSamplesEnv, actor: SpecsChangeActor, projectId: string, sampleId: string): Promise<RuleSampleNext> {

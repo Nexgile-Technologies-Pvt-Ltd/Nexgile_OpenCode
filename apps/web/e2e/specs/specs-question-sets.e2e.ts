@@ -23,7 +23,7 @@ import { documentText, editorSpec, openDocument, seedDocument, storedMarkdown, u
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
 import { expectNoProjectTab, expectProjectTab } from './support/project-tabs.ts'
 import { switchOffSystem } from './support/switched-off.ts'
-import { clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { waitsAtHome } from './support/waits.ts'
 import { pressTool } from './support/own-bar.ts'
 
@@ -300,6 +300,30 @@ test('two sets go out in one step; what people differ on is an open point, what 
     await pressTool(eddie, '[data-sets-answers="0"]')
     await expect(eddie).toHaveURL(/\/question-sets\/answers/)
   })
+
+  await test.step('#2544: once the system is switched off, the Editor reads all of it still and changes nothing; a Viewer reads none of it', async () => {
+    await addProjectMember(team, target.project.id, VIC, 'viewer')
+    const open = await switchOffSystem(team.orgId, target.project.id)
+    await openList(eddie, team, target, eddie.locator('[data-set-rows]'))
+    await expect(eddie.locator('[data-set-new], [data-sets-agent], [data-question-sets] input, [data-question-sets] [data-sets-send]')).toHaveCount(0)
+    await expectNoSeriousViolations(eddie)
+    await rowsOf(eddie, 'open').first().getByRole('link').first().click()
+    await expect(eddie.locator('[data-sent-set]')).toBeVisible()
+    await expect(eddie.locator('[data-asked-state="done"]').first()).toBeVisible()
+    await expect(eddie.locator('[data-sent-set] button')).toHaveCount(0)
+    await expect(eddie.locator('[data-set-copy]')).toHaveCount(0)
+    await eddie.locator('[data-set-answers]').click()
+    await expect(answersOf(eddie, WHO)).toContainText('It is in the process of dispatch already')
+    await expect(eddie.locator('[data-settle]')).toHaveCount(0)
+    await expectNoSeriousViolations(eddie)
+    await eddie.setViewportSize({ width: 320, height: 640 })
+    await expectNoOverflow(eddie)
+    await eddie.setViewportSize({ width: 1280, height: 800 })
+    await openList(vic, team, target, vic.locator('[data-closed-to-role="editors"]'))
+    await open()
+    await openList(eddie, team, target, eddie.locator('[data-set-rows]'))
+    await expect(eddie.locator('[data-set-new]').first()).toBeVisible()
+  })
 })
 
 test('on a phone, with the keyboard alone: answered in part, left, and gone on with where it was', async ({ browser, specsTeam }) => {
@@ -485,8 +509,6 @@ test('somebody outside the organisation reads their questions and the introducti
 
   await test.step('the system is switched off while they answer: they read why nothing can be answered, and go on once it is opened', async () => {
     await page.locator('[data-answer-option="1"]').check()
-    // the Owner's page of this set is open beside it, and is read again
-    team.owner.consoleGuard.allow(/status of 403/)
     const open = await switchOffSystem(team.orgId, target.project.id)
     await page.locator('[data-answer-next]').click()
     await expect(page.locator('[data-answer-closed]')).toHaveText(en('specs.questionSets.mine.resting'))

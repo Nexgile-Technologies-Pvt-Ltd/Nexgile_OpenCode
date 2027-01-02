@@ -31,7 +31,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useInAddress } from '../hooks/useInAddress'
 import { WithProject } from '../pages/WithProject'
 import { featurePath, openPointPath, ruleChecksPath } from '../paths'
-import { projectAllows } from '../permissions'
+import { projectAllows, readsRecords } from '../permissions'
 import { answeredOf, checkProblem, STATE_WORDS } from './model'
 import { PassOnChecksDialog } from './PassOnChecksDialog'
 import { ProgressBar } from './ProgressBar'
@@ -82,7 +82,8 @@ export interface ProgressViewProps {
   place: ProgressPlace
   filters: ProgressFilters
   onFilters(filters: ProgressFilters): void
-  onPassOn(from: { id: string | null; name: string; waiting: number }): void
+  /** Null while the project can only be read: then nothing waits for anybody. */
+  onPassOn: ((from: { id: string | null; name: string; waiting: number }) => void) | null
 }
 
 type ProgressPerson = RuleCheckProgress['people'][number]
@@ -109,13 +110,13 @@ export function ProgressView({ progress, place, filters, onFilters, onPassOn }: 
   const { counts, attention } = progress
   const answered = answeredOf(counts)
   const needs = [
-    { show: 'nobody' as const, count: attention.nobody, words: 'specs.ruleChecks.overview.nobody' },
+    { show: 'nobody' as const, count: onPassOn ? attention.nobody : 0, words: 'specs.ruleChecks.overview.nobody' },
     { show: 'wrong' as const, count: attention.wrong, words: 'specs.ruleChecks.overview.wrong' },
     { show: 'disagree' as const, count: attention.disagree, words: 'specs.ruleChecks.overview.disagree' },
   ].filter((a) => a.count > 0)
-  const gone = progress.people.filter((p) => !p.active && p.counts.waiting > 0)
+  const gone = onPassOn ? progress.people.filter((p) => !p.active && p.counts.waiting > 0) : []
   const nameOf = (p: RuleCheckProgress['people'][number]) => personName(p, t)
-  const passOn = (p: RuleCheckProgress['people'][number]) => (
+  const passOn = (p: RuleCheckProgress['people'][number]) => onPassOn && (
     <SecondaryButton className="px-3" onClick={() => onPassOn({ id: p.id, name: nameOf(p), waiting: p.counts.waiting })} aria-label={t('specs.ruleChecks.overview.passOnOf', { name: nameOf(p) })} data-progress-pass-on={p.id ?? 'deleted'}>{t('specs.ruleChecks.overview.passOn')}</SecondaryButton>
   )
   const columns = (
@@ -140,7 +141,7 @@ export function ProgressView({ progress, place, filters, onFilters, onPassOn }: 
       </section>
       {(needs.length > 0 || gone.length > 0) && (
         <section aria-labelledby={`${id}-needs`} className="flex min-w-0 flex-col gap-2">
-          <h2 id={`${id}-needs`} className="text-label-lg font-semibold">{t('specs.ruleChecks.overview.needsYou')}</h2>
+          <h2 id={`${id}-needs`} className="text-label-lg font-semibold">{t(onPassOn ? 'specs.ruleChecks.overview.needsYou' : 'specs.ruleChecks.overview.leftOpen')}</h2>
           <ul role="list" className={`${SPECS_PANEL} divide-y divide-border text-label-sm`}>
             {needs.map((a) => (
               <li key={a.show} className="min-w-0 p-3">
@@ -172,7 +173,7 @@ export function ProgressView({ progress, place, filters, onFilters, onPassOn }: 
                   ) : (
                     <button type="button" className={LINKISH} onClick={() => onFilters({ ...filters, show: 'all', person: p.id ?? 'deleted', feature: null })}>{nameOf(p)}</button>
                   )}
-                  {!p.active && p.id !== null && <span className="block font-normal text-foreground/70">{t('specs.ruleChecks.overview.inactive')}</span>}
+                  {onPassOn && !p.active && p.id !== null && <span className="block font-normal text-foreground/70">{t('specs.ruleChecks.overview.inactive')}</span>}
                 </th>
                 <td className={CELL} data-progress-answered={answeredOf(p.counts)}>{small(t('specs.ruleChecks.overview.answeredColumn'))}<Answers counts={p.counts} n={n} /></td>
                 <td className={CELL} data-progress-waiting={p.counts.waiting}>{small(t('specs.ruleChecks.overview.waitingColumn'))}{n(p.counts.waiting)}</td>
@@ -201,7 +202,7 @@ export function ProgressView({ progress, place, filters, onFilters, onPassOn }: 
             ))}
           </tbody>
         </table>
-        <p className="text-label-sm text-foreground/70">{t('specs.ruleChecks.overview.openFeature')} <ShellLink href={ruleChecksPath(place.orgSlug, place.projectKey)} className="underline underline-offset-2" data-progress-own="">{t('specs.ruleChecks.overview.own')}</ShellLink></p>
+        {onPassOn && <p className="text-label-sm text-foreground/70">{t('specs.ruleChecks.overview.openFeature')} <ShellLink href={ruleChecksPath(place.orgSlug, place.projectKey)} className="underline underline-offset-2" data-progress-own="">{t('specs.ruleChecks.overview.own')}</ShellLink></p>}
       </section>
     </div>
   )
@@ -218,7 +219,7 @@ function Answers({ counts, n }: { counts: RuleCheckProgress['counts']; n(value: 
 const codeDoubted = (item: CheckedRule): boolean => item.checks.some((c) => c.state === 'corrected' && c.suggestionId === null && c.answers[0]?.codeWrong === true)
 
 /** A rule with everybody's answers. */
-export function CheckedRuleRow({ item, place }: { item: CheckedRule; place: ProgressPlace }) {
+export function CheckedRuleRow({ item, place, readOnly = false }: { item: CheckedRule; place: ProgressPlace; readOnly?: boolean }) {
   const { t, i18n } = useTranslation()
   const id = useId()
   const date = (iso: string) => formatDate(iso, { locale: i18n.language || 'en' })
@@ -242,7 +243,7 @@ export function CheckedRuleRow({ item, place }: { item: CheckedRule; place: Prog
                 {': '}
                 {t(spared ? 'specs.ruleChecks.states.notNeeded' : STATE_WORDS[check.state])}
                 {check.state !== 'waiting' && newest && <span className="text-foreground/70"> · {date(newest.at)}</span>}
-                {check.state === 'waiting' && !spared && <span className="text-foreground/70"> · {check.active ? t('specs.ruleChecks.rules.since', { date: date(check.sentAt) }) : t('specs.ruleChecks.overview.inactive')}</span>}
+                {check.state === 'waiting' && !spared && <span className="text-foreground/70"> · {check.active || readOnly ? t('specs.ruleChecks.rules.since', { date: date(check.sentAt) }) : t('specs.ruleChecks.overview.inactive')}</span>}
               </p>
               {check.state !== 'waiting' && newest?.right && <p className="min-w-0 wrap-anywhere" dir="auto" data-checked-right="">{newest.right}</p>}
               {check.state !== 'waiting' && newest?.codeWrong && <p className="min-w-0 text-foreground/70" data-checked-code-wrong="">{t('specs.ruleChecks.rules.codeWrong')}</p>}
@@ -271,7 +272,7 @@ const LIST_WORDS: Readonly<Record<RuleListName, string>> = {
   disagree: 'specs.ruleChecks.rules.disagreeing',
 }
 
-function RulesSection({ list, total, progress, place, filters, onFilters, onMore, onRetry }: { list: PagedListSnapshot<CheckedRule>; total: number | null; progress: RuleCheckProgress; place: ProgressPlace; filters: ProgressFilters; onFilters(filters: ProgressFilters): void; onMore(): void; onRetry(): void }) {
+function RulesSection({ readOnly, list, total, progress, place, filters, onFilters, onMore, onRetry }: { readOnly: boolean; list: PagedListSnapshot<CheckedRule>; total: number | null; progress: RuleCheckProgress; place: ProgressPlace; filters: ProgressFilters; onFilters(filters: ProgressFilters): void; onMore(): void; onRetry(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const field = (name: string, label: string, control: ReactNode) => (
@@ -312,7 +313,7 @@ function RulesSection({ list, total, progress, place, filters, onFilters, onMore
       ) : (
         <>
           <ul role="list" className={`${SPECS_PANEL} divide-y divide-border`} aria-labelledby={`${id}-rules`}>
-            {list.items.map((item) => <CheckedRuleRow key={item.rule.id} item={item} place={place} />)}
+            {list.items.map((item) => <CheckedRuleRow key={item.rule.id} item={item} place={place} readOnly={readOnly} />)}
           </ul>
           {list.error !== null && <SpecsProblemNotice problem={checkProblem(list.error)} />}
           {list.hasMore && <SecondaryButton className="self-center" onClick={onMore} disabled={list.loadingMore} aria-disabled={list.loadingMore} data-checked-more="">{t(list.loadingMore ? 'specs.ruleChecks.rules.loading' : 'specs.ruleChecks.rules.more')}</SecondaryButton>}
@@ -334,6 +335,7 @@ function CheckProgress({ org, project, client }: { org: CurrentOrg; project: Spe
   const [said, setSaid] = useState('')
   const asking = useFlag('specs.expert_interviews', org.orgId)
   const params = { orgId: org.orgId, projectId: project.id }
+  const mayWrite = projectAllows(project, 'document.edit')
   const place: ProgressPlace = { orgSlug: org.slug, projectKey: project.key }
   const { state, reload, refresh } = useLoaded(`rule-progress:${project.id}:${filters.by}`, () => client.call('specs.ruleChecks.progress', { params, query: { by: filters.by } }))
   const areas = useAreas(client, org.orgId, project.id, dialog !== null)
@@ -366,7 +368,7 @@ function CheckProgress({ org, project, client }: { org: CurrentOrg; project: Spe
               <option value="me">{t('specs.ruleChecks.overview.byMe')}</option>
             </select>
           </label>
-          {progress && progress.rules > 0 && send}
+          {progress && progress.rules > 0 && mayWrite && send}
         </div>
         <p role="status" data-press-result="" className="text-label-sm empty:sr-only" data-progress-said="">{said}</p>
         {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.ruleChecks.overview.loading')} />}
@@ -374,16 +376,16 @@ function CheckProgress({ org, project, client }: { org: CurrentOrg; project: Spe
         {progress && progress.rules === 0 && (
           <ProjectEmpty icon={ClipboardCheck} data-check-progress-empty={filters.by}>
             <h2 className="text-label-lg font-semibold">{t(filters.by === 'me' ? 'specs.ruleChecks.overview.emptyMine' : 'specs.ruleChecks.overview.empty')}</h2>
-            <p className="max-w-xl text-label-sm text-foreground/70">{t('specs.ruleChecks.overview.emptyHow')}</p>
-            {send}
+            {mayWrite && <p className="max-w-xl text-label-sm text-foreground/70">{t('specs.ruleChecks.overview.emptyHow')}</p>}
+            {mayWrite && send}
           </ProjectEmpty>
         )}
         {progress && progress.rules === 0 && asking && <InterviewsSection client={client} org={org} project={project} />}
         {progress && progress.rules > 0 && (
           <>
-            <ProgressView progress={progress} place={place} filters={filters} onFilters={narrow} onPassOn={(from) => setDialog({ kind: 'passOn', from })} />
+            <ProgressView progress={progress} place={place} filters={filters} onFilters={narrow} onPassOn={mayWrite ? (from) => setDialog({ kind: 'passOn', from }) : null} />
             {asking && <InterviewsSection client={client} org={org} project={project} />}
-            <RulesSection list={list} total={list.page?.total ?? null} progress={progress} place={place} filters={filters} onFilters={setFilters} onMore={() => void rules.loadMore()} onRetry={() => void rules.load()} />
+            <RulesSection readOnly={!mayWrite} list={list} total={list.page?.total ?? null} progress={progress} place={place} filters={filters} onFilters={setFilters} onMore={() => void rules.loadMore()} onRetry={() => void rules.load()} />
           </>
         )}
       </div>
@@ -420,7 +422,7 @@ export default function CheckProgressPage({ projectKey, client = platform }: { p
     <WithProject
       projectKey={projectKey}
       client={client}
-      render={(org, project) => (projectAllows(project, 'document.edit') ? <CheckProgress key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} /> : <EditorsOnlyPage org={org} project={project} client={client} title={t('specs.ruleChecks.overview.title')} current="features" />)}
+      render={(org, project) => (readsRecords(project) ? <CheckProgress key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} /> : <EditorsOnlyPage org={org} project={project} client={client} title={t('specs.ruleChecks.overview.title')} current="features" />)}
     />
   )
 }

@@ -19,6 +19,7 @@ import type { FakeGithubHelpers } from '../support/fixtures.ts'
 import { en } from '../support/session-checks.ts'
 import { editorContent, seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { switchOffSystem } from './support/switched-off.ts'
 import { waitsAtHome, wayFromHome } from './support/waits.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -381,6 +382,19 @@ test('RUL-5: five questions answered by keyboard at 320 px, with days in between
   await expect(editorContent(editor)).toContainText('after two working days.')
   const { items } = await clientOf(team).call('specs.suggestions.list', { params: { orgId: team.orgId, documentId }, query: {} })
   expect(items.map((s) => s.authorName).sort()).toEqual([EXPERT_NAME, await nameOf(team, EDITOR)].sort())
+
+  // #2544: once the system is switched off the Editor reads the questions and answers still, and nothing of it can be changed
+  await switchOffSystem(team.orgId, projectId)
+  await openShown(editor, team, at(team, '/checks/progress'), editor.locator(`[data-interview="${id}"]`))
+  await expect(editor.locator('[data-ask-expert]')).toHaveCount(0)
+  await editor.locator(`[data-interview="${id}"]`).getByRole('link').click()
+  await expect(pageState(editor, 'done')).toBeVisible()
+  await expect(editor.locator('[data-statement-outcome="point"]')).toContainText('A customer orders up to 60 cakes a day.')
+  await expect(editor.locator('[data-interview-answer]')).not.toHaveCount(0)
+  await expect(editor.locator('[data-interview-page] button, [data-interview-page] select')).toHaveCount(0)
+  await expectNoSeriousViolations(editor, { include: '[data-interview-page]' })
+  await editor.setViewportSize({ width: 320, height: 640 })
+  await expect.poll(() => sideways(editor)).toBeLessThanOrEqual(0)
 })
 
 test('RUL-5: once every sentence is read, the next one waits behind the questions and does not take the place of the one that is asked', async ({ browser, specsTeam }) => {

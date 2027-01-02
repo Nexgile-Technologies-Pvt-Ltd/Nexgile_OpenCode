@@ -12,7 +12,7 @@ import { RowList } from '../components/RowList'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { dayWords } from '../deputies/model'
 import { questionAnswersPath, questionSetPath } from '../paths'
-import { answersSearch, GAP_WORDS, gapsBesideDate, lacksDate, partsOf, setsApart } from './model'
+import { answersSearch, GAP_WORDS, gapsBesideDate, lacksDate, partsOf, SET_STATE_WORDS, setsApart } from './model'
 import { SetStateBadge, useSetFacts } from './parts'
 import type { Place } from './SetFields'
 import { startSearch } from './start'
@@ -22,6 +22,8 @@ export type SetAction = 'send' | 'close' | 'delete'
 export interface SetRowsProps {
   items: readonly QuestionSetSummary[]
   at: Place
+  /** The project can only be read: a set is opened, and nothing is done with it. */
+  readOnly?: boolean
   chosen: ReadonlySet<string>
   onChosen(chosen: ReadonlySet<string>): void
   /** Sends what is chosen. */
@@ -31,7 +33,7 @@ export interface SetRowsProps {
 
 const SYMBOLS = { proposed: Sparkles, draft: PencilLine, open: MessageCircleQuestion, closed: CircleCheck } as const
 
-export function SetRows({ items, at, chosen, onChosen, onSend, onAction }: SetRowsProps) {
+export function SetRows({ items, at, readOnly = false, chosen, onChosen, onSend, onAction }: SetRowsProps) {
   const { t, i18n } = useTranslation()
   const id = useId()
   const factsOf = useSetFacts()
@@ -45,12 +47,12 @@ export function SetRows({ items, at, chosen, onChosen, onSend, onAction }: SetRo
     const Symbol = SYMBOLS[set.state]
     const href = questionSetPath(at.orgSlug, at.projectKey, set.id)
     const day = set.dueOn && !set.closed?.early && !(isUnsent && lacksDate(set.gaps)) ? dayWords(set.dueOn, i18n.language || 'en') : null
-    const missing = isUnsent ? gapsBesideDate(set.gaps).map((gap) => t(GAP_WORDS[gap])) : []
-    const actions: RowAction[] = [
-      { id: 'open', label: t('specs.questionSets.open'), icon: FileInput, href },
-      ...(isUnsent
-        ? [{ id: 'send', label: t('specs.questionSets.send.open'), icon: Send, run: () => onAction('send', set) }]
-        : [{ id: 'answers', label: t('specs.questionSets.answers.open'), icon: ListChecks, href: questionAnswersPath(at.orgSlug, at.projectKey, answersSearch({ setId: set.id, show: 'all' })) }]),
+    const missing = isUnsent && !readOnly ? gapsBesideDate(set.gaps).map((gap) => t(GAP_WORDS[gap])) : []
+    const opens: RowAction = { id: 'open', label: t('specs.questionSets.open'), icon: FileInput, href }
+    const answers: RowAction = { id: 'answers', label: t('specs.questionSets.answers.open'), icon: ListChecks, href: questionAnswersPath(at.orgSlug, at.projectKey, answersSearch({ setId: set.id, show: 'all' })) }
+    const actions: RowAction[] = readOnly ? [opens, ...(isUnsent ? [] : [answers])] : [
+      opens,
+      isUnsent ? { id: 'send', label: t('specs.questionSets.send.open'), icon: Send, run: () => onAction('send', set) } : answers,
       { id: 'copy', label: t('specs.questionSets.copy'), icon: Copy, href: questionSetPath(at.orgSlug, at.projectKey, null, startSearch({ from: 'copy', setId: set.id })) },
       ...(set.state === 'open' ? [{ id: 'close', label: t('specs.questionSets.close.open'), icon: SquareX, apart: true, run: () => onAction('close', set) }] : []),
       ...(isUnsent ? [{ id: 'delete', label: t('specs.questionSets.remove.open'), icon: Trash2, apart: true, danger: true, run: () => onAction('delete', set) }] : []),
@@ -74,12 +76,12 @@ export function SetRows({ items, at, chosen, onChosen, onSend, onAction }: SetRo
           <h3 id={`${id}-${name}`} className="text-label font-semibold">{title}</h3>
           {beside}
         </div>
-        <RowList items={sets} rowOf={rowOf} labelledBy={`${id}-${name}`} {...(name === 'unsent' ? { chosen, onChosen } : {})} className={`${SPECS_PANEL} overflow-hidden`} />
+        <RowList items={sets} rowOf={rowOf} labelledBy={`${id}-${name}`} {...(name === 'unsent' && !readOnly ? { chosen, onChosen } : {})} className={`${SPECS_PANEL} overflow-hidden`} />
       </section>
     )
   return (
     <div className="flex min-w-0 flex-col gap-4" data-set-rows={items.length}>
-      {part('unsent', t('specs.questionSets.list.unsent'), unsent, (
+      {part('unsent', t('specs.questionSets.list.unsent'), unsent, !readOnly && (
         <>
           {unsent.length > 1 && (
             <label className="flex items-center gap-2 text-label-sm text-secondary">
@@ -90,7 +92,7 @@ export function SetRows({ items, at, chosen, onChosen, onSend, onAction }: SetRo
           {picked.length > 0 && <PrimaryButton className="ms-auto !px-3 !py-1" onClick={onSend} data-sets-send="">{t('specs.questionSets.send.chosen', { count: picked.length })}</PrimaryButton>}
         </>
       ))}
-      {part('open', t('specs.questionSets.list.open'), open)}
+      {part('open', t(readOnly ? SET_STATE_WORDS.open : 'specs.questionSets.list.open'), open)}
       {part('closed', t('specs.questionSets.list.closed'), closed)}
     </div>
   )

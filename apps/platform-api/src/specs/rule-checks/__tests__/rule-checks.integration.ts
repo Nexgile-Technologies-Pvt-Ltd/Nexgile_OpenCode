@@ -30,6 +30,7 @@ import {
   RuleCheckProgress,
   SentRuleChecks,
 } from '@nexgile/platform-client'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
@@ -819,6 +820,35 @@ describe('two people', () => {
     expect(AnsweredRuleCheck.parse((await put(project, P.ben, ben, { answer: 'unknown' })).body).confirmed).toBe(false)
     expect((await certainties(doc))[0]!.state).toBe('without_evidence')
     expect(AnsweredRuleCheck.parse((await put(project, P.ben, ben, { answer: 'right', text: words(RULES[0]) })).body).confirmed).toBe(true)
+  })
+
+  test('#2544: once the system is switched off, the sender reads who said what of every rule still, and nobody sends, passes on or answers', async () => {
+    // the limit of documents an hour begins anew
+    w.clock.now += 3_601_000
+    const project = await aProject()
+    const doc = await aFeature(project)
+    await sent(project, { areas: [to(doc, P.anna, P.ben)], needed: 2 })
+    await sayOf(project, P.anna, 'REQ-BIL-001', { answer: 'right' })
+    await sayOf(project, P.ben, 'REQ-BIL-001', { answer: 'wrong', right: `The ${SECRET} ships within 3 days.` })
+    const waits = (await mine(project, P.anna)).items[0]!
+    // whether somebody could answer is another thing: nobody can now
+    const reads = (who: Person) => Promise.all([base(project), `${base(project)}/rules`].map(async (url) => {
+      const res = await w.call(who, 'GET', url)
+      return { status: res.status, body: JSON.parse(JSON.stringify(res.body, (key, value: unknown) => (key === 'active' ? undefined : value))) as unknown }
+    }))
+    const before = (await reads(P.editor)).map((r) => r.body)
+    expect(JSON.stringify(before[1])).toContain('ships within 3 days')
+    const open = await switchOff(w.t.admin, A, project.id)
+    for (const who of [P.editor, P.owner]) expect((await reads(who)).map((r) => [r.status, r.body])).toEqual(before.map((body) => [200, body]))
+    for (const who of [P.anna, P.viewer]) expect((await reads(who)).map((r) => r.status)).toEqual([403, 403])
+    const writes = [
+      await w.call(P.editor, 'POST', base(project), { areas: [to(doc, P.cleo)], needed: 1 }),
+      await w.call(P.editor, 'POST', `${base(project)}/pass-on`, { from: P.anna.userId, to: P.cleo.userId }),
+      await put(project, P.anna, waits.id, { answer: 'unknown' }),
+    ]
+    expect(writes.map((r) => r.status)).toEqual([403, 403, 403])
+    await open()
+    expect((await reads(P.editor)).map((r) => r.body)).toEqual(before)
   })
 
   test('a rule that nobody can answer is listed as such; who knows gets it', async () => {

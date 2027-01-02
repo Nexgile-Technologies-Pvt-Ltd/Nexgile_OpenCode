@@ -128,6 +128,11 @@ export const SpecProjectDetail = SpecProject.extend({
   guest: z.literal(true).optional(),
   /** #2408: the project is a copy that is not whole. For people who may archive it; absent for everybody else, and once everything is there. */
   unfinishedCopy: UnfinishedProjectCopy.optional(),
+  /**
+   * RPL-9: the project can only be read, and the caller still reads what whoever writes in a project reads of it: the sets of questions
+   * with their answers, the interviews, the checks of the rules. Absent for a Viewer and a Commenter, and for every project that is at work.
+   */
+  readsRecords: z.literal(true).optional(),
 })
 
 // ---- specs ----

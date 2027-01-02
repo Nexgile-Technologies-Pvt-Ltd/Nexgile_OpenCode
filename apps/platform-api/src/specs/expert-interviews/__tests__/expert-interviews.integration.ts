@@ -21,6 +21,7 @@ import type { SpecAgentFileState, SpecAgentJobRequest, SpecAgentJobResult } from
 import { LAST_EXPERT_QUESTION } from '@nexgile/spec-model/expert-interview'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { createAuditSink } from '../../../audit/sink.ts'
 import type { AppDeps } from '../../../http/deps.ts'
@@ -892,6 +893,25 @@ describe('who may', () => {
     expect((await put(other, P.anna, i.q[0]!, { answer: 'unknown' })).status).toBe(404)
     // only for people who can answer
     for (const who of [P.viewer, P.stranger, P.outsider]) expect(answered(await start(s, who))).toEqual([400, 'validation_failed', null])
+  })
+
+  test('#2544: once the system is switched off, who asked reads the questions and answers still, and nobody asks or answers', async () => {
+    const s = await scene()
+    const i = await asked(s)
+    await say(s, i.q[0]!, { answer: 'said', text: `The ${SECRET} is told by phone.` })
+    // whether the person could answer is another thing: nobody can now
+    const reads = (who: Person) => Promise.all([interviews(s), `${interviews(s)}/${i.id}`].map(async (url) => {
+      const res = await app.call(who, 'GET', url)
+      return { status: res.status, body: JSON.parse(JSON.stringify(res.body, (key, value: unknown) => (key === 'expertActive' ? undefined : value))) as unknown }
+    }))
+    const before = (await reads(P.editor)).map((r) => r.body)
+    expect(JSON.stringify(before[1])).toContain('is told by phone')
+    const open = await switchOff(w.t.admin, A, s.id)
+    for (const who of [P.editor, P.owner]) expect((await reads(who)).map((r) => [r.status, r.body])).toEqual(before.map((body) => [200, body]))
+    for (const who of [P.anna, P.viewer]) expect((await reads(who)).map((r) => r.status)).toEqual([403, 403])
+    for (const res of [await start(s, P.ben), await state(s, i.id, 'stopped'), await put(s, P.anna, i.q[1]!, { answer: 'unknown' })]) expect(answered(res).slice(0, 2)).toEqual([403, 'forbidden'])
+    await open()
+    expect((await reads(P.editor)).map((r) => r.body)).toEqual(before)
   })
 
   test('a person who left: what waits goes to somebody else, and the interview is done', async () => {

@@ -34,7 +34,7 @@ import { oldSpecsSearch } from '../old-specs/model'
 import { PublishStep } from '../old-system-files/PublishStep'
 import { WithProject } from '../pages/WithProject'
 import { codeForOldSystemPath, featuresPath, forOldSystem, oldSpecsPlanPath, oldSystemPath, ownDocPath, recoveryPath, ruleCheckProgressPath, ruleChecksPath, wordChangesPath } from '../paths'
-import { projectAllows } from '../permissions'
+import { projectAllows, readsRecords } from '../permissions'
 import { recoverySearch, usd } from '../recovery/model'
 import { RunView } from '../recovery/RunView'
 import { SampleWork } from '../rule-samples/SampleWork'
@@ -64,7 +64,7 @@ const WAITS_AT: Partial<Record<OldSystemReason, string>> = {
 }
 
 /** The rules that were sent to the people who know them: beside a sample, or alone where nobody draws one. */
-function SentRules({ step: { numbers, reason }, mayEdit, at }: { step: OldSystemStepOf<'experts'>; mayEdit: boolean; at: { orgSlug: string; key: string } }) {
+function SentRules({ step: { numbers, reason }, mayEdit, seesProgress, at }: { step: OldSystemStepOf<'experts'>; mayEdit: boolean; seesProgress: boolean; at: { orgSlug: string; key: string } }) {
   const { t } = useTranslation()
   if (!numbers) return null
   return (
@@ -79,7 +79,7 @@ function SentRules({ step: { numbers, reason }, mayEdit, at }: { step: OldSystem
         <>
           {mayEdit && <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.oldSystem.experts.how')}</p>}
           <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-label-sm">
-            {mayEdit && <ShellLink href={ruleCheckProgressPath(at.orgSlug, at.key)} className={SPECS_LINK_WRAP} data-old-step-more="">{t('specs.oldSystem.experts.progress')}</ShellLink>}
+            {seesProgress && <ShellLink href={ruleCheckProgressPath(at.orgSlug, at.key)} className={SPECS_LINK_WRAP} data-old-step-more="">{t('specs.oldSystem.experts.progress')}</ShellLink>}
             <ShellLink href={ruleChecksPath(at.orgSlug, at.key)} className={SPECS_LINK_WRAP} data-old-step-mine="">{t('specs.oldSystem.experts.mine')}</ShellLink>
           </div>
         </>
@@ -90,7 +90,7 @@ function SentRules({ step: { numbers, reason }, mayEdit, at }: { step: OldSystem
 
 function ExpertsStep({ org, project, client, params, system, seq, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; params: ProjectParams; system: OldSystem; seq: number; onChanged(): void }) {
   const { t } = useTranslation()
-  const sent = <SentRules step={stepOf(system, 'experts')} mayEdit={projectAllows(project, 'document.edit')} at={{ orgSlug: org.slug, key: project.key }} />
+  const sent = <SentRules step={stepOf(system, 'experts')} mayEdit={projectAllows(project, 'document.edit')} seesProgress={readsRecords(project)} at={{ orgSlug: org.slug, key: project.key }} />
   const compared = stepOf(system, 'compare').numbers
   const plan = compared?.planId ? oldSpecsPlanPath(org.slug, project.key, compared.planId) : null
   return (
@@ -317,7 +317,7 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
               {isOther && <SkeletonRows rows={5} label={t('specs.oldSystem.loading')} />}
               {system && step && (
                 <>
-                  <NextStep system={system} isUnpriced={isUnpriced} mayStart={allows('start')} mayBudget={allows('budget')} userId={userId} acceptHref={accept?.href ?? null} onAcceptAll={accept?.all?.onPress} onGo={onGo} onShow={showWaiting} onAuto={() => setDialog('auto')} />
+                  {!project.switchedOff && <NextStep system={system} isUnpriced={isUnpriced} mayStart={allows('start')} mayBudget={allows('budget')} userId={userId} acceptHref={accept?.href ?? null} onAcceptAll={accept?.all?.onPress} onGo={onGo} onShow={showWaiting} onAuto={() => setDialog('auto')} />}
                   {accepted && accepted.systemId === system.id && (accepted.isOfRules || accepted.runId === runId) && <RunOutcome words={accepted.words} at={accepted.at} client={client} stack={undo} runId={accepted.runId} onUndone={(words) => {
                     setAccepted({ ...accepted, words })
                     readAgain()

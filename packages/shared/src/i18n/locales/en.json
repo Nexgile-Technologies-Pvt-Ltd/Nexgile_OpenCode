@@ -43267,6 +43267,7 @@
   "specs.ruleChecks.overview.gone_one": "{{count}} rule waits for {{name}}, who can no longer answer",
   "specs.ruleChecks.overview.gone_other": "{{count}} rules wait for {{name}}, who can no longer answer",
   "specs.ruleChecks.overview.inactive": "can no longer answer",
+  "specs.ruleChecks.overview.leftOpen": "What stayed open",
   "specs.ruleChecks.overview.loading": "Loading the progress…",
   "specs.ruleChecks.overview.needsYou": "Needs you",
   "specs.ruleChecks.overview.nobody_one": "{{count}} rule that needs somebody else to answer",

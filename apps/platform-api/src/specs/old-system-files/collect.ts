@@ -441,7 +441,7 @@ async function sampleOf(tx: OrgTx, system: SystemRow, people: People, at: Date):
   const [head] = await sampleHeads(tx, [sample])
   const now = await sampleNow(tx, sample)
   const graded = sample.endedBecause === null ? [] : now.places.filter((p) => p.grades.length > 0).toSorted((a, b) => a.place - b.place)
-  const rules = await rulesJson(tx, system.projectId, now, graded.map((p) => p.id), { userId: '', mayDraw: true, mayGrade: false }, at)
+  const rules = await rulesJson(tx, system.projectId, now, graded.map((p) => p.id), { userId: '', mayDraw: true, seesAll: true, mayGrade: false }, at)
   return {
     number: sample.number,
     drawnAt: sample.createdAt.toISOString(),

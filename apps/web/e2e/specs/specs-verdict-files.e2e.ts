@@ -22,6 +22,7 @@ import { sideways } from '../support/sideways.ts'
 import { saved } from './support/document-files.ts'
 import { sampledSystem, type SampledArea, type SampledSystem } from './support/rule-samples.ts'
 import { clientOf, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { switchOffSystem } from './support/switched-off.ts'
 import { asCsv, openTable, type TableRow } from './support/verdict-files.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -262,6 +263,21 @@ test('EAS-6: a sample goes out as Excel, comes back, is decided, taken over and 
   await expect(tab.locator('[data-verdict-file-state="taken"]')).toContainText(w('files.verdicts_other', { number: size - 2 }))
   await expect(tab.locator('main')).toContainText('Kim Berger')
   await isAccessible(tab)
+
+  // #2544: once the system is switched off all of it is read still, and nothing more is brought, taken back or deleted
+  const turnOn = await switchOffSystem(team.orgId, s.params.projectId)
+  await openShown(tab, team, s.url, tab.locator('[data-verdict-file-state="taken"]'))
+  await expect(tab.locator('main')).toContainText('Kim Berger')
+  await expect(tab.locator('[data-verdicts-open], [data-sample-join], [data-old-next]')).toHaveCount(0)
+  await isAccessible(tab)
+  await tab.locator('[data-verdict-file-state="taken"]').getByRole('link').click()
+  await expect(at(tab, 'taken')).toBeVisible({ timeout: 30_000 })
+  await expect(rowOf(tab, right.words)).toContainText(w('does.confirm'))
+  await expect(tab.locator('[data-verdicts-act], [data-verdicts-take]')).toHaveCount(0)
+  await isAccessible(tab)
+  await turnOn()
+  await openShown(tab, team, s.url, tab.locator('[data-verdicts-open="bring"]'))
+  await expect(tab.locator('[data-old-next]')).toBeVisible()
 
   // all of it back with one press
   await act(editor, 'back').focus()

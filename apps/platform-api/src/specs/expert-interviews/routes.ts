@@ -7,7 +7,7 @@ import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
-import { actorOf, OWN_AUDIT, projectResource, READS, traceProject, WRITES } from '../http.ts'
+import { actorOf, OWN_AUDIT, projectRecordResource, projectResource, READS, traceProject, WRITES } from '../http.ts'
 import { expertInterviewsEnv } from './env.ts'
 import { interviewJson, interviewsJson, mineJson } from './read.ts'
 import { answerQuestion, changeState, decideStatement, passQuestion, placeStatement, readAgain, requireInterviews, startInterview, writeQuestions, type Asked } from './service.ts'
@@ -25,12 +25,13 @@ export function expertInterviewHandlers(deps: AppDeps): Handlers<R> {
   }
   const project = { orgFrom: 'params.orgId', resource: projectResource } as const
   const read = { rateLimit: READS, audit: null } as const
+  const record = { action: 'specs.document.edit', orgFrom: 'params.orgId', resource: projectRecordResource } as const
   // a sentence becomes a change of a live document, and an answer an agent job: each with transactions of its own
   const edit = { authz: { action: 'specs.document.edit', ...project, transaction: 'authz-only' }, rateLimit: WRITES, audit: { none: OWN_AUDIT } } as const
   const answer = { authz: { action: 'specs.document.suggest', ...project, transaction: 'authz-only' }, rateLimit: WRITES, audit: { none: OWN_AUDIT } } as const
   return {
     'specs.expertInterviews.list': {
-      authz: { action: 'specs.document.edit', ...project },
+      authz: record,
       ...read,
       async handle(ctx, { params }) {
         asked(ctx, params)
@@ -38,7 +39,7 @@ export function expertInterviewHandlers(deps: AppDeps): Handlers<R> {
       },
     },
     'specs.expertInterviews.get': {
-      authz: { action: 'specs.document.edit', ...project },
+      authz: record,
       ...read,
       async handle(ctx, { params }) {
         asked(ctx, params)
