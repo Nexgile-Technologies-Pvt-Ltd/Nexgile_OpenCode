@@ -2250,7 +2250,7 @@ before and now. All of it is data that people wrote.
 
 **With `statements`** (`part`, `text`, `sources`: one to five references each) it holds them against their sources. The parts are `what`,
 `why_now`, `included`, `not_included`, `when`, `needs`, `decisions`, `risk`; one without a statement reads "Not decided yet" (`undecided`).
-References are `doc:<id>`, `doc:<id>#<heading>`, `phase:<id>`, `release:<id>`, `kb:<file id>`, `OP-1`, `THM-1` and keys of work items. A new
+References are `doc:<id>`, `doc:<id>#<heading>`, `phase:<id>`, `release:<id>`, `kb:<file id>`, `OP-1`, `THM-1` and keys of work items (`item:OP-1` in a project whose own key is `OP` or `THM`). A new
 summary is a card under the answer (`proposal`), a page once the person presses **Create**. Of one that exists, what is different under a heading
 becomes a suggestion on the page (`suggestions`); a statement that stands there word for word stays as it is.
 

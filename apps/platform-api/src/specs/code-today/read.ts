@@ -13,7 +13,7 @@
  * code does something else, and not what.
  */
 import type { OrgTx } from '@nexgile/db'
-import { testBugKey, testBugTitle, type CodeToday } from '@nexgile/platform-client'
+import { isSameWork, testBugKey, testBugTitle, type CodeToday } from '@nexgile/platform-client'
 import { sameValue, sidesAgree } from '@nexgile/spec-model/differences'
 import { otherPlacesOf, rightPlaceOf } from '../../drift/differences/sides.ts'
 import { itemsOf, placesOf, readRows, type PlaceRow } from '../../drift/differences/store.ts'
@@ -52,7 +52,7 @@ export async function codeToday(tx: OrgTx, projectId: string, documentIds: reado
     const same = all.find((x) => x.why === one.why && x.right === one.right && (x.does === one.does || (x.does !== null && one.does !== null && sameValue(x.does, one.does))))
     if (!same) return out.set(key, [...all, { ...one, differences: [...one.differences], work: [...one.work] }])
     same.differences.push(...one.differences.filter((n) => !same.differences.includes(n)))
-    same.work.push(...one.work.filter((w) => !same.work.some((x) => x.key === w.key)))
+    same.work.push(...one.work.filter((w) => !same.work.some((x) => isSameWork(x, w))))
     return out
   }
   if (documentIds.length === 0) return out
@@ -124,13 +124,13 @@ async function addDecisions(tx: OrgTx, projectId: string, documentIds: readonly 
   for (const rule of rules) {
     const d = decisions.get(rule.id)!
     const bug = d.stage === 'bug' && d.bug !== null ? bugs.get(d.bug) : undefined
-    const work = bug ? [{ key: testBugKey(bug.number), title: testBugTitle(bug) }] : []
+    const work = bug ? [{ key: testBugKey(bug.number), title: testBugTitle(bug), isBug: true as const }] : []
     // the text can say what is right before the code does it
     const isRight = wordingKey(d.right!) === rule.textKey
     const same = known.get(placeKey(rule.documentId, rule.ref))?.find((x) => x.why === 'code_is_wrong' && (x.right === null) === isRight)
     if (same) {
       same.openPoint ??= d.point
-      same.work.push(...work.filter((w) => !same.work.some((x) => x.key === w.key)))
+      same.work.push(...work.filter((w) => !same.work.some((x) => isSameWork(x, w))))
     } else add(rule.documentId, rule.ref, { why: 'code_is_wrong', does: null, right: isRight ? null : d.right, differences: [], openPoint: d.point, at: d.at, work })
   }
 }

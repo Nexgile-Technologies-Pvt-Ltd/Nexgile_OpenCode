@@ -24,10 +24,11 @@ export const CodeToday = z.strictObject({
   openPoint: z.number().int().min(1).nullable(),
   /** When it was decided, or when the lines were changed. */
   at: Timestamp.nullable(),
-  /** The cards and bugs that will change the code and are not done. */
-  work: z.array(z.strictObject({ key: z.string().max(40), title: z.string().max(4000) })).max(L.work),
+  /** The cards and bugs that will change the code and are not done. `isBug`: a bug; `BUG-3` can be a card too, in a project whose key is BUG. */
+  work: z.array(z.strictObject({ key: z.string().max(40), title: z.string().max(4000), isBug: z.literal(true).optional() })).max(L.work),
 })
 export type CodeToday = z.infer<typeof CodeToday>
+export const isSameWork = (a: CodeToday['work'][number], b: CodeToday['work'][number]): boolean => a.key === b.key && a.isBug === b.isBug
 
 /** Whether the page says something else than the code does, or nobody can say that it does not. Not so of words that are what the code does and that a person called wrong. */
 export const isOtherToday = (c: Pick<CodeToday, 'why' | 'right'>): boolean => !(c.why === 'code_is_wrong' && c.right !== null)

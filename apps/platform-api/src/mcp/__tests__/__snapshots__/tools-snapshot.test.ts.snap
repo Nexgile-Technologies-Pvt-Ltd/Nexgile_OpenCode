@@ -4897,6 +4897,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                 "items": {
                                   "additionalProperties": false,
                                   "properties": {
+                                    "isBug": {
+                                      "const": true,
+                                      "type": "boolean",
+                                    },
                                     "key": {
                                       "maxLength": 40,
                                       "type": "string",

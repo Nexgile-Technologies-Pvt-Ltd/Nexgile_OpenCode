@@ -116,6 +116,10 @@ describe('the project fields', () => {
     expect(checkProject({ ...fine, key: '' })[0]).toEqual({ field: 'key', key: 'specs.project.form.keyRequired' })
     expect(checkProject({ ...fine, key: 'N1-' })[0]).toEqual({ field: 'key', key: 'specs.project.errors.invalidKey' })
     expect(checkProject({ ...fine, key: '' }, { checkKey: false })).toEqual([])
+    expect(checkProject({ ...fine, key: 'TC' })).toEqual([{ field: 'key', key: 'specs.project.errors.keyOfTestCases', values: { key: 'TC' } }])
+    // a project that has it from before keeps it, and gets no other letters of the app
+    expect(checkProject({ ...fine, key: 'TC' }, { kept: 'TC' })).toEqual([])
+    expect(checkProject({ ...fine, key: 'OP' }, { kept: 'TC' }).map((f) => f.key)).toEqual(['specs.project.errors.keyOfOpenPoints'])
     expect(checkProject({ ...fine, description: 'x'.repeat(PROJECT_DESCRIPTION_MAX + 1) })[0]?.values).toEqual({ max: 2000 })
     expect(checkProject({ ...fine, description: 'ok\n\tfine' })).toEqual([])
     expect(checkProject({ ...fine, description: '\u001b[31m' })[0]?.key).toBe('specs.project.form.descriptionControl')

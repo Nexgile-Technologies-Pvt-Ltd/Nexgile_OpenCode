@@ -48,6 +48,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   key_locked: 'The project key cannot change once a work item exists.',
   last_owner: 'A project needs at least one owner.',
   invalid_key: 'A project key is 2 to 6 capital letters and digits, starting with a letter.',
+  key_reserved: 'These letters have a meaning of their own in every project (see details.means): choose others.',
   invalid_name: 'This name has no letters or digits to make a spec name from.',
   not_org_member: 'This person is not a member of the organisation.',
   project_member: 'This person has a role on the whole project, so a part of it would not limit them.',

@@ -401,7 +401,7 @@ describe('what is in the files', () => {
     // whoever gets the file hears what is right, where it was decided and what will change the code
     const [fix, ...more] = await todayOf()
     expect([fix, more]).toMatchObject([{ why: 'code_is_wrong', does: null, right: 'What the handbook says is right.', projectDifferences: [], openPoint: points[0]!.number }, []])
-    expect(fix!.work.map((x) => x.key)).toEqual(['BUG-1'])
+    expect(fix!.work).toEqual([{ key: 'BUG-1', title: expect.any(String) }])
     // a part that is switched off is in no file
     on['specs.rule_decisions'] = false
     expect(await todayOf()).toEqual([])

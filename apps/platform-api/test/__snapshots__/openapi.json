@@ -142261,6 +142261,10 @@
                                             "title": {
                                               "type": "string",
                                               "maxLength": 4000
+                                            },
+                                            "isBug": {
+                                              "type": "boolean",
+                                              "const": true
                                             }
                                           },
                                           "required": [
@@ -142873,6 +142877,10 @@
                                                     "title": {
                                                       "type": "string",
                                                       "maxLength": 4000
+                                                    },
+                                                    "isBug": {
+                                                      "type": "boolean",
+                                                      "const": true
                                                     }
                                                   },
                                                   "required": [

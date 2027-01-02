@@ -10,6 +10,7 @@ import { FileGone } from '../host/files/file-gone'
 import { PhotoUnreadable } from '../host/files/photos'
 import { ruleSetWords } from '../rule-sets/refusal'
 import { codeOf, detailNumber, detailString, invalidFields, invalidPaths, isHandledBySession, isUnanswered, reasonOf, requestIdOf, retryAfterOf, statusOf, tooLongLimit, unreadWords } from '../shell/errors'
+import { ownLettersWords } from './key-suggest'
 import { saidMeanwhile } from './meanwhile'
 import { personalDataErrorKey } from './personal-data/model'
 import { limitWords, planWords, refusalWords } from './refusal-words'
@@ -113,6 +114,8 @@ export function specsProblem(error: unknown): SpecsProblem {
   if (code === 'limit_reached' && detailString(error, 'limit') === 'title_chars') {
     return { key: 'specs.project.newSpec.nameTooLong', values: { max: detailNumber(error, 'max') ?? 0 }, field: 'name' }
   }
+  // letters that the app uses itself: what for
+  if (code === 'key_reserved') return { ...(ownLettersWords(detailString(error, 'key') ?? '') ?? { key: 'specs.project.errors.keyReserved' }), field: 'key' }
   const limit = limitWords(error) ?? planWords(error)
   if (limit) return limit
   // the file of a system design document is not in the list of product documents: say which kind has it
