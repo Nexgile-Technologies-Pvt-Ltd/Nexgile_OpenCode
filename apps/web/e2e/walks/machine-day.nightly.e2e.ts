@@ -83,9 +83,12 @@ async function written(containers: readonly string[], name: string, count: numbe
   return look()
 }
 
-/** Everything of the runners that Docker has: containers, disks, networks and images. A connected machine keeps its own network, `nexgile-machine`, for as long as it is connected. */
+/**
+ * Everything of the runners that Docker has: containers, disks, networks and images. A connected machine keeps its own network, `nexgile-machine`, for as long as it
+ * is connected, and the platform one for all runners, `nexgile-runners` (`RUNNER_DOCKER_NETWORK`): it is made with the first runner that a computer ever has.
+ */
 const inDocker = (): Left => {
-  const names = (...args: string[]) => docker(...args).split('\n').filter(name => /^nexgile-(?!dev|machine$)/.test(name))
+  const names = (...args: string[]) => docker(...args).split('\n').filter(name => /^nexgile-(?!dev|(?:machine|runners)$)/.test(name))
   const snapshots = names('volume', 'ls', '--filter', 'label=nexgile.volume-copy=1', '--format', '{{.Name}}')
   return {
     machines: names('ps', '-a', '--format', '{{.Names}}'),
