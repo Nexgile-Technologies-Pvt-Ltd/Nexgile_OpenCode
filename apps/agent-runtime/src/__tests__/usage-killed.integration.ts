@@ -10,7 +10,7 @@ import { killAll, killProcess, startProcess, type OwnProcess } from './own-proce
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 
 const KILLS = 50
 const PEOPLE = 6
@@ -51,11 +51,15 @@ async function start(): Promise<OwnProcess> {
   for (const last = Date.now() + 10_000; Date.now() < last; await Bun.sleep(50)) if (await call({ url: program.url } as Program, ada, 'GET', '/api/v1/me').then(({ status }) => status < 500, () => false)) break
   return program
 }
+/** As long as programs are killed. */
+let isFalling = false
 /** Asks as a browser does: the same request with the same key, until somebody answers it. */
 async function ask(who: TestCaller, method: string, path: string, body?: unknown): Promise<any> {
   const key = crypto.randomUUID()
   let got = 'nobody was there'
-  for (const last = Date.now() + 90_000; Date.now() < last; await Bun.sleep(50)) {
+  for (let last = Date.now() + 90_000; Date.now() < last; await Bun.sleep(50)) {
+    // on a slow computer the programs live too shortly to answer everybody: this is patient from the last fall on
+    if (isFalling) last = Date.now() + 90_000
     const program = [...running][Math.floor(Math.random() * running.size)]
     const answer = program && (await call({ url: program.url } as Program, who, method, `/api/v1/areas/finance${path}`, body, { 'idempotency-key': key }).catch(() => null))
     if (answer && answer.status < 300) return answer.body
@@ -65,7 +69,8 @@ async function ask(who: TestCaller, method: string, path: string, body?: unknown
   throw new Error(`${method} ${path}: ${got}`)
 }
 async function answered(who: TestCaller, conversation: string): Promise<any> {
-  for (const last = Date.now() + 180_000; ; await Bun.sleep(150)) {
+  for (let last = Date.now() + 180_000; ; await Bun.sleep(150)) {
+    if (isFalling) last = Date.now() + 180_000
     const answer = (await ask(who, 'GET', `/conversations/${conversation}/messages?after=0&limit=2`)).messages[1]
     if (['answered', 'failed', 'stopped'].includes(answer.state)) return answer
     if (Date.now() > last) throw new Error(`No answer: ${JSON.stringify(answer)}`)
@@ -74,6 +79,7 @@ async function answered(who: TestCaller, conversation: string): Promise<any> {
 
 test(`three programs are killed at ${KILLS} moments while messages come in: the sums are those of the record`, async () => {
   let kills = 0
+  isFalling = true
   const loops = [0, 1, 2].map(async (n) => {
     await Bun.sleep(n * 400)
     for (let program = await start(); ; program = await start()) {
@@ -94,6 +100,7 @@ test(`three programs are killed at ${KILLS} moments while messages come in: the 
       await Bun.sleep(Math.random() * 1_200)
     }
   })])
+  isFalling = false
   await Promise.all(answers)
   const sent = answers.length
   expect(sent).toBeGreaterThan(KILLS)

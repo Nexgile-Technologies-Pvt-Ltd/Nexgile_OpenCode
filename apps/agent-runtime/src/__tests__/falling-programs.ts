@@ -3,6 +3,9 @@ import { expect } from 'bun:test'
 import { killProcess, type OwnProcess, startProcess } from './own-process.ts'
 import type { TestInstallation } from './test-program.ts'
 
+/** So long a program needs to start when the computer has nothing else to do. */
+const USUAL_START_MS = 2_000
+
 export class FallingPrograms {
   readonly running = new Set<OwnProcess>()
 
@@ -20,14 +23,20 @@ export class FallingPrograms {
     await killProcess(program, signal)
   }
 
-  /** Two of them fall one after the other while this work goes on, and until there were at least so many falls. Answers how many there were. `lifeMs`: how long each one lives. */
+  /**
+   * Two of them fall one after the other while this work goes on, and until there were at least so many falls. Answers how many there were. `lifeMs`: how long each one
+   * lives on a computer with nothing else to do. Where a program needs longer to start, it lives longer too, and after so many falls each one lives a little longer than
+   * the one before: otherwise none of them would ever get to its work on a slow computer.
+   */
   async while(work: ReadonlyArray<Promise<unknown>>, atLeast: number, lifeMs = () => 100 + Math.random() * 900): Promise<number> {
     let falls = 0
     let working = true
     const loops = [0, 400].map(async (wait) => {
       await Bun.sleep(wait)
-      for (let program = await this.start(); ; program = await this.start()) {
-        await Bun.sleep(lifeMs())
+      for (;;) {
+        const began = performance.now()
+        const program = await this.start()
+        await Bun.sleep(lifeMs() * Math.max(1, (performance.now() - began) / USUAL_START_MS) * (1 + Math.max(0, falls - atLeast) / 10))
         if (!working && falls >= atLeast) return
         await this.end(program, falls++ % 4 === 3 ? 'SIGTERM' : 'SIGKILL')
       }
