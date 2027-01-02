@@ -28,7 +28,7 @@ import * as starts from './hubspot/starts.ts'
 import { KINDS } from './hubspot/kinds.ts'
 import { askedFor, CRM, HUBSPOT_MARK, is, type Kind, link, namesOf, numberOf, since, time, usualOf, withOwn, written } from './hubspot/shared.ts'
 import { htmlIn, isOurs, wordsIn } from './texts/letter.ts'
-import { saidApart } from './texts/mail.ts'
+import { saidApart, wholeGiven } from './texts/mail.ts'
 
 export { HUBSPOT_MARK } from './hubspot/shared.ts'
 export { FIELDS } from './hubspot/kinds.ts'
@@ -141,7 +141,7 @@ const readConversation: AppFunction = async (parts) => {
   for (const { id } of (await threadsOf(parts)).slice(0, 10)) all.push(...(await messagesOf(parts, inAnswer(id, 'the number of a conversation'))))
   return {
     messages: saidApart(all.filter(({ type }) => SAID.includes(type)).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)).map(({ id, conversationsThreadId, type, createdAt, text = '', richText: page, subject, direction, senders = [] }) => ({
-      id, conversationsThreadId, createdAt, text, given: { plain: text, page: page ?? null, subject: subject ?? null }, name: senders[0]?.name ?? null, isFromCustomer: direction === 'INCOMING', isPublic: type === 'MESSAGE',
+      id, conversationsThreadId, createdAt, text: wholeGiven({ plain: text, page: page ?? null }), given: { plain: text, page: page ?? null, subject: subject ?? null }, name: senders[0]?.name ?? null, isFromCustomer: direction === 'INCOMING', isPublic: type === 'MESSAGE',
     }))),
   }
 }

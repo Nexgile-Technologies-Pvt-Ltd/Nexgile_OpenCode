@@ -115,7 +115,7 @@ actions:
       next: { page: page, first: 1, full: 30, pages: 10 }
       fields: &from
         ticket: { text: "{id}" }
-        text: description_text
+        text: { plain: description }
         status: { text: "{status}" }
         kind: type
         customer: { text: "{requester_id}" }
@@ -213,9 +213,9 @@ actions:
         message: { text: "{id}" }
         from: { text: "{user_id}" }
         isFromCustomer: incoming
-        text: { said: body_text }
-        older: { older: body_text }
-        passesOn: { passes_on: body_text }
+        text: { said: body, page: true }
+        older: { older: body, page: true }
+        passesOn: { passes_on: body, page: true }
         at: { time: created_at }
         files: { each: attachments, fields: { name: name, type: content_type, bytes: size } }
 
@@ -752,7 +752,7 @@ actions:
         required: [article, title, state]
     codes: &states { state: { draft: 1, published: 2 } }
     request: { method: GET, path: /search/solutions, query: { term: "${input.words}" } }
-    answer: { fields: &from_article { article: { text: "{id}" }, text: description_text, state: status, changedAt: { time: updated_at }, link: { text: "https://${settings.site}.freshdesk.com/a/solutions/articles/{id}" } } }
+    answer: { fields: &from_article { article: { text: "{id}" }, text: { plain: description }, state: status, changedAt: { time: updated_at }, link: { text: "https://${settings.site}.freshdesk.com/a/solutions/articles/{id}" } } }
 
   read-article:
     version: "1"
@@ -1002,6 +1002,6 @@ older:
           message: { text: "{id}" }
           from: { text: "{user_id}" }
           isFromCustomer: incoming
-          text: body_text
+          text: { plain: body }
           at: { time: created_at }
           files: { each: attachments, fields: { name: name, type: content_type, bytes: size } }

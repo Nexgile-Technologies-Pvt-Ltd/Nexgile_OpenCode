@@ -170,7 +170,7 @@ actions:
         message: { text: "{id}" }
         from: { text: "{author_id}" }
         isPublic: public
-        text: plain_body
+        text: { plain: html_body }
         at: { time: created_at }
         files: { each: attachments, fields: { name: file_name, type: content_type, bytes: size } }
 

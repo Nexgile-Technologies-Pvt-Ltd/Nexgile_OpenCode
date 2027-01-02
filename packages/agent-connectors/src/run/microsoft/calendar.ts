@@ -6,13 +6,13 @@
  */
 import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput, ChangedThere } from '../../calls/fill.ts'
+import { asText } from '../../calls/html.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { addressesIn, type Asks, each, got, instant, sent, timeIn } from '../asking.ts'
 import { asPage, askedTimes, freeTimes, mustKeepDay, mustKnow } from '../calendars.ts'
 import { DAY, dateOf, dayAt, dayOf, MINUTE, minuteAt, momentAt, weekday, written } from '../clock.ts'
 import { inAnswer, isText } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
-import { textOfPage } from '../texts/page.ts'
 import { boxOf, listed } from './common.ts'
 import { placeOf, windowsOf } from './zones.ts'
 
@@ -56,7 +56,7 @@ const sameMail = (a: string | undefined, b: string): boolean => a?.toLowerCase()
 /** Teams writes how to join below the text, behind a long line: https://learn.microsoft.com/en-us/graph/outlook-calendar-online-meetings */
 const BEHIND = /(?<![^\S\n])\n?[^\S\n]*_{40,}[\s\S]*$/
 const textOf = ({ body, isOnlineMeeting }: Event): string => {
-  const text = body?.contentType?.toLowerCase() === 'html' ? textOfPage(body.content ?? '') : (body?.content ?? '')
+  const text = body?.contentType?.toLowerCase() === 'html' ? asText(body.content ?? '') : (body?.content ?? '')
   return (isOnlineMeeting ? text.replace(BEHIND, '') : text).trim()
 }
 

@@ -6,6 +6,7 @@
  */
 import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../../calls/fill.ts'
+import { decoded } from '../../calls/html.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import type { AppFunction, AppFile, FunctionParts } from '../index.ts'
 import { type Answered, answersOf, type FoundThere, isOfCompany } from '../answered.ts'
@@ -17,9 +18,8 @@ import { DISCLOSURE } from '../disclosure.ts'
 import { answersElsewhere, noteSenders, type SenderIs, senderOf } from '../sender.ts'
 import { listed } from './common.ts'
 import { letterOf, pageOf } from '../texts/letter.ts'
-import { inParts, type InParts, noteOlder, wholeText, withoutSeen, type Written } from '../texts/mail.ts'
+import { inParts, type InParts, noteHidden, noteOlder, wholeText, withoutSeen, type Written, writtenIn } from '../texts/mail.ts'
 import { textFrom } from '../texts/mime.ts'
-import { withoutNames } from '../texts/page.ts'
 import { describedMail, fromBase64, mailOf, peopleIn } from './mime.ts'
 
 interface Part { mimeType?: string; filename?: string; headers?: Array<{ name: string; value: string }>; body?: { size?: number; data?: string; attachmentId?: string }; parts?: Part[] }
@@ -64,7 +64,7 @@ function shown(mail: Mail, names: ReadonlyMap<string, string>): JsonObject {
   return {
     mail: mail.id, conversation: mail.threadId, from: from?.mail ?? headOf(mail, 'From') ?? '', fromName: from?.name ?? null,
     to: peopleIn(headOf(mail, 'To')).map((one) => one.mail), cc: peopleIn(headOf(mail, 'Cc')).map((one) => one.mail), subject: headOf(mail, 'Subject') ?? '', at: instant(Number(mail.internalDate ?? 0)),
-    about: withoutNames(mail.snippet ?? ''), isUnread: (mail.labelIds ?? []).includes('UNREAD'), labels: (mail.labelIds ?? []).map((id) => names.get(id) ?? id),
+    about: decoded(mail.snippet ?? ''), isUnread: (mail.labelIds ?? []).includes('UNREAD'), labels: (mail.labelIds ?? []).map((id) => names.get(id) ?? id),
   }
 }
 /** Whether it comes from the address in it. What this mailbox has sent itself, nobody has to prove. */
@@ -127,27 +127,20 @@ async function bytesOf({ ask }: Asks, mail: string, { body }: Part, most: number
   return fromBase64(data as string)
 }
 
-/** `withPage`: the page too, where there is a text. */
-async function writtenIn(parts: Asks, mail: Mail, withPage: boolean): Promise<Written> {
-  const all = everyPart(mail.payload ?? {}).filter((part) => !isFile(part))
-  const read = async (type: string): Promise<string[]> => {
-    const texts: string[] = []
-    for (const part of all.filter(({ mimeType }) => mimeType === type)) texts.push(textFrom(await bytesOf(parts, mail.id, part, 5 * MB), part.headers?.find(({ name }) => name.toLowerCase() === 'content-type')?.value))
-    return texts
-  }
-  const plain = (await read('text/plain')).join('\n').replace(/\r\n?/g, '\n').trim()
-  return { plain, pages: plain === '' || withPage ? await read('text/html') : [] }
-}
+const writtenOf = (parts: Asks, mail: Mail): Promise<Written> =>
+  writtenIn<Part>(mail.payload ?? {}, everyPart(mail.payload ?? {}), (part) => ({ type: part.mimeType ?? '', parts: part.mimeType === 'message/rfc822' ? [] : (part.parts ?? []), isText: /^text\/(?:plain|html)$/i.test(part.mimeType ?? '') && !isFile(part) }),
+    async (part) => textFrom(await bytesOf(parts, mail.id, part, 5 * MB), part.headers?.find(({ name }) => name.toLowerCase() === 'content-type')?.value))
 const nameIn = (mail: Mail): string => `The mail of ${instant(Number(mail.internalDate ?? 0))}`
 async function textIn(parts: Pick<FunctionParts, 'ask' | 'note'>, mail: Mail, most = MOST_TEXT): Promise<string> {
-  const text = wholeText(await writtenIn(parts, mail, false))
+  const { text, ...hidden } = wholeText(await writtenOf(parts, mail))
+  noteHidden(hidden, parts.note, nameIn(mail))
   if (text.length <= most) return text
   parts.note(`${nameIn(mail)} is longer: its first ${most.toLocaleString('en')} signs stand here.`)
   return text.slice(0, most).toWellFormed()
 }
 /** What the sender has written now, and what stood in the mails before. */
 const partsIn = async (parts: Pick<FunctionParts, 'ask' | 'note'>, mail: Mail, most = MOST_TEXT): Promise<InParts> =>
-  inParts(await writtenIn(parts, mail, true), headOf(mail, 'Subject') ?? '', most, parts.note, nameIn(mail))
+  inParts(await writtenOf(parts, mail), headOf(mail, 'Subject') ?? '', most, parts.note, nameIn(mail))
 /** What an action says of each mail. Every version goes on saying what it said: the first one nothing of the sender, the second one the text in one piece. */
 interface Says { sender: boolean; parts: boolean }
 
@@ -312,7 +305,7 @@ const answeredSince: Answered = async (parts) => {
     if (headOf(one, MARK) === undefined && isByProgram((name) => headOf(one, name))) continue
     const to = ['To', 'Cc'].flatMap((name) => peopleIn(headOf(one, name)).map(({ mail: address }) => address))
     if (!(await isOfCompany({ from: from.mail, to, isSent: labels.includes('SENT') }, addressesIn(parts.input.to), own))) continue
-    found.push({ message: one.id, by: from.name ?? from.mail, text: withoutNames(one.snippet ?? ''), at, mark: headOf(one, MARK) ?? null })
+    found.push({ message: one.id, by: from.name ?? from.mail, text: decoded(one.snippet ?? ''), at, mark: headOf(one, MARK) ?? null })
   }
   return answersOf(thread, found, parts)
 }

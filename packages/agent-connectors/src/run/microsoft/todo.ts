@@ -6,11 +6,11 @@
  */
 import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../../calls/fill.ts'
+import { asText } from '../../calls/html.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { type Asks, instant, sent, timeIn } from '../asking.ts'
 import { inAnswer, isText, withId } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
-import { textOfPage } from '../texts/page.ts'
 import { listed, quoted, timeOf } from './common.ts'
 import { dayIn, middayOf } from './days.ts'
 
@@ -61,7 +61,7 @@ function momentOf(value: Moment | null | undefined): string | null {
 const momentAt = (text: string): JsonObject => ({ dateTime: text.replace(/Z$/, ''), timeZone: 'UTC' })
 const MOST_TEXT = 20_000
 function textIn({ body }: Todo): string {
-  const text = body?.contentType?.toLowerCase() === 'html' ? textOfPage(body.content ?? '') : (body?.content ?? '')
+  const text = body?.contentType?.toLowerCase() === 'html' ? asText(body.content ?? '') : (body?.content ?? '')
   return startOf(text.trim(), MOST_TEXT)
 }
 function shown(one: Todo, list: Pick<List, 'id' | 'displayName'>): JsonObject {

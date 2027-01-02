@@ -118,6 +118,11 @@ describe('what is no older mail stays where it is', () => {
     ['nothing', ''],
   ])('%s', (_, text) => expect(splitMail(text, 'Order')).toEqual({ text, older: [], passesOn: false }))
 
+  test('one line that begins with a number, below who wrote it, is the old mail', () => {
+    const head = 'On Sun, 3 Jan 2027 at 10:12, Ben <ben@shop.test> wrote:'
+    for (const between of ['\n', '\n\n']) expect(splitMail(`7, please.\n\n${head}${between}> 5 pieces?`)).toMatchObject({ text: '7, please.', older: [{ head, text: '5 pieces?' }] })
+    expect(splitMail('We need\n\n> 5 pieces\n\nby Monday.')).toMatchObject({ text: 'We need\n\n> 5 pieces\n\nby Monday.', older: [] })
+  })
   test('a question before a quote is the question of the sender', () => expect(splitMail(`Is this still right?\n\n${quoted('5 pieces')}\n\nI think it is 7.`).text).toBe('Is this still right?\n\n> 5 pieces\n\nI think it is 7.'))
 })
 

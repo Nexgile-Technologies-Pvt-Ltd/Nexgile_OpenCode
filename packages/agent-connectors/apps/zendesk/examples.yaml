@@ -51,7 +51,7 @@ actions:
       answer:
         comments:
           - { id: 1274, type: Comment, author_id: 20978392, public: true, body: "Danke & Grüße", plain_body: "Danke & Grüße", html_body: "<p>Danke &amp; Grüße</p>", created_at: "2027-03-29T22:55:29Z", attachments: [{ id: 498483, file_name: brand.jpg, content_type: image/jpeg, size: 2532, content_url: "https://acme.zendesk.com/attachments/brand.jpg" }] }
-          - { id: 1275, type: Comment, author_id: 235323, public: false, body: Ruft morgen an, plain_body: Ruft morgen an, created_at: "2027-03-30T10:38:52Z", attachments: [] }
+          - { id: 1275, type: Comment, author_id: 235323, public: false, body: Ruft morgen an, plain_body: Ruft morgen an, html_body: '<div class="zd-comment" dir="auto">Ruft morgen an</div>', created_at: "2027-03-30T10:38:52Z", attachments: [] }
         meta: { has_more: false, after_cursor: null }
         links: { next: null, prev: null }
       output:

@@ -1,24 +1,24 @@
 /** Texts that strangers write: a page of HTML, and a mail as it goes over the net. Whatever stands in them, they are read once and in a moment. */
 import { describe, expect, test } from 'bun:test'
 import { everyPart, partsOf, textFrom } from '../mime.ts'
-import { textOfPage, withoutNames } from '../page.ts'
+import { asText, decoded } from '../../../calls/html.ts'
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)
 const text = (one: Uint8Array): string => new TextDecoder().decode(one)
 
 describe('a page', () => {
-  test('gives its words, with a line for each paragraph and a space between two cells', () => {
-    expect(textOfPage('<style>p{}</style><p>Dear&nbsp;Mia,</p><p>pay <b>12&nbsp;€</b><br>now</p><script>alert(1)</script><!-- no -->')).toMatch(/^Dear Mia,\n+pay 12 €\nnow$/)
-    expect(textOfPage('<table><tr><td>Bolt</td><td>4</td></tr><tr><td>Nut</td><td>5</td></tr></table>')).toMatch(/^Bolt\s+4\s*\nNut\s+5$/)
-    expect(textOfPage('a &lt;b&gt; &amp;amp; &#8364; &#x20AC; &unknown; &#99999999;')).toStartWith('a <b> &amp; € €')
-    expect(withoutNames('&amp;lt; &quot;x&quot; &#39;')).toBe(`&lt; "x" '`)
+  test('gives its words, with a line for each paragraph and a stroke between two cells', () => {
+    expect(asText('<style>p{}</style><p>Dear&nbsp;Mia,</p><p>pay <b>12&nbsp;€</b><br>now</p><script>alert(1)</script><!-- no -->')).toMatch(/^Dear Mia,\n+pay 12 €\nnow$/)
+    expect(asText('<table><tr><td>Bolt</td><td>4</td></tr><tr><td>Nut</td><td>5</td></tr></table>')).toBe('Bolt | 4\nNut | 5')
+    expect(asText('a &lt;b&gt; &amp;amp; &#8364; &#x20AC; &unknown; &#99999999;')).toStartWith('a <b> &amp; € €')
+    expect(decoded('&amp;lt; &quot;x&quot; &#39;')).toBe(`&lt; "x" '`)
   })
   test.each([
     ['links that nobody closes', '<a href="x">'.repeat(20_000)], ['signs', '<'.repeat(500_000)], ['ends without a beginning', '</td>'.repeat(200_000)], ['comments that nobody closes', '<!--'.repeat(200_000)],
     ['styles that nobody closes', '<style>'.repeat(100_000)], ['names that nobody ends', '&'.repeat(500_000)], ['spaces', ' '.repeat(1_000_000)], ['lines', '\n'.repeat(1_000_000)], ['breaks', '<br>'.repeat(300_000)],
   ])('is read in a moment: %s', (_, page) => {
     const began = performance.now()
-    textOfPage(page)
+    asText(page)
     expect(performance.now() - began).toBeLessThan(1_000)
   })
 })
