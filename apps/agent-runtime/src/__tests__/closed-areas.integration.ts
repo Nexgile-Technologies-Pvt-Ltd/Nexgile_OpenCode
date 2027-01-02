@@ -8,7 +8,7 @@ import { readAreasCommand } from '../areas-command.ts'
 import { AREA_FEATURES } from '../features.ts'
 import { main } from '../main.ts'
 import { objectsForCommand } from '../objects-part.ts'
-import { addPerson } from './callers.ts'
+import { addPerson, call } from './callers.ts'
 import { recordedRun } from './recorded-run.ts'
 import { SOUND } from './sound-settings.ts'
 import { createInstallation, settingsError, type TestInstallation } from './test-program.ts'
@@ -135,8 +135,19 @@ describe('the command "areas"', () => {
     }
     await addPerson(program, 'Otto', { sales: ['operator'] })
     await addPerson(program, 'Mona', { sales: ['approver'], finance: ['approver'] })
+    // who had a role once: only in sales, and with a run in finance, which says who has started it. And somebody who has signed in and never had one
+    for (const name of ['Lara', 'Rita', 'Nils']) await addPerson(program, name, {})
+    await t.owner`update runs set started_by = (select id from people where name = 'Lara') where area_id = 'sales'`
+    await t.owner`update runs set started_by = (select id from people where name = 'Rita') where area_id = 'finance'`
+    // whose account the sign-in service has closed, and who has left the area that stays: only its record knows that
+    await addPerson(program, 'Petra', { sales: ['operator'] })
+    await t.owner`update people set deactivated_at = now(), closed_by_service = true where name = 'Petra'`
+    await addPerson(program, 'Gerd', { finance: ['operator'] })
+    const administrator = await addPerson(program, 'Anna', { finance: ['administrator'] })
+    expect((await call(program, administrator, 'DELETE', `/api/v1/areas/finance/people/${await idOf('Gerd')}`, { reason: 'They work elsewhere now' })).status).toBe(204)
     await program.stop()
   }
+  const idOf = async (name: string): Promise<string> => (await t.owner`select id from people where name = ${name}`)[0]!.id as string
   const runsIn = async (area: string): Promise<number> => (await t.owner`select count(*)::int as n from runs where area_id = ${area}`)[0]!.n as number
 
   test('says what would go and deletes it only then, and only where the area is closed', async () => {
@@ -145,17 +156,17 @@ describe('the command "areas"', () => {
     expect(await command(closed, 'delete', 'sales', '--sure')).toMatchObject({ code: 1, err: expect.stringContaining('is not closed yet') })
     expect(await command(closed, 'delete', 'sale', '--sure')).toMatchObject({ code: 1, err: 'There is no area "sale". Nothing was changed.' })
     await (await t.start({}, t.settings(closed))).stop()
-    expect(await command(closed, 'list')).toMatchObject({ code: 0, out: expect.stringMatching(/^finance: open\.\nsales: closed since \d{4}-\d\d-\d\d\. It holds 1 run, 2 people with a role\.\nWhat has an end/) })
+    expect(await command(closed, 'list')).toMatchObject({ code: 0, out: expect.stringMatching(/^finance: open\.\nsales: closed since \d{4}-\d\d-\d\d\. It holds 1 run, 3 people with a role\.\nWhat has an end/) })
     expect(await command(closed, 'delete', 'sales')).toMatchObject({ code: 0, out: expect.stringContaining('Nothing was changed. To delete all of it for good') })
     expect(await runsIn('sales')).toBe(1)
 
     const done = await command(closed, 'delete', 'sales', '--sure', '--by', 'Olga')
     expect(done).toMatchObject({ code: 0, err: '' })
-    expect(done.out).toContain('and every file of "sales", and 1 person whom no other area knows. Its name is not given again.')
+    expect(done.out).toContain('and every file of "sales", and 4 people whom no other area knows. Its name is not given again.')
     expect([await runsIn('sales'), await runsIn('finance')]).toEqual([0, 1])
     expect(existsSync(join(t.folder, 'objects/sales'))).toBe(false)
     expect(existsSync(join(t.folder, 'objects/finance/files/one/0'))).toBe(true)
-    expect((await t.owner`select name from people where name in ('Otto', 'Mona')`).map(({ name }: { name: string }) => name)).toEqual(['Mona'])
+    expect((await t.owner`select name from people where name in ('Otto', 'Mona', 'Lara', 'Rita', 'Nils', 'Petra', 'Gerd') order by name`).map(({ name }: { name: string }) => name)).toEqual(['Gerd', 'Mona', 'Rita'])
     expect(await command(closed, 'list')).toMatchObject({ out: expect.stringMatching(/^finance: open\.\nsales: deleted on \d{4}-\d\d-\d\d by Olga\.$/) })
     expect(await command(closed, 'delete', 'sales', '--sure')).toMatchObject({ code: 0, out: expect.stringContaining('Nothing is left to do.') })
 
