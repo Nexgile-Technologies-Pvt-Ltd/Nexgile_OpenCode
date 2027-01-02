@@ -207,7 +207,9 @@ Somebody saves in a window, sees that they forgot something, and opens it again 
 saved shows them the values of before, and sends these when they press "Save" (`@nexgile/ui/opens-again`). With this switch each page of the web app
 and of the Console presses the button of a window once more as soon as the window is gone after a change, while the next answers are on their way,
 and a line of the file says which `field` `shows` what stood there before, and what was `saved`. Then the second window is closed. A page is right when it takes
-what it shows from the answer to the change, or opens the window when the next answer is there. Tests may be red with it, because answers come later.
+what it shows from the answer to the change, or opens the window when the next answer is there: the web app does the second one for every window
+(`src/opens-later.ts`), and the Console with `useOpensLater`. A window for something new begins with its defaults again, which is right, and stands in the
+file all the same. Tests may be red with it, because answers come later.
 
 ### Whoever opens the links first
 

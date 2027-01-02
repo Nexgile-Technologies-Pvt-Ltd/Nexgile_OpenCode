@@ -9,6 +9,7 @@ import { areaPath } from '../../state/address.ts'
 import { useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
+import { useOpensLater } from '../../ui/opens-later.ts'
 import { Pill } from '../../ui/Pill.tsx'
 import { Asking } from '../../ui/ReasonDialog.tsx'
 import { Switch } from '../../ui/Switch.tsx'
@@ -170,6 +171,9 @@ function OnOff({ area, one, title, waits, changing }: { area: string; one: Alert
   const { alert, change } = one
   const rule = ruleOf(one)
   const [asks, setAsks] = useState<{ on: boolean } | null>(null)
+  const opens = useOpensLater<boolean>((on) => {
+    if (!waits && rule.on !== on) setAsks({ on })
+  })
   /** The number of the change that the one on its way replaces. */
   const sent = useRef<number | null>(null)
   const done = useRef<Answer<'alerts.save'>['state']>('changed')
@@ -181,9 +185,7 @@ function OnOff({ area, one, title, waits, changing }: { area: string; one: Alert
           isOn={rule.on}
           aria-disabled={waits || undefined}
           aria-describedby={waits ? waitsId(settingOf(alert)) : undefined}
-          onTurn={(on) => {
-            if (!waits) setAsks({ on })
-          }}
+          onTurn={opens.press}
         />
         <span className="sr-only">{t('alerts.switch', { title })}</span>
       </label>
