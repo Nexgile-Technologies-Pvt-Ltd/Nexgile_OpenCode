@@ -20,7 +20,7 @@ export const PROOF_REFUSALS = {
   connection_not_for_tests: 'This connection is for real work, so a check may only read with it. Mark one for tests in its settings, and check that one.',
   not_its_place: 'That is not the place of this connection.',
   bad_schema: 'The name of a schema begins with a small letter and has small letters, digits and underscores, 41 at most.',
-  is_stopped: 'Everything with this connection is stopped. Nothing goes out before somebody takes the stop back.',
+  is_stopped: 'Everything with this connection is stopped. Nothing goes out before the stop is over.',
 } as const
 export class ProofRefused extends Error {
   constructor(readonly code: keyof typeof PROOF_REFUSALS) {

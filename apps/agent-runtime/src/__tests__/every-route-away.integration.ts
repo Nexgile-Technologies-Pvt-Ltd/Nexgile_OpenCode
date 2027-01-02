@@ -154,7 +154,8 @@ describe.each(Array.from({ length: PARTS }, (_, part) => [part + 1, part] as con
       const after = first.status === status ? first : await ask(some[at]!, await request(id))
       const refused = { status: 503, reason: 'no_changes', again: '5' }
       const said = answer === null ? ((await brokeOff(from, id)) && refused) : answer!.status === 503 ? { status: 503, reason: answer!.body.error.reason ?? answer!.body.error.data?.reason, again: answer!.headers.get('retry-after') } : { status: answer!.status }
-      found[id] = { said, after: after.status }
+      // why it did not work afterwards, for whoever reads the failure
+      found[id] = { said, after: after.status, ...(after.status !== status && { why: after.body }) }
       // what reads answers as always. Of the others some have nothing to change here, or find a mistake before that
       const canAnswer = WRITES_FIRST.includes(id) ? false : method === 'GET' || answer?.status === status
       right[id] = { said: canAnswer ? { status } : refused, after: status }

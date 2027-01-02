@@ -135,7 +135,7 @@ With `features: [connections]` in the area, a run does not fail because a key ra
 - **A call had left already** when the key ran out, and its answer was lost: the run waits, too. After the repair the Runtime looks what became of the call, as [after every lost answer](gateway.md#the-same-work-is-done-once), and does nothing twice.
 - **A connection that is not there,** because somebody took it away or the settings have it as another kind, is waited for in the same way.
 - **How long.** Until the `deadline` of the step or the workflow, as with [a worker that is not there](workers.md). A run that waits needs no place in the Runtime, goes on after a restart, and an operator can cancel it.
-- **While a person holds the connection back** ([a stop](stops.md)), nothing is tested.
+- **While a person holds the connection back** ([a stop](stops.md)), nothing is tested. That is so in a [planned pause](stops.md#a-pause-that-is-planned) too, so maintenance at night wakes nobody.
 
 Some do not wait and hear at once that the sign-in was refused, because a person is there who can do something, or because the answer is worth nothing later: a chat, a try of a draft, an agent of another kit that asks for itself, whoever takes an action back, and whoever looks again at what an approval rests on. The account of one person is a matter of that person, who is [asked to connect it again](person-access.md).
 

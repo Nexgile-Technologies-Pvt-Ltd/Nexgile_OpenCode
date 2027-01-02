@@ -189,7 +189,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `releases_folder_not_read` | warn | The folder of releases cannot be read: `code` | Look at the folder and its rights |
 | `package_rules_not_read`, `package_rules_not_looked_at` | warn | The rules of the active packages could not be read | Nothing |
 | `stop_name_not_looked_at` | warn | The page for a stop shows an id in the place of a name | Nothing |
-| `stops.round_failed`, `stops.area_failed` | warn | A round that carries out what was stopped did not work | Nothing. Nothing new begins in the meantime |
+| `stops.round_failed`, `stops.area_failed`, `stops.pauses_failed` | warn | A round that carries out what was stopped, or that begins and ends [planned pauses](stops.md#a-pause-that-is-planned), did not work | Nothing. Nothing new begins in the meantime |
 | `stops.run_not_ended`, `stops.run_not_told` | warn | A run could not be ended, or could not be told of a stop | Nothing. It is tried again after two seconds ([stops.md](stops.md)) |
 | `run_question_failed` | warn | A question about runs was not answered because of a mistake | Ask again. Tell us if it stays |
 | `run_questions_wait` | warn | Questions about runs could not go on | Nothing |

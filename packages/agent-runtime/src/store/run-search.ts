@@ -41,8 +41,8 @@ const MOST_NAMED = 10
 /** Whom or what a run waits for now. */
 export interface RunWaitsFor {
   runId: string
-  /** `time`: a step that goes on by itself. `worker`: no action worker is there that can take a call. `agent`: one of another platform has a task of the run, and is not done. `file`: the pages of one of its files are read. `connection`: the system refuses its sign-in, or the settings do not have it. */
-  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | 'file'
+  /** `time`: a step that goes on by itself. `worker`: no action worker is there that can take a call. `agent`: one of another platform has a task of the run, and is not done. `file`: the pages of one of its files are read. `stop`: somebody has stopped or paused what comes next. `connection`: the system refuses its sign-in, or the settings do not have it. */
+  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | 'file' | 'stop'
   /** Of an event and a time, the key of the step. Of an agent, our number of the task. */
   id: string
   /** The role that was asked, or null when an approver asked somebody back. */
@@ -51,12 +51,12 @@ export interface RunWaitsFor {
   standIn: string | null
   /** The ids of the persons who were asked in place of a role. */
   people: string[]
-  /** Of an event its id, of a worker the connection, of an agent its name on its card, of a connection and a file its name. */
+  /** Of an event its id, of a worker the connection, of an agent its name on its card, of a connection and a file its name, of a stop the id of what it covers. */
   name: string | null
-  /** Of an event which one of them, of a worker the function, of an agent the connection, of a connection that is not there the kind that it has to have. Null also when the area hides the key of the event, or it is too long. */
+  /** Of an event which one of them, of a worker the function, of an agent the connection, of a connection that is not there the kind that it has to have, of a stop what it covers. Null also when the area hides the key of the event, or it is too long. */
   key: string | null
   since: Date
-  /** When it is over without an answer. Of a time: when the step goes on. Null: only the end of the run ends it. */
+  /** When it is over without an answer. Of a time: when the step goes on. Of a stop: when it ends by itself. Null: only the end of the run ends it. */
   until: Date | null
   /** Of a file: so many of its pages are read, of so many that the run needs. */
   pages: { read: number; of: number } | null
@@ -89,6 +89,9 @@ export async function listWaitsFor(tx: AreaTx, runIds: readonly string[]): Promi
           (select count(*)::int from read_pages p where p.area_id = w.area_id and p.file_id = w.file_id and p.state <> 'reading' and p.page = any(w.pages)), cardinality(w.pages)
           from page_waits w left join files f on f.area_id = w.area_id and f.id = w.file_id left join question_files q on q.area_id = w.area_id and q.id = w.file_id
           where w.area_id = ${tx.area} and w.told_at is null and w.run_id in (select id from asked) order by w.run_id, w.file_id, w.asked_at, w.id)
+        union all
+        (select distinct on (w.run_id, w.stop_id) w.run_id, 'stop', w.stop_id, nullif(s.target, ''), s.covers, w.since, s.until, null::int, null::int
+          from stopped_runs w join stops s on s.id = w.stop_id and s.ended_at is null where w.area_id = ${tx.area} and w.told_at is null and w.run_id in (select id from asked) order by w.run_id, w.stop_id, w.since)
       ) one
     )
     -- a yes for a later time was said: it waits for that time and for no person

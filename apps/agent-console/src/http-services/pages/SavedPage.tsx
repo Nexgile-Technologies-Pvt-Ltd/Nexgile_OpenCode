@@ -31,9 +31,13 @@ import type { EditProps, Held } from './use-edit.tsx'
 
 /** It asks for its own answer, and stands below everything else. */
 const LAST_PROOF = { path: 'connections/last-proof', load: async () => (await withLateTexts(import('../../proofs/LastProof.tsx'), 'connections.check', 'proofs', 'proofs.last')).LastProof }
+const PAUSES = { path: 'connections/pauses', load: async () => (await import('../../pauses/Pauses.tsx')).Pauses }
+/** Hardly ever something holds it back, so its code comes then. */
+const HELD = { path: 'connections/held', load: async () => (await import('../../agents/pages/StopsThatHold.tsx')).StopsThatHold }
+const STOPS_EVERY_MS = 5_000
 const USED_BY = { path: 'connections/used-by', load: async () => (await import('../../systems/pages/UsedBy.tsx')).UsedBy }
 
-interface ReadPageProps extends Pick<ConsolePageProps, 'area'> {
+interface ReadPageProps extends Pick<ConsolePageProps, 'area' | 'me'> {
   name: string
   known: Asked<Held>
   /** The way back to the list, above the heading. */
@@ -43,7 +47,7 @@ interface ReadPageProps extends Pick<ConsolePageProps, 'area'> {
   /** The kind has its own card for the test, with what somebody has typed. */
   hasOwnTest?(data: Held): boolean
 }
-export interface SavedPageProps extends ReadPageProps, Pick<ConsolePageProps, 'me'> {
+export interface SavedPageProps extends ReadPageProps {
   /** The list in which it stood, for whoever has removed it. */
   list: string
   /** `now`: what the form needs to know about the settings of the area. */
@@ -114,8 +118,9 @@ export function SavedPage({ area, me, name, known, above, about, hasOwnTest, lis
       )}
       {data && (
         <div className="space-y-4">
+          <WhatHolds area={area} name={name} />
           {children(data, { area, me, name, settings, proposals, at: all.at, refresh: shared.refresh, onSaved: () => shared.refresh(), onChanged: setUnsaved })}
-          <More {...{ area, name, about, data, isUnsaved }} hasTest={hasOwnTest?.(data) ?? false} refresh={known.refresh} />
+          <More {...{ area, me, name, about, data, isUnsaved }} hasTest={hasOwnTest?.(data) ?? false} refresh={known.refresh} />
           <AreaClock timeZone={data.timeZone} />
         </div>
       )}
@@ -124,14 +129,15 @@ export function SavedPage({ area, me, name, known, above, about, hasOwnTest, lis
 }
 
 /** For everybody else who may read it. */
-export function ReadPage({ area, name, known, above, about, children }: ReadPageProps & { children(data: Held): ReactNode }) {
+export function ReadPage({ area, me, name, known, above, about, children }: ReadPageProps & { children(data: Held): ReactNode }) {
   const Frame = useFrame()
   return (
     <Frame title={visible(name)} above={above} about={about} known={known} hasCard>
       {known.data && (
         <div className="space-y-4">
+          <WhatHolds area={area} name={name} />
           {children(known.data)}
-          <More {...{ area, name, about }} data={known.data} isUnsaved={false} hasTest={false} refresh={known.refresh} />
+          <More {...{ area, me, name, about }} data={known.data} isUnsaved={false} hasTest={false} refresh={known.refresh} />
           <AreaClock timeZone={known.data.timeZone} />
         </div>
       )}
@@ -189,8 +195,20 @@ export function Shown({ area, name, data, now, elsewhere = null, children }: Sho
   )
 }
 
+/** What holds this connection back now: a stop of it, of the area or of the whole Runtime. */
+function WhatHolds({ area, name }: { area: AreaOfMe; name: string }) {
+  const stops = useAnswer('stops.list', { params: { area: area.id } }, { every: STOPS_EVERY_MS })
+  const holding = stops.data?.stops.filter(({ covers, id }) => covers === 'area' || covers === 'runtime' || (covers === 'connection' && id === name)) ?? []
+  if (holding.length === 0) return null
+  return (
+    <div className="max-w-4xl">
+      <OpenPage page={HELD} area={area} stops={holding} names={new Map([['area:null', area.name]])} at={stops.at} refresh={() => void stops.refresh()} />
+    </div>
+  )
+}
+
 /** Its test, who has changed what, and who works with it. */
-function More({ area, name, about, data, isUnsaved, hasTest, refresh }: { area: AreaOfMe; name: string; about: string; data: Held; isUnsaved: boolean; hasTest: boolean; refresh(): Promise<void> }) {
+function More({ area, me, name, about, data, isUnsaved, hasTest, refresh }: { area: AreaOfMe; me: ConsolePageProps['me']; name: string; about: string; data: Held; isUnsaved: boolean; hasTest: boolean; refresh(): Promise<void> }) {
   const { t } = useTexts()
   const proof = data.kind === 'sql' ? 'database' : data.kind === 'index' && isHere({ feature: 'outside_index' }, area) ? 'index' : null
   return (
@@ -198,6 +216,7 @@ function More({ area, name, about, data, isUnsaved, hasTest, refresh }: { area: 
       {!hasTest && <TestCard area={area} name={name} system={about} held={data} isUnsaved={isUnsaved} refresh={refresh} />}
       {data.kind === 'sql' && isHere({ feature: 'questions' }, area) && <InPlainLanguage area={area.id} name={name} />}
       {proof !== null && maySee({ needs: 'proofs.look' }, area.roles) && <OpenPage page={LAST_PROOF} area={area.id} kind={proof} name={name} />}
+      <OpenPage page={PAUSES} area={area} me={me} target={{ covers: 'connection', id: name, name: t('agents.stop.covers.connection', { name: visible(name) }), openRuns: null }} />
       <ChangesStrip area={area} name={name} timeZone={data.timeZone} />
       <section className="space-y-2 pt-2">
         <h2 className="text-title">{t('connections.tab.uses')}</h2>

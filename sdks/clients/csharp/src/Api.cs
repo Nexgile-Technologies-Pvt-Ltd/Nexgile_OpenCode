@@ -120,7 +120,11 @@ internal static class Api
         troubles.list GET /api/v1/areas/{area}/troubles
         stops.list GET /api/v1/areas/{area}/stops
         stops.set POST /api/v1/areas/{area}/stops
+        stops.until PUT /api/v1/areas/{area}/stops/{stop}/until
         stops.lift DELETE /api/v1/areas/{area}/stops/{stop}
+        planned_pauses.list GET /api/v1/areas/{area}/planned-pauses
+        planned_pauses.add POST /api/v1/areas/{area}/planned-pauses
+        planned_pauses.delete DELETE /api/v1/areas/{area}/planned-pauses/{plan}
         recovery.get GET /api/v1/areas/{area}/recovery
         organization_rules.get GET /api/v1/areas/{area}/organization-rules
         evidence.get GET /api/v1/areas/{area}/evidence
@@ -1263,7 +1267,7 @@ public sealed record RunRowWaitsForPages
 /// <summary>Of <c>runs.list</c>.</summary>
 public sealed record RunRowWaitsFor
 {
-    /// <summary>approval, question, event, time, worker, agent, connection, file</summary>
+    /// <summary>approval, question, event, time, worker, agent, connection, file, stop</summary>
     [JsonPropertyName("about")] public string About { get; init; } = null!;
     [JsonPropertyName("id")] public string Id { get; init; } = null!;
     [JsonPropertyName("role")] public string? Role { get; init; }
@@ -1361,7 +1365,7 @@ public sealed record RunInfoWaitsForPages
 /// <summary>Of <c>runs.get</c>.</summary>
 public sealed record RunInfoWaitsFor
 {
-    /// <summary>approval, question, event, time, worker, agent, connection, file</summary>
+    /// <summary>approval, question, event, time, worker, agent, connection, file, stop</summary>
     [JsonPropertyName("about")] public string About { get; init; } = null!;
     [JsonPropertyName("id")] public string Id { get; init; } = null!;
     [JsonPropertyName("role")] public string? Role { get; init; }

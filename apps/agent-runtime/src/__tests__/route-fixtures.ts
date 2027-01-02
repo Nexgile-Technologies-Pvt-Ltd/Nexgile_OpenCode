@@ -1121,6 +1121,30 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
       return { path: `/api/v1/areas/finance/stops/${set.stop.stopId}`, body: { reason: 'It is repaired' } }
     },
   },
+  'stops.until': {
+    who: ['operator'],
+    status: 200,
+    request: async ({ runtime }) => {
+      const set = await runtime.switches.set('finance', { covers: 'agent', id: crypto.randomUUID(), form: 'pause', reason: 'Odd amounts' }, { kind: 'person', id: 'mia' })
+      if (set.kind === 'refused') throw new Error(set.message)
+      return { path: `/api/v1/areas/finance/stops/${set.stop.stopId}/until`, body: { until: new Date(Date.now() + 3_600_000).toISOString(), reason: 'They need an hour' } }
+    },
+  },
+  'planned_pauses.list': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/planned-pauses') },
+  'planned_pauses.add': {
+    who: ['operator'],
+    status: 201,
+    request: async () => ({ path: '/api/v1/areas/finance/planned-pauses', body: { covers: 'connection', id: crypto.randomUUID(), reason: 'The update of each Sunday', eachWeek: { days: [7], from: '02:00', to: '06:00' } } }),
+  },
+  'planned_pauses.delete': {
+    who: ['operator'],
+    status: 204,
+    request: async ({ runtime }) => {
+      const made = await runtime.pausePlans.add('finance', { covers: 'tool', id: crypto.randomUUID(), reason: 'The update', times: { eachWeek: { days: [7], from: '02:00', to: '06:00', weeks: null } } }, { kind: 'person', id: 'mia' })
+      if (made.kind === 'refused') throw new Error(made.message)
+      return { path: `/api/v1/areas/finance/planned-pauses/${made.plan.planId}`, body: { reason: 'It is over' } }
+    },
+  },
   // a role that only a package names shows the runs in the name of its person: open-starts.integration.ts
   'runs.list': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs?search=INV&state=running,done') },
   'runs.numbers': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs/numbers?last=7d&tool=book-refund') },

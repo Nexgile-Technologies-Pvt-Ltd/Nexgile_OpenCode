@@ -129,8 +129,9 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
   const [starts, setStarts] = useState(0)
   const isOpen = run !== undefined && run.endedAt === null
   const names = new Map(run && [[`run:${run.id}`, nameOfRun(run)], [`workflow:${run.workflow}`, run.names.workflows[run.workflow] ?? run.workflow], ['area:null', area.name]])
-  // those of its agents, tools and models hold it only when it comes to them
-  const holding = isOpen ? (stops.data?.stops ?? []).filter(({ covers, id: of }) => covers === 'runtime' || names.has(`${covers}:${of}`)) : []
+  // those of its agents, tools, connections and models hold it only when it comes to them
+  const waitsAt = new Set(run?.waitsFor.flatMap(({ about, id: at }) => (about === 'stop' ? [at] : [])))
+  const holding = isOpen ? (stops.data?.stops ?? []).filter(({ stopId, covers, id: of }) => covers === 'runtime' || waitsAt.has(stopId) || names.has(`${covers}:${of}`)) : []
   const changed = (): void => {
     void stops.refresh()
     void refresh()

@@ -114,7 +114,11 @@ runs.stop_tries POST /api/v1/areas/{area}/runs/{run}/tries/stop
 troubles.list GET /api/v1/areas/{area}/troubles
 stops.list GET /api/v1/areas/{area}/stops
 stops.set POST /api/v1/areas/{area}/stops
+stops.until PUT /api/v1/areas/{area}/stops/{stop}/until
 stops.lift DELETE /api/v1/areas/{area}/stops/{stop}
+planned_pauses.list GET /api/v1/areas/{area}/planned-pauses
+planned_pauses.add POST /api/v1/areas/{area}/planned-pauses
+planned_pauses.delete DELETE /api/v1/areas/{area}/planned-pauses/{plan}
 recovery.get GET /api/v1/areas/{area}/recovery
 organization_rules.get GET /api/v1/areas/{area}/organization-rules
 evidence.get GET /api/v1/areas/{area}/evidence
@@ -1236,7 +1240,7 @@ class RunRowWaitsForPages(TypedDict):
 class RunRowWaitsFor(TypedDict):
     """Of `runs.list`."""
 
-    about: Literal["approval", "question", "event", "time", "worker", "agent", "connection", "file"] | str
+    about: Literal["approval", "question", "event", "time", "worker", "agent", "connection", "file", "stop"] | str
     id: str
     role: str | None
     people: list[str]
@@ -1337,7 +1341,7 @@ class RunInfoWaitsForPages(TypedDict):
 class RunInfoWaitsFor(TypedDict):
     """Of `runs.get`."""
 
-    about: Literal["approval", "question", "event", "time", "worker", "agent", "connection", "file"] | str
+    about: Literal["approval", "question", "event", "time", "worker", "agent", "connection", "file", "stop"] | str
     id: str
     role: str | None
     people: list[str]

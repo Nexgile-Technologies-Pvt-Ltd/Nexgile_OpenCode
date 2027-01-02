@@ -106,6 +106,7 @@ const OVER_ALL_AREAS: Record<string, string> = {
   listRuntimeStops: 'as addRuntimeStop',
   remindRuntimeStop: 'as addRuntimeStop',
   areasWithStops: 'says in which areas a stop has to be carried out',
+  areasWithPausesDue: 'says in which areas a pause begins or ends now',
   putReceivers: 'the settings of the installation name the systems that hear of events, for all areas',
   takeReceiver: 'as putReceivers',
   leaveReceiver: 'as putReceivers',
@@ -308,6 +309,7 @@ const ANSWER: store.SourceAnswerRow = {
 }
 const ERP: store.SourceName = { kind: 'database', source: 'erp' }
 const INVOICE: store.EntryName = { package: 'refunds', entry: 'object/invoice' }
+const PLAN: store.PlannedPauseRow = { id: 'plan-of-sales', covers: 'tool', target: 'book-refund', allowsReserve: false, reason: 'r', times: {}, timeZone: 'Europe/Berlin', nextAt: at, setBy: 'p', setAt: at }
 const FINDING: Parameters<typeof store.putFinding>[1] = { ...INVOICE, ...ERP, digest: 'd', title: 'Invoice', owner: 'finance-head', state: 'asked', seen: 's', changes: [], evidence: { facts: 1 }, usedBy: { workflows: [], agents: [] }, foundAt: at, until: at, isNews: true }
 const COUNT: store.EventCount = { name: 'nexgile.runs.finished', labels: { 'nexgile.result': 'done' }, value: 1, times: 1, buckets: null }
 const WORKER_KEY = 'worker-key-of-sales'
@@ -1515,13 +1517,18 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   untellFindings: { call: (tx) => store.untellFindings(tx, [{ owner: FINDING.owner, messageId: 'there' }]), answer: undefined },
   deleteFinding: { call: (tx) => store.deleteFinding(tx, FINDING), answer: false },
   // stops.ts
-  addStop: { call: (tx, ids) => store.addStop(tx, { id: 'mine', covers: 'run', target: ids.runId, form: 'end', reason: 'r', by: 'p', at }), answer: undefined },
+  addStop: { call: (tx, ids) => store.addStop(tx, { id: 'mine', covers: 'run', target: ids.runId, form: 'end', reason: 'r', by: 'p', at }), answer: true },
   lockStops: { call: (tx) => store.lockStops(tx), answer: undefined },
   lockReleases: { call: (tx) => store.lockReleases(tx), answer: undefined },
   listOpenStops: { call: (tx) => store.listOpenStops(tx), answer: [] },
   listEndedStopsOfRelease: { call: (tx, ids) => store.listEndedStopsOfRelease(tx, ids.releaseId, new Date(0)), answer: [] },
   endStop: { call: (tx) => store.endStop(tx, 'stop-of-sales', { by: 'p', reason: 'r', at }), answer: false },
   remindStop: { call: (tx) => store.remindStop(tx, 'stop-of-sales', at), answer: false },
+  putStopUntil: { call: (tx) => store.putStopUntil(tx, 'stop-of-sales', at), answer: false },
+  listPlannedPauses: { call: (tx) => store.listPlannedPauses(tx), answer: [] },
+  addPlannedPause: { call: (tx) => store.addPlannedPause(tx, { ...PLAN, id: 'mine' }), answer: undefined },
+  movePlannedPause: { call: (tx) => store.movePlannedPause(tx, PLAN.id, { timeZone: 'Asia/Tokyo', nextAt: at }), answer: undefined },
+  deletePlannedPause: { call: (tx) => store.deletePlannedPause(tx, PLAN.id), answer: null },
   getStop: { call: (tx) => store.getStop(tx, 'stop-of-sales'), answer: null },
   listRunsAround: { call: (tx, ids) => store.listRunsAround(tx, ids.runId), answer: [] },
   listCoveredRuns: { call: (tx, ids) => store.listCoveredRuns(tx, { id: 'over', covers: 'run', target: ids.runId }), answer: [] },
@@ -3183,6 +3190,7 @@ beforeAll(async () => {
     await store.holdKept(tx, { ...KEPT, name: 'seen' }, { id: 'seen-of-sales', at, until: new Date('2030-01-01') })
     await store.putKeptEntry(tx, 'seen-of-sales', 'a', { at, until: new Date('2030-01-01'), runId, requestKey: 'keep/2' })
     await store.holdKept(tx, { ...KEPT, tryCase: theirCase }, { id: 'last-of-a-try', at, until: new Date('2030-01-01') })
+    await store.addPlannedPause(tx, PLAN)
     await store.addStop(tx, { id: 'stop-of-sales', covers: 'tool', target: 'book-refund', form: 'pause', reason: 'r', by: 'p', at })
     await store.addStop(tx, { id: 'over', covers: 'area', form: 'pause', reason: 'r', by: 'p', at })
     await store.putStoppedRun(tx, { runId, step: 'book', stopId: 'over', at })

@@ -111,7 +111,11 @@ runs.stop_tries POST /api/v1/areas/{area}/runs/{run}/tries/stop
 troubles.list GET /api/v1/areas/{area}/troubles
 stops.list GET /api/v1/areas/{area}/stops
 stops.set POST /api/v1/areas/{area}/stops
+stops.until PUT /api/v1/areas/{area}/stops/{stop}/until
 stops.lift DELETE /api/v1/areas/{area}/stops/{stop}
+planned_pauses.list GET /api/v1/areas/{area}/planned-pauses
+planned_pauses.add POST /api/v1/areas/{area}/planned-pauses
+planned_pauses.delete DELETE /api/v1/areas/{area}/planned-pauses/{plan}
 recovery.get GET /api/v1/areas/{area}/recovery
 organization_rules.get GET /api/v1/areas/{area}/organization-rules
 evidence.get GET /api/v1/areas/{area}/evidence
@@ -1127,7 +1131,7 @@ export interface RunRowWaitsForPages {
 
 /** Of `runs.list`. */
 export interface RunRowWaitsFor {
-  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | 'file' | (string & {})
+  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | 'file' | 'stop' | (string & {})
   id: string
   role: string | null
   people: Array<string>
@@ -1213,7 +1217,7 @@ export interface RunInfoWaitsForPages {
 
 /** Of `runs.get`. */
 export interface RunInfoWaitsFor {
-  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | 'file' | (string & {})
+  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | 'file' | 'stop' | (string & {})
   id: string
   role: string | null
   people: Array<string>

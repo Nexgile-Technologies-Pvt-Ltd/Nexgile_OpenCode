@@ -1,6 +1,7 @@
 /** Who may do what in an area, and the keys of programs (RTM-9). People and their sign-ins are of the whole Runtime: `admin.ts`. */
 import { lookedForIn } from '@nexgile/agent-spec/signs'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
+import { isCalled } from './called.ts'
 import type { DoorGrant } from './door.ts'
 import type { GuardGrant } from './guard.ts'
 import { sha256 } from './objects.ts'
@@ -74,7 +75,7 @@ export async function listAreaPeople(tx: AreaTx, { role, search, after, limit }:
   const part = partOf(tx)
   const wanted = [
     role === undefined ? part`` : part`and exists (select 1 from area_roles x where x.area_id = ${tx.area} and x.person_id = p.id and x.role = ${role})`,
-    search === undefined ? part`` : part`and (p.name ~ ${lookedForIn(search)} or p.email ~ ${lookedForIn(search)})`,
+    search === undefined ? part`` : part`and ${isCalled(tx, search)}`,
     // the person stays in the table when they lose their roles, so the page after theirs stays the same
     after === undefined ? part`` : part`and (${byLetters(tx, part`p.name`)}, p.id) > (select ${byLetters(tx, part`name`)}, id from people where id = ${after})`,
   ] as const
@@ -159,7 +160,7 @@ export async function listLeavers(tx: AreaTx, { personId, search, before, limit 
       case when p.last_seen_at > l.at then p.last_seen_at end as "seenSince"
     from last l join people p on p.id = l.person left join people b on b.id = l.actor_id
     where l.has_left and not exists (select from area_events e where e.area_id = ${tx.area} and e.type = 'person.back' and e.details ->> 'person' = l.person and e.number > l.number)
-      ${search === undefined ? part`` : part`and (p.name ~ ${lookedForIn(search)} or p.email ~ ${lookedForIn(search)})`}
+      ${search === undefined ? part`` : part`and ${isCalled(tx, search)}`}
       ${before === undefined ? part`` : part`and l.number < ${before}`}
     order by l.number desc limit ${pageSize(limit, 501)}`)
 }
@@ -225,7 +226,7 @@ export async function listRoleTimes(tx: AreaTx, { personId, role, search, during
   const wanted = [
     personId === undefined ? part`` : part`and t.person = ${personId}`,
     role === undefined ? part`` : part`and t.role = ${role}`,
-    search === undefined ? part`` : part`and (p.name ~ ${lookedForIn(search)} or p.email ~ ${lookedForIn(search)})`,
+    search === undefined ? part`` : part`and ${isCalled(tx, search)}`,
     during === undefined ? part`` : part`and (t.since is null or t.since < ${during.to}) and (coalesce(t.until, p.deactivated_at) is null or coalesce(t.until, p.deactivated_at) > ${during.from})`,
     after === undefined ? part`` : part`and (coalesce(t.until, p.deactivated_at, t.since), t.key) < (${after.at}::timestamptz, ${after.key}::text)`,
   ] as const

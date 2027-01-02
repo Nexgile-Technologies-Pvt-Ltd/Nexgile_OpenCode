@@ -52,7 +52,7 @@ import type { Repeats } from '@nexgile/agent-runtime/repeats'
 import type { RunSeries } from '@nexgile/agent-runtime/series'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { AreaSecrets, KeptSecrets } from '@nexgile/agent-runtime/secrets'
-import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
+import type { PausePlans, StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
 import type { AddressDesk, AddressDoor } from '@nexgile/agent-runtime/event-addresses'
 import type { ConnectionChecks } from '@nexgile/agent-runtime/connection-checks'
 import type { ConnectionProofs } from '@nexgile/agent-runtime/connection-proofs'
@@ -230,6 +230,8 @@ export interface Runtime {
   readonly stops: StoredStops
   /** Sets a stop and takes it away. */
   readonly switches: StopSwitches
+  /** The pauses that are planned, and begin and end by themselves. */
+  readonly pausePlans: PausePlans
   /** Whether this database is an older copy of another one, and what waits for an operator then. */
   readonly installation: Installation
   readonly recoveries: Recoveries

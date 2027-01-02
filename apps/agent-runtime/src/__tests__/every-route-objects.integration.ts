@@ -173,8 +173,11 @@ describe.each(Array.from({ length: PARTS }, (_, part) => [part + 1, part] as con
   }, 60_000)
 })
 
+/** It reads the packages of the area for its answer, and whether they are read already depends on the routes before it. Each new route moves the parts. */
+const ASKS_SOMETIMES: ReadonlySet<string> = new Set(['knowledge_bases.make'])
+
 test('so many routes need the object store, and no exception is left over', () => {
   // with `-t "part 2"` only some of them have asked
   if (asks.size < 50) return
-  expect([...NOTHING_LEFT, ...Object.keys(SAYS_LOST), ...Object.keys(ONCE)].filter((id) => !asks.has(id))).toEqual([])
+  expect([...NOTHING_LEFT, ...Object.keys(SAYS_LOST), ...Object.keys(ONCE)].filter((id) => !asks.has(id) && !ASKS_SOMETIMES.has(id))).toEqual([])
 })

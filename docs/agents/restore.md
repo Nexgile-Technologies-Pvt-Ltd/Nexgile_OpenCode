@@ -225,7 +225,7 @@ The Runtime cannot know what people changed after the copy was made. Look at eac
 | --- | --- |
 | [Access keys](runtime.md#access-keys) | One that was taken back since works again |
 | [Keys of releases](connect-studio.md#the-page-studio) that two people trusted on the page Studio | One that was taken back since counts again: take it back once more, or write it into the settings file with `state: revoked`, which always wins. One that was trusted since does not count, so its releases stand still until two people agree again |
-| [Stops](stops.md) | One that was set since is gone, one that was lifted holds again |
+| [Stops](stops.md) | One that was set since is gone, one that was lifted holds again. What was [planned](stops.md#a-pause-that-is-planned) since is gone, and a deleted plan is there again |
 | [Holds for a legal case](files.md#hold-a-case-for-a-legal-case) | One that was put since is gone: put it again **before** you open the area, because then the times delete again. One that was ended holds again |
 | The secrets of [addresses for events](event-addresses.md#the-secret) | The one that you ended since counts again, and the newer one that the other system signs with is not known. Its events get 401, which the list of the address shows. Make or enter one more, end the old one at once, and let the other system send again what was refused |
 | [Who acts in the area](identities.md) | An agent that was ended since works again, and with the connections of the copy |

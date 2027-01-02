@@ -384,10 +384,13 @@ Each agent has a **level**. **Native**: it runs in this Runtime. **Governed**: a
 
 - The dialog begins with what the page is about. Another part, such as one tool, one workflow or the whole area, is chosen from a list; nobody has to type a name.
 - It says before what becomes of the open runs, and that an action which is at a business system now is not called back.
+- A pause can have an end, a day and a time on the clock of the area. Then it ends by itself. **Change the end** on a pause that holds moves it, or takes it away.
 - After it the stop stands on the page with the person, the reason and how many runs wait. It also has the actions that were at work in that moment: how many are still running, and how the others ended.
 - When no answer comes, the dialog says that nobody knows whether it was stopped, and gives the [command for the server](stops.md) that does the same. As soon as the Runtime answers, the page looks for the stop in the list: either the dialog goes away as after an answer, or it says "Nothing was stopped".
 
 **Let it go on** takes one stop away, with a reason. Two operators who stop the same thing set two stops, and it goes on when both are gone. A stop of the whole Runtime can only be taken away on the server.
+
+**Pauses and maintenance** is the card for the hours in which a system is down and somebody knows it before ([a pause that is planned](stops.md#a-pause-that-is-planned)). It stands on the page of a connection under **More**, with what is planned for it and for the area, and below the list of the agents with everything that is planned in the area. Everybody with a role in the area reads it, operators plan and delete. While something holds a connection back, its page says so on top.
 
 `ReasonDialog` in `src/ui` is the button with the question. Use it for everything that needs a reason and a confirmation. When it saves a form that stays open behind it, give it `stays`: then the dialog goes only when the page knows what holds now, or after three seconds. Without it the form shows for a moment what stood there before, and takes away what somebody writes into it meanwhile. Whoever presses such a button while the page has not heard yet what became of the last change gets the dialog as soon as it has, so nobody changes a value that they changed a moment ago from what it was before that.
 

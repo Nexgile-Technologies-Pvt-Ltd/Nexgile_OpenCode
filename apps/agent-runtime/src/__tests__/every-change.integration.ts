@@ -163,6 +163,7 @@ const ON_THE_WAY: Record<string, string[]> = {
   'the same address asks for the notices again that somebody has set up': ['knowledge_bases.ask_for_notices'],
   'the one reminder that goes out by itself goes out now': ['outside_people.remind'],
   'counts what a rule would have found in the last days, and changes no rule': ['rule_measures.go'],
+  'the browser says that a page broke: it stands in the log, and nothing is changed': ['broken_pages.tell'],
 }
 /** A question, a look or a try: afterwards everything is as it was. What it costs stands in the costs of the area. */
 const ONLY_ASKS = new Set([

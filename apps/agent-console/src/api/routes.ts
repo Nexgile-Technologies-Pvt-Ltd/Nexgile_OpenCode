@@ -9822,6 +9822,8 @@ export interface ApiRoutes {
         reason: string
         by: string
         at: string
+        until: string | null
+        plan: string | null
         byName: string | null
         openRuns: number | null
         waitingRuns: number | null
@@ -9847,6 +9849,7 @@ export interface ApiRoutes {
       form: "pause" | "end"
       allowsReserve?: boolean
       reason: string
+      until?: string | null
     }
     answer: {
       stop: {
@@ -9858,6 +9861,8 @@ export interface ApiRoutes {
         reason: string
         by: string
         at: string
+        until: string | null
+        plan: string | null
       }
       covered: boolean | null
       message: string | null
@@ -9867,11 +9872,147 @@ export interface ApiRoutes {
       } | null
     }
   }
+  /** A pause ends by itself at another time than it said: later or earlier, or with null not any more, so that somebody takes it away. */
+  'stops.until': {
+    params: {
+      area: string
+      stop: string
+    }
+    query: undefined
+    body: {
+      until: string | null
+      reason: string
+    }
+    answer: {
+      stop: {
+        stopId: string
+        covers: "run" | "agent" | "workflow" | "release" | "tool" | "connection" | "model" | "area" | "runtime"
+        id: string | null
+        form: "pause" | "end"
+        allowsReserve: boolean
+        reason: string
+        by: string
+        at: string
+        until: string | null
+        plan: string | null
+      }
+    }
+  }
   /** Takes a stop away. What waited goes on by itself, unless another stop covers it. */
   'stops.lift': {
     params: {
       area: string
       stop: string
+    }
+    query: undefined
+    body: {
+      reason: string
+    }
+    answer: null
+  }
+  /** The pauses that are planned in the area, the next one first: the hours in which a system is down as somebody knows before. Whoever has only a role that a package names gets those of the whole area. */
+  'planned_pauses.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      timeZone: string
+      plans: Array<{
+        planId: string
+        covers: "connection" | "tool" | "model" | "workflow" | "agent" | "area"
+        id: string | null
+        allowsReserve: boolean
+        reason: string
+        once: {
+          from: string
+          to: string
+        } | null
+        eachWeek: {
+          days: Array<number>
+          from: string
+          to: string
+          weeks: Array<"first" | "second" | "third" | "fourth" | "last"> | null
+        } | null
+        timeZone: string
+        by: string
+        byName: string | null
+        at: string
+        next: Array<{
+          from: string
+          to: string
+        }>
+        stopId: string | null
+        stopUntil: string | null
+        endedEarly: boolean
+      }>
+    }
+  }
+  /** Plans a pause of a connection, a tool, a model, a workflow, an agent or the area, once or for each week. It begins and ends by itself: what comes to it in the meantime waits, and goes on afterwards. */
+  'planned_pauses.add': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      covers: "connection" | "tool" | "model" | "workflow" | "agent" | "area"
+      id?: string | null
+      allowsReserve?: boolean
+      reason: string
+      once?: {
+        from: string
+        to: string
+      } | null
+      eachWeek?: {
+        days: Array<number>
+        from: string
+        to: string
+        weeks?: Array<"first" | "second" | "third" | "fourth" | "last"> | null
+      } | null
+    }
+    answer: {
+      plan: {
+        planId: string
+        covers: "connection" | "tool" | "model" | "workflow" | "agent" | "area"
+        id: string | null
+        allowsReserve: boolean
+        reason: string
+        once: {
+          from: string
+          to: string
+        } | null
+        eachWeek: {
+          days: Array<number>
+          from: string
+          to: string
+          weeks: Array<"first" | "second" | "third" | "fourth" | "last"> | null
+        } | null
+        timeZone: string
+        by: string
+        byName: string | null
+        at: string
+        next: Array<{
+          from: string
+          to: string
+        }>
+        stopId: string | null
+        stopUntil: string | null
+        endedEarly: boolean
+      }
+      covered: boolean | null
+      message: string | null
+      didYouMean: {
+        covers: "run" | "agent" | "workflow" | "release" | "tool" | "connection" | "model" | "area"
+        id: string
+      } | null
+    }
+  }
+  /** A planned pause comes no more. When it holds now, that is over too. */
+  'planned_pauses.delete': {
+    params: {
+      area: string
+      plan: string
     }
     query: undefined
     body: {
@@ -28426,7 +28567,7 @@ export interface ApiRoutes {
         deadlineAt: string | null
         costUsd: string
         waitsFor: Array<{
-          about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file"
+          about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file" | "stop"
           id: string
           role: string | null
           people: Array<string>
@@ -28494,7 +28635,7 @@ export interface ApiRoutes {
       deadlineAt: string | null
       costUsd: string
       waitsFor: Array<{
-        about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file"
+        about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file" | "stop"
         id: string
         role: string | null
         people: Array<string>
@@ -29353,7 +29494,7 @@ export interface ApiRoutes {
           endedAt: string | null
           deadlineAt: string | null
           waitsFor: Array<{
-            about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file"
+            about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file" | "stop"
             id: string
             role: string | null
             people: Array<string>
@@ -36324,7 +36465,11 @@ troubles.list 1troubles boua
 .note +2{trouble}/* o
 stops.list 1stops
 .set +2 o
-.lift !2{stop} o
+.until =2{stop}/* o
+.lift !3 o
+planned_pauses.list 1planned-pauses
+.add +2 o
+.delete !2{plan} o
 help_doors.list 1help-doors au
 .looks 2{door}/* au
 .open +3* a

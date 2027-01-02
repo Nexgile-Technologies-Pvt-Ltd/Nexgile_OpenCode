@@ -2,6 +2,7 @@
 import type { TextKey } from '../../i18n/index.ts'
 import type { ConsolePageProps } from '../../pages/index.ts'
 import { Dot } from '../../runs/pages/StateMark.tsx'
+import { Pauses } from '../../pauses/Pauses.tsx'
 import { areaPath } from '../../state/address.ts'
 import type { Answer } from '../../api/client.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
@@ -108,6 +109,9 @@ export function AgentList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>) {
           </>
         )}
       </KnownPart>
+      <div className="mt-6 max-w-5xl">
+        <Pauses area={area} me={me} target={{ covers: 'area', id: null, name: t('agents.stop.covers.area', { name: area.name }), openRuns: null }} isForAll />
+      </div>
     </Page>
   )
 }

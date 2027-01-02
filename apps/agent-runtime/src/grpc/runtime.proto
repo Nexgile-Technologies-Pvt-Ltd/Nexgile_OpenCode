@@ -354,7 +354,7 @@ message Starter {
 }
 
 message Waiting {
-  // One of: approval, question, event, time, worker, agent, connection, file.
+  // One of: approval, question, event, time, worker, agent, connection, file, stop.
   string about = 1;
   string id = 2;
   optional string role = 3;
@@ -614,6 +614,7 @@ message StopRequest {
   // One of: pause, end.
   string form = 3;
   string reason = 4;
+  optional string until = 5;
 }
 
 message Stopped {
@@ -633,6 +634,8 @@ message Stopped {
     string reason = 6;
     string by = 7;
     string at = 8;
+    optional string until = 9;
+    optional string plan = 10;
   }
 
   message DidYouMean {

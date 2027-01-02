@@ -614,9 +614,14 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       const isNone = event.decision === 'approved' && event.class === null
       return say(event.decision === 'rejected' ? 'bad' : 'plain', sentence(`runs.story.${event.file === null ? 'case' : 'file'}ClassDecided.${isNone ? 'approvedNone' : event.decision}`, values), fact('runs.fact.reason', event.note))
     }
-    case 'run.stopped':
-      return say(event.form === 'pause' ? 'waiting' : 'bad', sentence(event.form === 'pause' ? 'runs.story.runPaused' : 'runs.story.runEnded', { who: words.person(event.person) }), fact('runs.fact.reason', event.reason))
+    case 'run.stopped': {
+      const values = { who: words.person(event.person), until: event.v === 1 ? '' : words.times.moment(event.until) }
+      const paused = event.v === 1 ? 'runs.story.runPaused' : event.planned ? 'runs.story.runPausedAsPlanned' : 'runs.story.runPausedUntil'
+      return say(event.form === 'pause' ? 'waiting' : 'bad', sentence(event.form === 'pause' ? paused : 'runs.story.runEnded', values), fact('runs.fact.reason', event.reason))
+    }
     case 'run.continued':
+      // its time was over, or the agent goes on without what is paused
+      if (event.person === 'system') return say('plain', sentence('runs.story.runContinuedByItself'))
       return say('plain', sentence('runs.story.runContinued', { who: words.person(event.person) }), fact('runs.fact.reason', event.reason))
     case 'run.finished': {
       const output = fact('runs.fact.output', event.output)

@@ -1120,14 +1120,8 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
     }),
   },
   'run.stopped': {
-    1: z.strictObject({
-      type: z.literal('run.stopped'),
-      v: v1,
-      stopId: name,
-      form: z.enum(['pause', 'end']),
-      person: name,
-      reason: personal(words),
-    }),
+    1: z.strictObject({ type: z.literal('run.stopped'), v: v1, stopId: name, form: z.enum(['pause', 'end']), person: name, reason: personal(words) }),
+    2: z.strictObject({ type: z.literal('run.stopped'), v: v2, stopId: name, form: z.literal('pause'), person: name, reason: personal(words), until: z.iso.datetime(), planned: z.boolean() }),
   },
   'run.continued': {
     1: z.strictObject({ type: z.literal('run.continued'), v: v1, stopId: name, person: name, reason: personal(words) }),

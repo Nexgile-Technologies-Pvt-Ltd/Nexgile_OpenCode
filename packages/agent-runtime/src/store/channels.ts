@@ -3,7 +3,8 @@ import { lookedForIn } from '@nexgile/agent-spec/signs'
 import { keepChannelPerson, wantWaitingCards } from './channel-cards.ts'
 import type { Encrypted } from './encrypted.ts'
 import { getPersonInArea, type PersonInArea } from './inbox.ts'
-import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
+import { isCalled } from './called.ts'
+import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 
 /** `not_tried`: nothing was asked of the chat program yet. `login`: it refuses the login of the bot. `away`: it does not answer. */
 export type ChannelState = 'not_tried' | 'works' | 'login' | 'away'
@@ -188,14 +189,15 @@ export interface WhoIsWho {
 
 /** Whoever wrote last comes first. `kinds`: the channels that the settings name. */
 export async function listWhoIsWho(tx: AreaTx, by: { kinds: readonly string[]; kind?: string; linked?: boolean; search?: string; personId?: string; after?: { at: Date; id: string }; limit?: number }): Promise<WhoIsWho[]> {
-  const search = by.search === undefined ? null : lookedForIn(by.search)
+  const part = partOf(tx)
+  const search = by.search === undefined ? part`` : part`and (c.name ~ ${lookedForIn(by.search)} or ${isCalled(tx, by.search)})`
   const rows = await sqlOf(tx)<Omit<WhoIsWho, 'person'> & { personId: string | null; personName: string | null; email: string | null }>`
     select c.id, c.kind, c.name, c.linked_at as "linkedAt", c.last_at as "lastAt", p.id as "personId", p.name as "personName", p.email
     from channel_people c left join people p on p.id = c.person_id
     where c.area_id = ${tx.area} and c.kind in (select jsonb_array_elements_text(${JSON.stringify(by.kinds)}::text::jsonb))
       and (${by.kind ?? null}::text is null or c.kind = ${by.kind ?? null}) and (${by.personId ?? null}::text is null or c.person_id = ${by.personId ?? null})
       and (${by.linked ?? null}::boolean is null or (c.person_id is not null) = ${by.linked ?? null})
-      and (${search}::text is null or c.name ~ ${search} or p.name ~ ${search} or p.email ~ ${search})
+      ${search}
       and (${by.after?.at ?? null}::timestamptz is null or (c.last_at, c.id) < (${by.after?.at ?? null}, ${by.after?.id ?? ''}))
     order by c.last_at desc, c.id desc limit ${pageSize(by.limit)}`
   return rows.map(({ personId, personName, email, ...row }) => ({ ...row, person: personId === null ? null : { id: personId, name: personName ?? '', email } }))

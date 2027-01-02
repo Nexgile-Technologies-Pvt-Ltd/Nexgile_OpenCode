@@ -425,6 +425,8 @@ for (const id of TURNED_AREAS) BUDGET_AREAS[id] = TURNED_OTHERWISE[id] ?? { part
 for (const id of ['barometer', 'tachometer', 'manometer', 'altimeter', 'voltmeter', 'odometer', 'hygrometer']) BUDGET_AREAS[id] = { parts: ['quality', 'runs'] }
 // nothing is installed there, and nobody has a role: the first day of a customer (#2215)
 BUDGET_AREAS.dayspring = { parts: [] }
+/** In these a system is down as planned (docs/agents/stops.md#a-pause-that-is-planned): one for each test. */
+for (const id of ['trestle', 'windlass', 'capstan']) BUDGET_AREAS[id] = { parts: ['connections', 'runs'] }
 BOOKING_AREAS.push(...Object.keys(BUDGET_AREAS))
 /** Says no to a refund above 500 and asks a person above 100. */
 const exportControl = await companyServer(({ tool, value }) => {

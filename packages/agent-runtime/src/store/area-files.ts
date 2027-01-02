@@ -6,6 +6,7 @@ import { type KindWord, KIND_WORDS, typesOfWord } from '@nexgile/agent-spec/file
 import { lookedForIn } from '@nexgile/agent-spec/signs'
 import { CONTENT_SHAPES, type ContentKind } from '../contracts/index.ts'
 import { spelled } from '../ledger/key.ts'
+import { isCalled } from './called.ts'
 import type { FileGiver, FileState } from './files.ts'
 import { holdWorkOfCase } from './inbox.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
@@ -121,7 +122,7 @@ function waysTo(tx: AreaTx, filter: AreaFilesFilter, after: AreaFilesAfter | nul
     isFile
       ? part`from files f join runs s on s.area_id = f.area_id and s.id = f.run_id where ${fit} ${held} and s.search_subject ^@ lower(${text})`
       : part`from ${from} where ${fit} ${held} and r.search_subject ^@ lower(${text})`,
-    part`from ${from} where ${fit} ${held} and ${person} = any(array(select id from people where name ~ ${looked} limit 1000))`,
+    part`from ${from} where ${fit} ${held} and ${person} = any(array(select p.id from people p where ${isCalled(tx, search, { byAddress: false })} limit 1000))`,
   ]
 }
 

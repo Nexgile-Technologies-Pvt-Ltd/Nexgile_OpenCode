@@ -370,7 +370,8 @@
       "area": [1,"string"],
       "run": [2,"string"],
       "form": [3,"string"],
-      "reason": [4,"string"]
+      "reason": [4,"string"],
+      "until": [5,"string"]
     },
     "Stopped": {
       "stop": [1,".Stopped.Stop"],
@@ -386,7 +387,9 @@
       "allows_reserve": [5,"bool"],
       "reason": [6,"string"],
       "by": [7,"string"],
-      "at": [8,"string"]
+      "at": [8,"string"],
+      "until": [9,"string"],
+      "plan": [10,"string"]
     },
     "Stopped.DidYouMean": {
       "covers": [1,"string"],

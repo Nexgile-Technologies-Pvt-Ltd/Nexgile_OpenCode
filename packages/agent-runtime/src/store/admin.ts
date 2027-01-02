@@ -484,8 +484,8 @@ export async function touchAccessKey(tx: AdminTx, area: string, keyId: string, a
 }
 
 /** Stops the whole Runtime: every area sees it. */
-export async function addRuntimeStop(tx: AdminTx, stop: { id: string; form: Stop['form']; reason: string; by: string; at: Date }): Promise<void> {
-  await sqlOf(tx)`insert into stops (id, area_id, covers, target, form, reason, set_by, set_at) values (${stop.id}, null, 'runtime', '', ${stop.form}, ${stop.reason}, ${stop.by}, ${stop.at})`
+export async function addRuntimeStop(tx: AdminTx, stop: { id: string; form: Stop['form']; reason: string; by: string; at: Date; until?: Date | null }): Promise<void> {
+  await sqlOf(tx)`insert into stops (id, area_id, covers, target, form, reason, set_by, set_at, until) values (${stop.id}, null, 'runtime', '', ${stop.form}, ${stop.reason}, ${stop.by}, ${stop.at}, ${stop.until ?? null})`
 }
 
 export async function endRuntimeStop(tx: AdminTx, stopId: string, end: { by: string; reason: string; at: Date }): Promise<boolean> {
@@ -494,7 +494,7 @@ export async function endRuntimeStop(tx: AdminTx, stopId: string, end: { by: str
 
 export async function listRuntimeStops(tx: AdminTx): Promise<StopRow[]> {
   return all(await sqlOf(tx)<StopRow>`
-    select id, covers, target, form, allows_reserve as "allowsReserve", reason, set_by as "setBy", set_at as "setAt", reminded_at as "remindedAt", ended_by as "endedBy", ended_at as "endedAt", end_reason as "endReason"
+    select id, covers, target, form, allows_reserve as "allowsReserve", reason, set_by as "setBy", set_at as "setAt", reminded_at as "remindedAt", ended_by as "endedBy", ended_at as "endedAt", end_reason as "endReason", until, planned_id as "plannedId"
     from stops where area_id is null and ended_at is null order by set_at, id`)
 }
 
@@ -509,11 +509,22 @@ export async function remindRuntimeStop(tx: AdminTx, stopId: string, at: Date): 
 export async function areasWithStops(tx: AdminTx, remindBefore: Date): Promise<string[]> {
   return all(await sqlOf(tx)<{ id: string }>`
     select a.id from areas a
-    where exists (select 1 from stops s where (s.area_id = a.id or s.area_id is null) and s.ended_at is null and (s.form = 'end' or s.covers in ('run', 'release') or (s.reminded_at is null and s.set_at <= ${remindBefore})))
+    where exists (select 1 from stops s where (s.area_id = a.id or s.area_id is null) and s.ended_at is null and (s.form = 'end' or s.covers in ('run', 'release') or (s.reminded_at is null and s.until is null and s.set_at <= ${remindBefore})))
       or exists (select 1 from stopped_runs w join stops s on s.id = w.stop_id where w.area_id = a.id and w.told_at is null and s.ended_at is not null)
       or (exists (select 1 from workbenches b where b.area_id = a.id and b.ended_at is null and b.box is not null)
         and exists (select 1 from stops s where (s.area_id = a.id or s.area_id is null) and s.ended_at is null))
     order by a.id`).map((row) => row.id)
+}
+
+/**
+ * The areas in which a pause is over by itself, or a planned one begins or is over, so that the program looks only at those. Another time zone of an area moves its plans.
+ */
+export async function areasWithPausesDue(tx: AdminTx, now: Date): Promise<string[]> {
+  return all(await sqlOf(tx)<{ id: string }>`
+    select distinct area_id as id from stops where area_id is not null and ended_at is null and until <= ${now}
+    union
+    select p.area_id from planned_pauses p join areas a on a.id = p.area_id where a.closed_at is null and (p.next_at <= ${now} or p.time_zone <> a.time_zone)
+    order by id`).map((row) => row.id)
 }
 
 /**

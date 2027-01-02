@@ -2,6 +2,7 @@
 import { lookedForIn } from '@nexgile/agent-spec/signs'
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { Json } from '../contracts/index.ts'
+import { isCalled } from './called.ts'
 import { all, type AreaTx, one, pageSize, partOf, sqlOf } from './internal.ts'
 
 /**
@@ -47,7 +48,7 @@ function searchWhere(tx: AreaTx, search: string | undefined, { second, answer }:
   if (search === undefined) return part``
   const pattern = lookedForIn(search)
   return part`and (s.name ~ ${pattern} or s.reason ~ ${pattern} ${answer === undefined ? part`` : part`or ${answer} ~ ${pattern}`}
-    or exists (select 1 from people p where p.id in (s.by_id, ${second}) and (p.name ~ ${pattern} or p.email ~ ${pattern})))`
+    or exists (select 1 from people p where p.id in (s.by_id, ${second}) and ${isCalled(tx, search)}))`
 }
 
 export interface EndedProposal {

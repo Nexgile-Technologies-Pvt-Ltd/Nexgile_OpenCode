@@ -44,11 +44,11 @@ export function SavedAgent({ area, me, name, all, above }: Props) {
   )
 }
 
-export function ReadAgent({ area, name, above }: Props) {
+export function ReadAgent({ area, me, name, above }: Props) {
   const { t } = useTexts()
   const known = useAnswer('other_agents.get', { params: { area: area.id, connection: name } })
   return (
-    <ReadPage area={area} name={name} known={known} above={above} about={t('connect.kind.a2a')}>
+    <ReadPage area={area} me={me} name={name} known={known} above={above} about={t('connect.kind.a2a')}>
       {(data) => <WhatHolds area={area} name={name} data={data} now={null} />}
     </ReadPage>
   )

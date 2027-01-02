@@ -2301,6 +2301,43 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, ...form, shows: isGone(() => mine), count: async () => ((await get('stops')).stops.some(({ by }: { by: string }) => by === id) ? 0 : 1) }
     },
   },
+  'another end of a pause': {
+    route: 'stops.until',
+    hears: /^The end is changed\./,
+    async open(bench, context) {
+      await bench.tell('bookings', { area: AREA, sponsor: 'Paula Sponsor' })
+      const { page, name, id, get } = await at(bench, context, AREA, 'agents/bookings/refund-booker', ['operator'], {
+        first: (send) => send('POST', 'stops', { covers: 'agent', id: 'refund-booker', form: 'pause', reason: 'For this test.', until: new Date(Date.now() + 86_400_000).toISOString() }),
+      })
+      const mine = main(page).getByRole('listitem').filter({ hasText: /^(Paused|Stopped)/ }).filter({ hasText: name })
+      await expect(mine).toContainText('Paused until')
+      const form = await inDialog(page, mine.getByRole('button', { name: 'Change the end' }), 'Why does it end at another time?', 'Change it')
+      await dialog(page).getByLabel('Until when').selectOption('Until somebody takes the stop away')
+      return { page, ...form, shows: () => expect(mine).toContainText(/^Stopped/), count: async () => (await get('stops')).stops.filter(({ by, until }: { by: string; until: string | null }) => by === id && until === null).length }
+    },
+  },
+  'a pause that is planned': {
+    route: 'planned_pauses.add',
+    hears: /^The pause is planned\./,
+    async open(bench, context) {
+      const { page, name, id, get } = await at(bench, context, AREA, 'agents', ['operator'])
+      const card = main(page).getByRole('region', { name: 'Pauses and maintenance' })
+      const form = await inDialog(page, card.getByRole('button', { name: 'Plan a pause' }), 'What is done in this time?', 'Plan it')
+      return { page, ...form, shows: () => expect(card.getByRole('listitem').filter({ hasText: name })).toBeVisible(), count: async () => (await get('planned-pauses')).plans.filter(({ by }: { by: string }) => by === id).length }
+    },
+  },
+  'a planned pause that is not needed any more': {
+    route: 'planned_pauses.delete',
+    hears: /^The plan is deleted\./,
+    async open(bench, context) {
+      const { page, name, id, get } = await at(bench, context, AREA, 'agents', ['operator'], {
+        first: (send) => send('POST', 'planned-pauses', { covers: 'tool', id: 'book-refund', reason: 'For this test.', eachWeek: { days: [7], from: '02:00', to: '06:00' } }),
+      })
+      const mine = main(page).getByRole('region', { name: 'Pauses and maintenance' }).getByRole('listitem').filter({ hasText: name })
+      const form = await inDialog(page, mine.getByRole('button', { name: 'Delete the plan' }), 'Why is it not needed any more?', 'Delete it')
+      return { page, ...form, shows: isGone(() => mine), count: async () => ((await get('planned-pauses')).plans.some(({ by }: { by: string }) => by === id) ? 0 : 1) }
+    },
+  },
   'code that may run in an area': {
     route: 'box.set',
     hears: /^On: code may run in this area\./,
