@@ -44,7 +44,8 @@ interface RunEventLine {
 /** Without the key of an event, which is a value of the case: the list goes into logs, and the case stands beside it. */
 const waits = ({ waitsFor }: Run): string[] => waitsFor.map(({ about, role, people, name, key, until }) => {
   const end = until === null ? '' : ` until ${time(until)}`
-  if (about === 'time') return `the time ${time(until!)}`
+  // with a code, a call is made again then: the system is busy, or somebody has open what it changes
+  if (about === 'time') return `the time ${time(until!)}${key === null ? '' : ` (${key})`}`
   if (about === 'event') return `event ${name}${end}`
   if (about === 'worker') return `a worker for ${name}/${key}${end}`
   return `${about} by ${[...(role ? [role] : []), ...people].join(' or ')}${end}`

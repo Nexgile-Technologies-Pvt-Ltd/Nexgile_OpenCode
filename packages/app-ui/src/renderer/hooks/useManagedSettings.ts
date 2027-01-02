@@ -7,6 +7,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { keepRead, type KeptRead } from '@/lib/kept-read'
 import {
   EMPTY_MANAGED_SETTINGS_STATE,
   type ManagedSettingsState,
@@ -14,7 +15,7 @@ import {
 import { allowedModelOf, filterAllowedModels, isMcpServerAllowed, isModelAllowed, type McpServerIdentity } from '@nexgile/shared/managed-settings/match'
 
 let current: ManagedSettingsState = EMPTY_MANAGED_SETTINGS_STATE
-let loading: Promise<void> | null = null
+let loading: KeptRead | null = null
 let subscribed = false
 const listeners = new Set<(state: ManagedSettingsState) => void>()
 
@@ -32,9 +33,21 @@ function ensureLoaded(): void {
     api.onManagedSettingsChanged(state => { void api.getManagedSettings().then(publish, () => { publish(state) }) })
   }
   if (!loading) {
-    loading = api.getManagedSettings()
-      .then(state => publish(state))
-      .catch(() => { loading = null })
+    const kept = keepRead({
+      read: async (isCurrent) => {
+        const state = await api.getManagedSettings()
+        if (isCurrent()) publish(state)
+      },
+      // Refused: the next screen that wants them asks again
+      onNothing: (_, willRetry) => {
+        if (willRetry) return
+        kept.stop()
+        loading = null
+      },
+      onReconnected: api.onReconnected?.bind(api),
+    })
+    loading = kept
+    void kept.refresh()
   }
 }
 

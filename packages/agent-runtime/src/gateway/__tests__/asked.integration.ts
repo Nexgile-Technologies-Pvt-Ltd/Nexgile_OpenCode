@@ -1,6 +1,6 @@
 /** A model asks about tables (DAT-5): what the gateway lets through, whose rows come back, and what the record says. On a real PostgreSQL. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { askableOf, checkQuestion, rowsFor } from '@nexgile/agent-spec/asked'
+import { askableOf, checkQuestion, rowsFor, workOnLines } from '@nexgile/agent-spec/asked'
 import { QUESTION_ATTACKS } from '@nexgile/agent-spec/testing'
 import { DEFAULT_CONTENT_POLICY } from '../../content-checks/index.ts'
 import type { ActionResult } from '../../contracts/index.ts'
@@ -16,9 +16,10 @@ afterAll(() => w?.drop(), 60_000)
 function byHand(person: string, query: string): Array<Array<string | null>> | null {
   const { objects } = w.package
   const roles = ROLES[person]!
-  const found = checkQuestion(query, askableOf(w.package, [...FIGURE_TABLES], FIGURES_TODAY, roles), { today: FIGURES_TODAY, limit: 1000 })
+  const found = checkQuestion(query, askableOf(w.package, [...FIGURE_TABLES], FIGURES_TODAY, roles), { today: FIGURES_TODAY, limit: 1000, overLines: 1000 })
   if (!found.ok) return null
-  return answerOf(found.question, (id): AnswerTable => ({ fields: objects[id]!.fields, rows: w.rows[id as FigureTable], zone: objects[id]!.questions!.time_zone ?? 'UTC', seen: rowsFor(objects[id]!, roles)!.where }), { today: FIGURES_TODAY, person: { id: person, email: `${person}@acme.test` } })
+  const lines = answerOf(found.question, (id): AnswerTable => ({ fields: objects[id]!.fields, rows: w.rows[id as FigureTable], zone: objects[id]!.questions!.time_zone ?? 'UTC', seen: rowsFor(objects[id]!, roles)!.where }), { today: FIGURES_TODAY, person: { id: person, email: `${person}@acme.test` } })
+  return found.question.over ? workOnLines(found.question, lines.slice(0, found.question.limit), lines.length > found.question.limit).rows : lines
 }
 const rowsOf = (result: ActionResult) => (result as unknown as { output: { rows: Array<Array<string | null>> } }).output.rows
 const sorted = (lines: unknown[]) => lines.map((line) => JSON.stringify(line)).sort()

@@ -18,7 +18,8 @@ beforeEach(() => {
   server.reset()
   server.folder(BASE)
   connection = { settings: { host: '127.0.0.1', port: server.port, user: DEV_SFTP.clerk.user, host_key: server.hostKey, folder: 'claims', may_write: true }, secret: DEV_SFTP.clerk.password }
-  files = createSftpConnector({ connectionOf: async () => connection as never })
+  // what was just put there is looked at twice (whole.test.ts), and nothing here waits three seconds for that
+  files = createSftpConnector({ connectionOf: async () => connection as never, secondLookMs: 20 })
 })
 afterAll(() => server.stop())
 

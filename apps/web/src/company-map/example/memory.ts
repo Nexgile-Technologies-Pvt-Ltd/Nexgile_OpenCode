@@ -176,13 +176,20 @@ export class MapInMemory {
     return read.ok ? [] : read.problems.filter(({ path }) => !path.includes('variants')).map(({ path, message }) => ({ path: path.map(String), message })).slice(0, 50)
   }
 
+  /** What the two ends of a link are called, as the service says it. */
+  private endsOf(content: EntryContent, kind: CompanyMapKind): Pick<CompanyMapItem, 'ends'> {
+    if (kind !== 'link') return {}
+    const [from, to] = [content.from, content.to].map((end) => { const { thing, object } = (end ?? {}) as { thing?: string; object?: string }; return this.rows.get(thing === undefined ? `object/${object}` : `thing/${thing}`)?.content.title })
+    return typeof from === 'string' && typeof to === 'string' ? { ends: { from, to } } : {}
+  }
+
   private itemOf(who: Person, row: Row): CompanyMapItem {
     const { kind, content, area, revision, sources } = row
     const asked = asEntry(kind, content, row.open)
     const owner = typeof content.owner === 'string' ? content.owner : null
     const mayWork = who.write || who.approve
     return {
-      kind, id: content.id, title: String(content.title ?? content.id), state: mayWork || row.state === 'outdated' ? row.state : 'approved', risk: kind === 'thing' || kind === 'word' ? 'low' : riskOf(asked), alone: kind === 'thing' || kind === 'word' ? null : aloneBecause(asked),
+      kind, id: content.id, title: String(content.title ?? content.id), ...this.endsOf(content, kind), state: mayWork || row.state === 'outdated' ? row.state : 'approved', risk: kind === 'thing' || kind === 'word' ? 'low' : riskOf(asked), alone: kind === 'thing' || kind === 'word' ? null : aloneBecause(asked),
       keeps: !mayWork || row.state === 'approved' || row.state === 'removed' ? null : this.isYours(who, row) ? 'yours' : keepsAlone({ ...asked, state: row.state }),
       owner, ownerPerson: this.personOf(owner?.startsWith('person:') ? owner.slice(7) : null), sources, area, counts: countsNow(row), leaving: mayWork && row.leaving !== undefined, proposed: mayWork && countsNow(row) && row.proposals.length > 0, revision, digest: digestOf(content), updatedAt: this.options.now(),
     }

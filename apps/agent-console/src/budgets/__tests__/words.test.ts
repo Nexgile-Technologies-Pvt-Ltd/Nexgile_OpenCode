@@ -12,7 +12,7 @@ const budget = (more: Partial<Budget> = {}): Budget => ({
   id: 'help-desk-day', for: 'agent', unit: null, package: 'desk', packageTitle: 'Service', agent: 'clerk', agentTitle: 'Help desk', whose: null, per: 'day', what: 'money', limit: '20.00', atEnd: 'wait', asks: 'starts', says: null, tell: null, timeZone: null, more: null, locked: false, twoPeople: false, rolls: false,
   start: '2026-12-27T23:00:00.000Z', end: '2026-12-28T23:00:00.000Z', all: part(), each: null, ...more,
 })
-const ofPeople = (parts: Part[], more: Partial<Budget> = {}): Budget => budget({ for: 'person', package: null, packageTitle: null, agent: null, agentTitle: null, all: null, each: { count: parts.length, limit: '5', those: parts }, ...more })
+const ofPeople = (parts: Part[], more: Partial<Budget> = {}): Budget => budget({ for: 'person', package: null, packageTitle: null, agent: null, agentTitle: null, all: null, each: { count: parts.length, limit: '5', those: parts, unnamed: 0 }, ...more })
 const person = (name: string | null, more: Partial<Part> = {}): Part => part({ subject: { id: `id-of-${name}`, name }, limit: '5', ...more })
 
 test('an amount has its unit, and a limit its time', () => {
@@ -47,6 +47,8 @@ test('below the bar stands what is used, what is set aside, and what came of it'
   expect(say(budget({ all: part({ used: '20', isFull: true, warnedAt: '2026-12-26T10:00:00.000Z' }) }))).toBe('USD 20.00 · used up')
   expect(say(budget({ all: part({ used: '20', isFull: true, waiting: 14 }) }))).toBe('USD 20.00 · 14 runs wait')
   expect(say(ofPeople([]))).toBe('nothing used yet')
+  // those whom the area does not name
+  expect(say(ofPeople([], { each: { count: 3, limit: '5', those: [], unnamed: 3 } }))).toBe('3 people have used something')
   // whoever has used the most of their part, and not the most of all: one of them got more
   expect(say(ofPeople([person('Ada', { used: '6', limit: '100' }), person('Mia Member', { used: '1.55' })]))).toBe('highest: Mia Member USD 1.55')
   expect(say(ofPeople([person(null, { used: '1' })]))).toBe('highest: Somebody or something with the number id-of-nu USD 1.00')

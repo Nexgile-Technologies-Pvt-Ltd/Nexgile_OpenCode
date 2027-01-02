@@ -11,7 +11,8 @@
  *   field; deleting leads to the Product page. A system design document the same way under Design. Both are in the same
  *   list then, each with what it is, and Restore brings them back.
  * - A feature that is deleted by mistake: its sub-features move up, and Restore puts them below it again, with its text,
- *   its comment and the source of its rule, also in the tree of a Viewer who has the page open.
+ *   its comment and the source of its rule, also in the tree of a Viewer who has the page open. The page that links to it is under
+ *   its Linked from again, and search finds its comment at once (#2531).
  * - An API contract that is deleted by mistake: a Viewer who has it open reads who can restore it, and sees it again after; a new contract
  *   with its name is in the way, which the list says.
  */
@@ -21,7 +22,8 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { inDocumentMenu, isInDocumentMenu } from './support/document-actions.ts'
-import { seedDocument } from './support/spec-editor.ts'
+import { openPanel } from './support/side-panel.ts'
+import { seedDocument, seedDocuments } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -177,6 +179,13 @@ test('a feature that is deleted by mistake comes back to its place, with its sub
   await seedDocument(team, buying.documentId, '# Buying\n\n## Requirements\n\n- REQ-BUY-001: THE SYSTEM SHALL charge a card once.\n')
   await client.call('specs.sources.create', { params: buying, body: { anchor: 'REQ-BUY-001', target: { kind: 'statement', statement: 'Decided by the head of payments.' } } }, { idempotencyKey: randomUUID() })
   await client.call('specs.comments.createThread', { params: buying, body: { anchor: { type: 'document' }, body: 'Also for gift cards?' } }, { idempotencyKey: randomUUID() })
+  // a page that was written before it names it, and one that comes later
+  const { id: map } = await client.call('specs.projectDocs.create', { params, body: { kind: 'steering', name: 'map', title: 'Where things are' } })
+  await seedDocuments(team, [{ document: map, markdown: '# Where things are\n\nStart with [buying](../features/buying.md), then [returns](../features/returns.md).\n' }], { links: true })
+  const leadsTo = async () => (await client.call('specs.designDocs.links', { params: { orgId: team.orgId, documentId: map } })).items.map((link) => link.targetDocumentId ?? link.kind)
+  expect(await leadsTo()).toEqual([buying.documentId, 'code'])
+  const found = async () => (await client.call('specs.search.query', { params: { orgId: team.orgId }, query: { q: 'project:BYM gift cards' } })).items.filter((item) => item.objectType === 'comment').map((item) => item.documentId)
+  await expect.poll(found, { timeout: 30_000 }).toEqual([buying.documentId])
   const treeOf = async () => (await client.call('specs.features.tree', { params })).items.map((n) => `${n.name}@${n.level}`)
   const before = ['buying@1', 'cards@2', 'invoices@2', 'search@1']
   expect(await treeOf()).toEqual(before)
@@ -196,6 +205,8 @@ test('a feature that is deleted by mistake comes back to its place, with its sub
   await ask.locator('[data-delete-feature-confirm]').click()
   await expect(ask).toHaveCount(0)
   await expect.poll(treeOf).toEqual(['cards@1', 'invoices@1', 'search@1'])
+  expect(await leadsTo()).toEqual(['code', 'code'])
+  await expect.poll(found, { timeout: 30_000 }).toEqual([])
   await expect.poll(() => rows(viewer.page), { timeout: 20_000 }).toEqual(['cards@1', 'invoices@1', 'search@1'])
 
   const home = specsPaths.project(team.orgSlug, 'BYM')
@@ -210,6 +221,11 @@ test('a feature that is deleted by mistake comes back to its place, with its sub
 
   await page.goto(`${features}/buying`)
   await expect(page.locator('.ProseMirror')).toContainText('THE SYSTEM SHALL charge a card once.')
+  await openPanel(page, 'design-docs.backlinks')
+  await expect(page.locator(`[data-backlink="${map}"]`)).toContainText('Where things are')
+  await expect.poll(found, { message: 'by the job of the restore, not by the one that looks every ten minutes', timeout: 30_000 }).toEqual([buying.documentId])
+  const { id: returns } = await client.call('specs.projectDocs.create', { params, body: { kind: 'feature', name: 'returns', title: 'Returns' } })
+  expect(await leadsTo()).toEqual([buying.documentId, returns])
   expect((await client.call('specs.sources.list', { params: buying })).items.map((s) => s.anchor)).toEqual(['REQ-BUY-001'])
   expect((await client.call('specs.comments.listThreads', { params: buying, query: {} })).items).toHaveLength(1)
 })

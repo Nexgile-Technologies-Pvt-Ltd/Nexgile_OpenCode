@@ -96,7 +96,7 @@ import { askSomebody } from '../open-points/questions.ts'
 import type { OpenPointsEnv } from '../open-points/service.ts'
 import { runMaterializedHandlers, type DocumentMaterialized } from '../collab/materialize.ts'
 import { enqueueLinkCheck } from '../design-docs/jobs.ts'
-import { documentAtPath, documentFileOf, rebuildDocumentLinks } from '../design-docs/store.ts'
+import { rebuildDocumentLinks } from '../design-docs/store.ts'
 import { noteReview } from '../document-review.ts'
 import type { CommentsEnv } from '../comments.ts'
 import { readLiveDocument } from '../collab/index.ts'
@@ -1873,10 +1873,7 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
             const now = new Date(env.now())
             const { sources, left } = await sourcesOfCard(tx, env, person.userId, chat.projectId, proposal as DocumentProposal)
             const placed = await placeTakenSources(tx, suggesterOf(input, chat.id), { id: created.id, projectId: chat.projectId }, page, sources, now)
-            // its links, and those of the project's other pages to it: pages of one answer lead to each other
             if ((await rebuildDocumentLinks(tx, created.id))?.codeLinks) await enqueueLinkCheck(env.db, tx, created.id, env.now(), 'revision')
-            const file = await documentFileOf(tx, created.id)
-            if (file) await documentAtPath(tx, chat.projectId, file, created.id)
             await carryTo(tx, created.id, null, now)
             const sourcesLeft = left + placed.left
             const applied: AgentChatApplied = { at, created, withText: true, skipped: text.leftOut.length, ...(text.isChanged ? { textChanged: true as const } : {}), ...(sourcesLeft > 0 ? { sourcesLeft } : {}) }

@@ -6,11 +6,14 @@
  * - Which file is which is in index-store.ts, who may read it in access.ts. A reader needs a place in both lists: that of the share
  *   (`shareReaders` of the relay's file, because the share's own is told to administrators of the server only) and that of the file.
  * - A share that is not mounted is an empty folder. When there were files before, that is no list of anything.
+ * - A share shows a file from its first byte on. One that grows while it is read is `being_edited`: half of a document is none, and the
+ *   copy from before stays until the next run.
  */
-import { createReadStream } from 'node:fs'
-import { access, constants, lstat, open, readdir, realpath } from 'node:fs/promises'
+import { createReadStream, type Stats } from 'node:fs'
+import { access, constants, lstat, open, readdir, realpath, stat } from 'node:fs/promises'
 import { sep } from 'node:path'
 import { Readable } from 'node:stream'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { RELAY_LIMITS } from '@nexgile/platform-client/schemas/relay'
 import { namedFile } from '@nexgile/document-systems/calls'
 import { ConnectorError } from '@nexgile/document-systems/connector'
@@ -25,6 +28,9 @@ import type { FileIndex, Seen } from './index-store.ts'
 import type { ReadList } from './permissions.ts'
 import { codeOf, isMissing, numberOf, onDisk, walk } from './walk.ts'
 
+/** Whoever writes a file slowly writes at least once in this time. What was changed before is not looked at twice. */
+const MOMENT_MS = 60_000
+const SECOND_LOOK_MS = 2_000
 /** One list goes on for this long before it answers with what it has. */
 const PAGE_MS = 45_000
 
@@ -34,11 +40,13 @@ export interface FilesDeps {
   directory: Directory | null
   lists: ReadList
   now(): number
+  /** The time between two looks at a file that was changed a moment ago. */
+  secondLookMs?: number
 }
 
 const folderKey = (path: string): string => path.split(/[\\/]+/).filter((p) => p !== '' && p !== '.').join('/').toLowerCase()
 
-export function filesSource(config: SourceOf<'files'>, { index, directory, lists, now }: FilesDeps): Source {
+export function filesSource(config: SourceOf<'files'>, { index, directory, lists, now, secondLookMs = SECOND_LOOK_MS }: FilesDeps): Source {
   const { ref, path: root } = config
   const leftOut = new Set(config.leaveOut.map(folderKey))
   const isLeftOut = (folder: string) => leftOut.has(folder.toLowerCase())
@@ -113,19 +121,29 @@ export function filesSource(config: SourceOf<'files'>, { index, directory, lists
       return { items, marker: more ? JSON.stringify({ after: last }) : null, more }
     },
 
-    async read({ externalId }) {
+    async read({ externalId }, signal) {
       const place = await placeOf(externalId)
+      const look = async (): Promise<{ info: Stats; version: string }> => {
+        const info = await stat(place)
+        return { info, version: versionOf(info.size, new Date(Math.trunc(info.mtimeMs))) }
+      }
       try {
+        const first = await look()
+        if (!first.info.isFile()) throw new ConnectorError('not_found')
+        if (now() - first.info.mtimeMs < MOMENT_MS) await sleep(secondLookMs, undefined, { signal })
         // what is told of it is of the bytes that are read
         const file = await open(place, 'r')
-        const info = await file.stat()
-        if (!info.isFile()) {
+        const { version, info } = await look()
+        if (version !== first.version) {
           await file.close()
-          throw new ConnectorError('not_found')
+          throw new ConnectorError('being_edited')
         }
-        const body = Readable.toWeb(createReadStream(place, { fd: file as unknown as number, autoClose: true })) as unknown as ReadableStream<Uint8Array>
-        const modifiedAt = new Date(Math.trunc(info.mtimeMs))
-        return { body, version: versionOf(info.size, modifiedAt), modifiedAt: modifiedAt.toISOString() }
+        const bytes = createReadStream(place, { fd: file as unknown as number, autoClose: true })
+        const whole = async function* (): AsyncGenerator<Uint8Array> {
+          yield* bytes
+          if ((await look()).version !== version) throw new ConnectorError('being_edited')
+        }
+        return { body: Readable.toWeb(Readable.from(whole())) as unknown as ReadableStream<Uint8Array>, version, modifiedAt: new Date(Math.trunc(info.mtimeMs)).toISOString() }
       } catch (err) {
         throw refusal(err)
       }

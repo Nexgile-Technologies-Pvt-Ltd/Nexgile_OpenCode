@@ -104,7 +104,7 @@ export function AlwaysReached({ isOwnInstallation, slug }: { isOwnInstallation: 
     <>
       <p className="text-label-sm text-secondary">{t('web.settings.network.builtInDescription')}</p>
       <details className="rounded-md border border-border bg-sunken px-4 py-3" data-network-built-in="">
-        <summary className="cursor-pointer text-label-sm font-medium text-accent">{t('web.settings.network.builtInShow', { n: BUILT_IN_HOSTS.length })}</summary>
+        <summary className="cursor-pointer text-label-sm font-medium text-accent">{t('web.settings.network.builtInShow', { n: formatNumber(BUILT_IN_HOSTS.length) })}</summary>
         <ul className="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 border-t border-border pt-3 font-mono text-label-sm text-secondary sm:grid-cols-2 xl:grid-cols-3">
           {BUILT_IN_HOSTS.map(host => <li key={host} className="break-all">{host}</li>)}
         </ul>

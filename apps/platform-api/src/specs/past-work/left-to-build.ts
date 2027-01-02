@@ -14,6 +14,7 @@ import { keyOf } from '../work-items/records.ts'
 import { createWorkItem, type WorkItemActor, type WorkItemsContext } from '../work-items/service.ts'
 import { requirementsOf, type FeatureRequirement } from './requirements.ts'
 import { ofToday } from './today.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 const L = PAST_WORK_LIMITS
 
@@ -32,7 +33,7 @@ async function leftIn(tx: OrgTx, projectId: string): Promise<Left[]> {
     select d.id, d.title as name from spec_documents d
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.spec_id is null and d.kind = 'feature' and d.deleted_at is null and d.retired_at is null
       and exists (select 1 from requirement_sources s where s.org_id = d.org_id and s.document_id = d.id and s.kind = 'code' and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null)
-    order by lower(d.title), d.id`
+    order by ${nameOrder(tx, tx.fragment`d.title`)}, d.id`
   if (features.length === 0) return []
   const requirements = await requirementsOf(tx, features.map((f) => f.id))
   const [planned] = await tx.named('specs.past_work.planned')<{ refs: string[] | null; titles: string[] | null }>`

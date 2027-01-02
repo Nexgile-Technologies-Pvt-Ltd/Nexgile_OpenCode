@@ -39,8 +39,8 @@ export interface CompanyChecks {
 export type CompanyChecksOptions = { servers: readonly CheckServer[]; checksOf(areaId: string): AreaChecks; /** Without it, every text may go to every server. */ whyNotTo?: WhyNotTo; /** For the role of a machine at Google. */ env?: Record<string, string | undefined> } & AskParts & Pick<AccessParts, 'own' | 'readKey' | 'whyNot'> & TellParts
 
 export function createCompanyChecks({ servers, checksOf, whyNotTo, send, clock, env, own, readKey, whyNot, store, log }: CompanyChecksOptions): CompanyChecks {
-  const onAway = tellsOfAway({ store, clock, log }, (areaId, id) => checksOf(areaId)[id]?.away ?? 'stop')
-  const parts = { checksOf, send, clock, onAway }
+  const tells = tellsOfAway({ store, clock, log }, (areaId, id) => checksOf(areaId)[id]?.away ?? 'stop')
+  const parts = { checksOf, send, clock, ...tells }
   const fetch: Fetch = (input, init = {}) => send(input instanceof Request ? input.url : String(input), init)
   const cloudParts = { ...parts, fetch, google: googleAccess({ fetch, clock, ...(env && { env }) }), own, readKey, ...(whyNot && { whyNot }), times: new Times() }
   const clouds = servers.filter(isCloud)

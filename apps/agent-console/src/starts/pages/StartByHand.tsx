@@ -17,6 +17,7 @@ import { codeOfStart, mayUseCode } from '../../ready-code/place.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { ForNow } from '../../stopped/ForNow.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
@@ -83,6 +84,7 @@ export function StartByHand({ area, id, words, tables }: { area: AreaOfMe; id: s
               {data.description !== null && <p className="break-words whitespace-pre-line">{visible(data.description)}</p>}
               {!words && <p className="text-label break-words text-secondary">{t('starts.form.package', { title: visible(data.packageTitle) })}</p>}
             </div>
+            <div className="max-w-3xl empty:hidden"><ForNow stopped={data.stopped} words={{ waits: 'starts.form.stopped', until: 'starts.form.stopped.until', ends: 'starts.form.stopped.end' }} /></div>
             <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,48rem)_minmax(0,24rem)]">
               {data.kind === 'manual' ? <InputForm area={area.id} form={data} refresh={known.refresh} chosen={chosen} onChoose={setOwn} words={words ?? WORDS} isInTheirName={words !== undefined} /> : <Notice>{t('starts.form.notByHand')}</Notice>}
               {isForPrograms && (hasChoices || (data.files !== null && takesFiles(schemaOf(data)))) && (
@@ -105,7 +107,7 @@ export function StartByHand({ area, id, words, tables }: { area: AreaOfMe; id: s
   )
 }
 
-function InputForm({ area, chosen, onChoose, form: { package: name, workflow, id, input, connections, needsPerson, isInYourName, files, examples, classes, realSystems }, refresh, words, isInTheirName }: { area: string; chosen: Chosen; onChoose(next: Chosen): void; form: Form; refresh(): Promise<void>; words: StartWords; isInTheirName: boolean }) {
+function InputForm({ area, chosen, onChoose, form: { package: name, workflow, id, input, connections, needsPerson, isInYourName, files, examples, classes, realSystems, stopped }, refresh, words, isInTheirName }: { area: string; chosen: Chosen; onChoose(next: Chosen): void; form: Form; refresh(): Promise<void>; words: StartWords; isInTheirName: boolean }) {
   const texts = useTexts()
   const { t } = texts
   const { client, address, voice } = useConsole()
@@ -229,7 +231,7 @@ function InputForm({ area, chosen, onChoose, form: { package: name, workflow, id
           }}
         />
       )}
-      <p className="text-label">{t(words.real)}</p>
+      {!stopped && <p className="text-label">{t(words.real)}</p>}
       {realSystems.length > 0 ? <Notice>{t('starts.form.realSystems', { count: realSystems.length, systems: inQuotes(texts, realSystems.map(visible)) })}</Notice> : <NoRealWork />}
       {(needsPerson || isInYourName || isInTheirName) && <InYourName title={t(words.person)} connections={needsPerson?.connections ?? []} limits={needsPerson?.limits ?? []} questions={needsPerson?.questions ?? []} named={needsPerson?.named ?? []} />}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">

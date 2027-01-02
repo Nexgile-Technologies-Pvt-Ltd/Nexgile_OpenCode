@@ -27,6 +27,15 @@ const refused = (): ActionResult => ({ kind: 'refused', code: 'bad_query', messa
 const ask = (query: string) => calls(['ask-figures', { query }])
 const lastOf = ({ messages }: ModelRequest) => messages.at(-1)!.text
 
+/** Fifty more things than a model can be told in full. */
+function withManyThings(pkg: AgentPackage): string[] {
+  const { order } = pkg.objects as Record<string, BusinessObject>
+  const names = Array.from({ length: 50 }, (_, at) => `thing-${at}`)
+  for (const id of names) pkg.objects[id] = { ...order!, id, title: `Things of kind ${id}`, description: 'Something else.', questions: { ...order!.questions!, also: [] }, fields: Object.fromEntries(Array.from({ length: 30 }, (_, at) => [`part_${at}`, { type: 'string', title: `Part ${at}`, agents_may: ['show'] }])), key: ['part_0'] } as BusinessObject
+  ;(pkg.reads['ask-figures']!.call as { question: string[] }).question.push(...names)
+  return names
+}
+
 describe('what the model of such an agent is told', () => {
   test('the rules of a query, the tables of its tool and that the person sees the lines', async () => {
     const model = new PlayedModel([says('Hello.')])
@@ -47,6 +56,30 @@ describe('what the model of such an agent is told', () => {
       heard.add(model.requests[0]!.instructions)
     }
     expect(heard.size).toBe(1)
+  })
+  test('tells the vendor how much is the same for every question, where the words of one choose the rest', async () => {
+    const pkg = figures()
+    const askedFor = async (text: string): Promise<{ same: string; rest: string }> => {
+      const model = new PlayedModel([says('Hello.')])
+      await runOnce(model, new PlayedGateway({}), request(text, { pkg }))
+      const [{ instructions, shared = instructions.length }] = model.requests as [ModelRequest]
+      return { same: instructions.slice(0, shared), rest: instructions.slice(shared) }
+    }
+    // all tables of a small map in full, and nothing but what a question adds behind them
+    const [plain, year] = [await askedFor('How many complaints?'), await askedFor('Turnover in fiscal year 2026?')]
+    expect(year.same).toBe(plain.same)
+    expect(plain.same).toContain('## complaint: ')
+    expect(plain.same).toContain('Links, the only ways to JOIN')
+    expect(year.rest).toStartWith('\n\n')
+    expect(year.rest).toContain('ask them from when to when it goes')
+
+    // of a large one the question chooses the tables, so what is the same ends before them
+    withManyThings(pkg)
+    const [one, other] = [await askedFor('How did turnover (orders) change?'), await askedFor('What about thing-7?')]
+    expect(other.same).toBe(one.same)
+    expect(one.same).toContain('# Questions about tables')
+    expect(one.same).not.toContain('\n## order: Orders')
+    expect(one.rest).toContain('## order: Orders')
   })
   test('when the business year begins, by the word of the map, and where it does not say that, to ask the person who speaks of one (#2215)', async () => {
     const toldOf = async (text: string, words: object = {}): Promise<string> => {
@@ -77,10 +110,7 @@ describe('what the model of such an agent is told', () => {
   })
   test('of a large map the tables that fit, and a tool that tells of the others', async () => {
     const pkg = figures()
-    const { order } = pkg.objects as Record<string, BusinessObject>
-    const names = Array.from({ length: 50 }, (_, at) => `thing-${at}`)
-    for (const id of names) pkg.objects[id] = { ...order!, id, title: `Things of kind ${id}`, description: 'Something else.', questions: { ...order!.questions!, also: [] }, fields: Object.fromEntries(Array.from({ length: 30 }, (_, at) => [`part_${at}`, { type: 'string', title: `Part ${at}`, agents_may: ['show'] }])), key: ['part_0'] } as BusinessObject
-    ;(pkg.reads['ask-figures']!.call as { question: string[] }).question.push(...names)
+    const names = withManyThings(pkg)
     const model = new PlayedModel([says('', calls(['look-up-tables', { tables: ['thing_7', 'nothing'] }])), says('', calls(['look-up-tables', { tables: ['nothing'] }])), says('It is so.')])
     const gateway = new PlayedGateway({})
     const { result } = await runOnce(model, gateway, request('and without Austria?', { pkg, history: ['How did turnover (orders) change?', 'Thank you'] }))

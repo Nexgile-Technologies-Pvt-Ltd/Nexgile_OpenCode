@@ -7,6 +7,7 @@ import { SUGGESTION_LIMITS, type DecideSuggestionsBody, type DecideSuggestionsRe
 import { fromWord, isFromPage } from '@nexgile/shared/specs/comment-author'
 import { isSafeHref } from '@nexgile/spec-editor/links'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
+import { compareNames } from '../by-name'
 
 /** The badge's word for each source: Person, Spec agent, Automation, MCP, API. */
 export const SOURCE_BADGE_KEYS: Readonly<Record<SuggestionSource, string>> = {
@@ -97,7 +98,7 @@ export function filterOptions(records: readonly Suggestion[], t: Translate): Fil
     sources.add(r.source)
   }
   return {
-    authors: [...authors].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1)),
+    authors: [...authors].map(([id, name]) => ({ id, name })).sort((a, b) => compareNames(a.name, b.name) || (a.id < b.id ? -1 : 1)),
     sources: SOURCE_ORDER.filter((s) => sources.has(s)),
   }
 }

@@ -20,7 +20,7 @@ import { type AgentScore, type CaseTestsAre, type ScoreDays, warningText } from 
 import { LowRuns, RUNS_HEADING } from './LowRuns.tsx'
 import { type ReasonAsked, reasonIn, Reasons } from './Reasons.tsx'
 import { SampleCard } from './SampleCard.tsx'
-import { dayText, Gaps, ScoreChart } from './ScoreChart.tsx'
+import { dayText, Gaps, ModelChanges, ScoreChart } from './ScoreChart.tsx'
 import { ToolTable } from './ToolTable.tsx'
 import { Versions } from './Versions.tsx'
 
@@ -112,6 +112,13 @@ export function AgentPart({ area, me, kind, caseTests, agent, name, asked, pathO
             {tool === null && <Newest area={area} agent={agent} kind={kind} />}
             <Versions key={`${agent.package}/${agent.agent} ${days} ${tool}`} data={data} kind={kind} />
             <ScoreChart key={`${agent.package}/${agent.agent} ${tool}`} data={data} kind={kind} />
+            <ModelChanges models={data.models}>
+              {area.features?.includes('models') && maySee({ needs: 'models.list' }, area.roles) && (
+                <Link to={areaPath(area.id, 'models')} className="underline underline-offset-2">
+                  {t('problems.to.models')}
+                </Link>
+              )}
+            </ModelChanges>
             <Gaps days={data.days} />
             <DayTable data={data} kind={kind} />
           </>
@@ -189,7 +196,7 @@ function Newest({ area, kind, agent: { newest } }: Pick<AgentPartProps, 'area' |
 const NUMBER = 'px-3 py-2 text-end align-top'
 
 /** Everything that the chart shows, in words. The newest day first. */
-function DayTable({ data: { days, releases }, kind }: { data: ScoreDays; kind: WorkKind }) {
+function DayTable({ data: { days, releases, models }, kind }: { data: ScoreDays; kind: WorkKind }) {
   const texts = useTexts()
   const { t, language } = texts
   if (days.length === 0) return null
@@ -222,6 +229,9 @@ function DayTable({ data: { days, releases }, kind }: { data: ScoreDays; kind: W
                       {average === null || day.versions.length < 2 ? visible(version) : t('quality.table.version', { version: visible(version), score: scoreIn(language, average) })}
                       {releases.some((one) => one.day === day.day && one.version === version) && <span className="text-secondary"> · {t('quality.table.new')}</span>}
                     </span>
+                  ))}
+                  {models.filter((one) => one.day === day.day).map(({ model, version }) => (
+                    <span key={`${model} ${version}`} className="block">{t('quality.model.now', { model: visible(model), version: visible(version) })}</span>
                   ))}
                 </td>
               </tr>

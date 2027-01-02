@@ -45,7 +45,7 @@ interface Known { at: number; table: Promise<AppTable | null> }
 interface Step {
   scan: Scan
   /** Several with keys of another table, or one. */
-  parts: Array<{ where: string | null; records: number | null }>
+  parts: Array<{ where: string | null; /** So many are read at the most. */ records: number | null; /** So many there are, when the system was asked for it and says it. */ counted?: number | null }>
 }
 interface Planned { reading: Reading; steps: Step[]; links: Map<Scan, Link>; /** So many calls in all, with those that it took until now. */ needs: number }
 
@@ -185,7 +185,7 @@ export class AppSession implements Session {
       // the first ones are so many at the most, and for a single call nobody has to count them
       if (scan.top && app.callsFor(scan.table, scan.top.rows) <= 1) return { scan, parts: [{ where, records: scan.top.rows }] }
       const records = await this.count(scan.table, where, signal)
-      return { scan, parts: [{ where, records: scan.top && (records === null || records > scan.top.rows) ? scan.top.rows : records }] }
+      return { scan, parts: [{ where, records: scan.top && (records === null || records > scan.top.rows) ? scan.top.rows : records, counted: records }] }
     })
     const links = new Map<Scan, Link>()
     const needed = app.client.calls + steps.reduce((sum, step) => sum + this.callsOf(step), 0)
@@ -269,7 +269,8 @@ export class AppSession implements Session {
       const groups = Array.from({ length: Math.ceil(keys.length / app.keysAtOnce) }, (_, index) => keys.slice(index * app.keysAtOnce, (index + 1) * app.keysAtOnce))
       const parts = await eachOf(groups, async (values) => {
         const where = this.whereOf(scan, both(scan.test, { field: to.field, is: 'in', values }))
-        return { where, records: await this.count(scan.table, where, signal) }
+        const records = await this.count(scan.table, where, signal)
+        return { where, records, counted: records }
       })
       const step: Step = { scan, parts }
       const calls = app.client.calls + this.callsOf(step)
@@ -283,7 +284,7 @@ export class AppSession implements Session {
   private async fetched(steps: readonly Step[], signal: AbortSignal): Promise<Cell[][]> {
     const all: Cell[][] = []
     for (const { scan, parts } of steps) {
-      for (const { where, records } of parts) {
+      for (const { where, records, counted = null } of parts) {
         if (records === 0) continue
         const wanted: Wanted = { table: scan.table, where, top: scan.top, fields: fieldsOf(scan) }
         const before = all.length
@@ -294,18 +295,21 @@ export class AppSession implements Session {
           if (all.length > this.mostRecords) throw this.tooMuch(this.app.client.calls, [{ scan, parts: [{ where, records: all.length }] }])
           if (this.app.client.bytes > MOST_BYTES) throw tooLarge()
         }
-        if (scan.top === null && records !== null && this.app.countsHidden !== true) await this.isAll(scan.table, where, all.length - before, records, signal)
+        if (counted !== null && this.app.countsHidden !== true) await this.isAll({ table: scan.table, where, most: scan.top?.rows ?? Number.POSITIVE_INFINITY }, all.length - before, counted, signal)
       }
     }
     return all
   }
 
-  /** A service that stops in the middle and says nothing of it would make each sum too small. */
-  private async isAll(table: AppTable, where: string | null, given: number, counted: number, signal: AbortSignal): Promise<void> {
-    if (given >= counted) return
+  /** A service that stops in the middle and says nothing of it would make each sum too small, and one that gives a record twice too large. */
+  private async isAll({ table, where, most }: { table: AppTable; where: string | null; most: number }, given: number, counted: number, signal: AbortSignal): Promise<void> {
+    if (given === counted || (given >= most && given < counted)) return
     this.counted.delete(countedAs(table, where))
     const now = await this.count(table, where, signal)
-    if (now !== null && given < now) throw refused('bad_answer', `${this.app.title} says that ${number(now)} records of "${table.name}" fit, and gave ${number(given)}. What is worked out of a part of them would be wrong, so there is no answer. Say more in WHERE, so that fewer fit.`)
+    if (now === null) return
+    // some can have come or gone in the meantime, so what it gave is between the two counts
+    if (given > Math.max(counted, now)) throw refused('bad_answer', `${this.app.title} says that ${number(Math.max(counted, now))} records of "${table.name}" fit, and gave ${number(given)}. Some of them would count twice, so there is no answer.`)
+    if (given < Math.min(counted, now, most)) throw refused('bad_answer', `${this.app.title} says that ${number(Math.min(counted, now))} records of "${table.name}" fit, and gave ${number(given)}. What is worked out of a part of them would be wrong, so there is no answer. Say more in WHERE, so that fewer fit.`)
   }
 
   /** What is no value of its field would be in the words of a mistake of the engine, and a number of it in none. */

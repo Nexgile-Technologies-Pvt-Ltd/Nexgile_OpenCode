@@ -65,9 +65,12 @@ through the API, or none of these.
 
 ## Hours, as a calculation
 
-Nobody measured how long a person would have taken. The organisation enters what it believes: how many minutes one small pull
-request takes a person, and how many it takes to look at one. The page multiplies: merged ones of agents × (the first − the second),
+Nobody measured how long a person would have taken. The organisation enters what it believes: how long one small pull
+request takes a person, in hours (1.5 for 90 minutes), and how many minutes it takes to look at one. The page multiplies: merged ones of agents × (the first − the second),
 and says **An assumption, not measured** beside it. There is no value before somebody enters one, and the calculation is in no file.
+
+The two fields stand on the page, under **Hours, as a calculation**, from the first day after an agent has worked. Before that there is nothing to
+multiply, and the page has no fields.
 
 ## Single people
 
@@ -93,6 +96,8 @@ The job `benefit.due` looks every 15 minutes for organisations whose day has bee
 
 The first count goes back to the first day of the month two months ago. **Work out again** counts from an earlier month on; the use
 is kept 400 days, and the numbers 25 months.
+
+The numbers hold whole days only. An organisation that was made today sees its first ones after midnight in its time zone, and the page says so.
 
 - **A night that was missed** is made up for by the next one, with the same numbers. The last 35 days are worked out again each
   time, because a workspace that was without a connection reports late.

@@ -93,6 +93,7 @@ Whatever a function throws becomes a problem in the run, with its words: write a
 | Any error | It may go better later: the step is tried again as often as the package says. For an `action`: **it may have happened**, so the Runtime looks with the check of the package or asks a person |
 | `new FunctionFailure('…', { again: false })` | It will never go better, and nobody tries it again |
 | `new FunctionFailure('…', { nothingHappened: true })` | Only for an `action`: it is certain that nothing was changed. Check the input first, and throw this before the change |
+| `new FunctionFailure('Mia Ott has the order open.', { code: 'in_use', nothingHappened: true })` | For a read and an action: somebody has it open over there. The case [waits until they are done](gateway.md#when-somebody-has-it-open), and that is no failed attempt. `too_many_calls` says in the same way that your system takes no more calls for now |
 
 Two groups of functions that must not see each other's secrets belong into two workers with two keys: functions in one process can always reach each other, whatever a library does.
 

@@ -35,6 +35,8 @@ export interface ScriptedModelServer {
   script: Script
   /** Null: it answers. Else the status with which it refuses everybody. */
   refuses: number | null
+  /** What its maker says that it is. Null: only the name that was asked for. */
+  version: string | null
   calls: number
   /** How much text it was given in all calls together, in tokens of four characters. */
   heard: number
@@ -97,7 +99,7 @@ export function startScriptedModel(): ScriptedModelServer {
       const delta = 'says' in answer ? { content: typeof answer.says === 'string' ? answer.says : JSON.stringify(answer.says) } : { tool_calls: calls.map(({ tool, input }, index) => ({ index, id: `call_${number}_${index}`, type: 'function', function: { name: tool, arguments: JSON.stringify(input) } })) }
       const heard = Math.ceil(text.length / 4)
       model.heard += heard
-      const piece = (value: object) => `data: ${JSON.stringify({ id: `c${number}`, object: 'chat.completion.chunk', model: name, ...value })}\n\n`
+      const piece = (value: object) => `data: ${JSON.stringify({ id: `c${number}`, object: 'chat.completion.chunk', model: model.version ?? name, ...value })}\n\n`
       return new Response(
         piece({ choices: [{ index: 0, delta: { role: 'assistant', ...delta }, finish_reason: null }] }) +
           piece({ choices: [{ index: 0, delta: {}, finish_reason: 'says' in answer ? 'stop' : 'tool_calls' }] }) +
@@ -107,6 +109,6 @@ export function startScriptedModel(): ScriptedModelServer {
       )
     },
   })
-  const model: ScriptedModelServer = { url: `http://127.0.0.1:${server.port}/v1`, script: readsLetters, refuses: null, calls: 0, heard: 0, requests: null, stop: () => server.stop(true) }
+  const model: ScriptedModelServer = { url: `http://127.0.0.1:${server.port}/v1`, script: readsLetters, refuses: null, version: null, calls: 0, heard: 0, requests: null, stop: () => server.stop(true) }
   return model
 }

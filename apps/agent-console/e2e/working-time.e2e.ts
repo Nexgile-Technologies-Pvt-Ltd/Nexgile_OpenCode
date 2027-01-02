@@ -123,6 +123,7 @@ test('on a telephone, and turned off again', async ({ bench, browser, browserNam
 })
 
 test('where the settings file says it, the page only shows it; and without the part for it there is nothing', async ({ page, context, bench }) => {
+  await bench.asWritten('guilder')
   await bench.signInAs(context, 'Tilda of the town hall', { townhall: ['administrator'], guilder: ['administrator'] })
   await page.goto(`${bench.address}/areas/townhall/access`)
   await expect(part(page)).toContainText('Only the settings file of this installation changes this.')

@@ -44,7 +44,7 @@ async function agentAsks(why: string | null) {
   expect(end).toMatchObject({ result: 'done' })
   const [answer] = model.requests[1]!.messages.filter(({ role }) => role === 'tool')
   if (why === null) expect(answer).toMatchObject({ isError: false })
-  else expect(answer).toMatchObject({ isError: true, text: `The rule "refund-allowed" cannot be used. ${why}` })
+  else expect(answer).toMatchObject({ isError: true, text: `The rule "refund-allowed" cannot be used. ${why} Never decide it yourself: say in your answer that this is not decided.` })
   expect(await w.events(runId, 'rule.decided')).toHaveLength(why === null ? 1 : 0)
 }
 

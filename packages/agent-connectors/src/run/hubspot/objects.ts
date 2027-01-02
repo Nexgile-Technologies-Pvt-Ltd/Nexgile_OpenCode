@@ -6,7 +6,7 @@
  */
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { isSameText, isText, textOrNull } from '../common.ts'
+import { inAnswer, isSameText, isText, textOrNull } from '../common.ts'
 import type { AppFunction, FunctionParts, PrepareParts } from '../index.ts'
 import { changedIn, namedBy, nameFrom, objectOf } from './kinds.ts'
 import { kindToWrite } from './many.ts'
@@ -65,7 +65,18 @@ const read: AppFunction = async (parts) => {
   const by = isText(input.by) ? input.by.trim() : null
   const id = by === null ? numberOf(input.record, 'record') : String(input.record)
   const { value } = await ask({ method: 'GET', path: `${CRM}/{object}/{id}`, query: { properties: '${input.names}', idProperty: '${input.by}' } }, { object, id, names: [...new Set([...named, ...own])].join(','), ...(by !== null && { by }) })
-  return recordFrom(value as unknown as Row, named)
+  const row = value as unknown as Row
+  // by a field, the number was never said
+  if (by === null && isText(row.id) && row.id !== id) parts.note(`The record "${id}" was merged into "${row.id}" in HubSpot. This is the one that is left.`)
+  return recordFrom(row, named)
+}
+/**
+ * The record that is left: HubSpot answers with it when it is asked for the number of one that was merged.
+ * https://developers.hubspot.com/changelog/primary-record-id-now-preserved-after-merge
+ */
+const leftOf: AppFunction = async ({ input, ask }) => {
+  const { status, value } = await ask({ method: 'GET', path: `${CRM}/{object}/{record}`, query: { properties: 'hs_object_id' } }, { object: objectOf(input.kind), record: numberOf(input.record, 'record') }, { takes: [404] })
+  return { into: status === 404 ? null : String(inAnswer((value as JsonObject).id, 'the number of the record')) }
 }
 
 /** A line of a quote that a customer can read stays as it is. */
@@ -122,4 +133,4 @@ const archived: AppFunction = async (parts) => {
   return { found: (await readAll(parts, object, [record], ['hs_object_id'], { archived: true })).map(({ id }) => ({ record: id })) }
 }
 
-export const RUN: Readonly<Record<string, AppFunction>> = { 'find-objects': find, 'read-object': read, 'make-object': make, 'made-object': made, 'change-object': change, 'changed-object': changed, 'archive-object': archive, 'archived-object': archived }
+export const RUN: Readonly<Record<string, AppFunction>> = { 'find-objects': find, 'read-object': read, 'make-object': make, 'made-object': made, 'change-object': change, 'changed-object': changed, 'archive-object': archive, 'archived-object': archived, 'merged-into': leftOf }

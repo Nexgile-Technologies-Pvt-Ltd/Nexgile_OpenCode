@@ -27,7 +27,7 @@ import {
 import { SinglePeople } from '../../benefit/SinglePeople'
 import { UseCard } from '../../benefit/UseCard'
 import { usd } from '../../budgets/model'
-import { browserTimeZone, formatDateTime, formatList, formatMonth, formatNumber } from '../../format'
+import { browserTimeZone, formatDateTime, formatList, formatMonth, formatNumber, zoneName } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { apart, shortName } from '../../shell/display'
@@ -128,7 +128,7 @@ function Benefit() {
       {report && (
         <div className={`flex min-w-0 flex-col gap-4 ${state.status === 'loading' ? 'opacity-60' : ''}`} aria-busy={state.status === 'loading'} data-benefit={`${report.from}:${report.to}`}>
           <Said report={report} />
-          {report.countedUntil === null ? <FirstTime isPersonal={org.personal} /> : (
+          {report.countedUntil === null ? <FirstTime report={report} isPersonal={org.personal} /> : (
             <>
               {isHidden ? <Hidden report={report} /> : isEmpty(report) ? <Empty isFiltered={isPart} href={`/o/${encodeURIComponent(org.slug)}/agents`} /> : <Tiles report={report} isPersonal={org.personal} isOfPart={view.repository !== '' || view.work !== ''} month={month} />}
               {!isBare && (
@@ -245,9 +245,17 @@ function Hidden({ report }: { report: BenefitReport }) {
   return <Notice tone="info"><span data-benefit-hidden-group={report.group?.kind}>{t(report.group?.kind === 'covers' ? 'web.benefit.hidden.covers' : 'web.benefit.hidden.small', values)}</span></Notice>
 }
 
-function FirstTime({ isPersonal }: { isPersonal: boolean }) {
+/** Nothing to show yet: the first count runs, or it is done and the first day of the organisation is not over, since the numbers hold whole days only. */
+function FirstTime({ report, isPersonal }: { report: BenefitReport; isPersonal: boolean }) {
   const { t } = useTranslation()
-  return <div role="status" data-benefit-first-time={isPersonal || undefined}><ListEmpty icon={ChartColumn} title={t('web.benefit.firstTime.title')}>{t('web.benefit.firstTime.text')}</ListEmpty></div>
+  const isCounting = report.isCounting
+  return (
+    <div role="status" data-benefit-first-time={isPersonal || undefined} data-benefit-first-day={!isCounting || undefined}>
+      <ListEmpty icon={ChartColumn} title={t(isCounting ? 'web.benefit.firstTime.title' : 'web.benefit.firstDay.title')}>
+        {isCounting ? t('web.benefit.firstTime.text') : t('web.benefit.firstDay.text', { zone: zoneName(report.timeZone) })}
+      </ListEmpty>
+    </div>
+  )
 }
 
 function Empty({ isFiltered, href }: { isFiltered: boolean; href: string }) {

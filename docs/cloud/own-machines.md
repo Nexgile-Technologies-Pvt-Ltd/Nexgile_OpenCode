@@ -68,6 +68,7 @@ because most workspaces wait most of the time. A machine with 16 processors and 
 **The disk.** Count for each workspace what the table says, for the image of the workspaces 20 GB (it is there twice for a moment when a new one comes), and for snapshots as much
 again as the disks hold. Put Docker's folder (`/var/lib/docker`) and `/var/lib/nexgile-machine` on one disk that nothing else uses, and which is not the system's: Docker on a machine
 cannot stop one workspace from filling it. A machine whose disk is 95 % full, or has not room for the size that was asked for, gets no new workspace.
+Who wants one there reads that the disk has too little room, and not that the machine is full: then stopping another workspace does not help, and a smaller size may.
 
 **Programs that watch files.** Development servers, tests that wait for changes and editors each watch the files of a project. Linux counts them for all workspaces of a machine together, and most systems
 begin with 128. That is enough for about eight workspaces at work. With more memory than that needs, `nexgile-machine check` says so, and what to write:
@@ -78,8 +79,9 @@ echo fs.inotify.max_user_instances=512 | sudo tee /etc/sysctl.d/60-nexgile.conf 
 
 ## Set it up
 
-An Owner or Admin opens **Settings, Your own machines** and presses **Pair a machine**. The page makes a key, which works once, for an hour, and looks like
-`NXM-7F2K-9QWD-3MXA-V8TR`, and shows the commands below with the key in them. It says so as soon as the machine is there.
+An Owner or Admin opens **Settings, Machines** and presses **Pair a machine**. The page makes a key, which works once, for an hour, and looks like
+`NXM-7F2K-9QWD-3MXA-V8TR`, and shows the commands below with the key in them. Where the installation has no program to download, it shows only the last one and says so: then you bring
+`nexgile-machine` to the machine yourself. As soon as the machine is there, the page shows it.
 
 ### As a service of Linux
 

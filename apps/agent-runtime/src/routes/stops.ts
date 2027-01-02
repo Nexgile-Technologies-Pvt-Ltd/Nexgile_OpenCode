@@ -157,10 +157,11 @@ function notThere(why: 'over' | 'of_the_runtime' | 'not_found'): HttpError {
 }
 
 /** Each of these cases is repeated in the name of whoever says it, with the part that repeats runs. */
-function noteToday({ settings }: Runtime, area: string, caller: Caller): void {
+/** With what waits only in conversations nothing is repeated, so the part `flows` is not needed for it. */
+async function noteToday({ settings, heldCases }: Runtime, area: string, stop: string, caller: Caller): Promise<void> {
   const no = (message: string): HttpError => new HttpError('bad_request', message, { fields: [{ field: 'waiting', message }] })
   if (caller.kind !== 'person') throw no('can only be "today" when a person says it: cases begin again in their name.')
-  if (!hasFeature(settings, area, 'flows')) throw no('can only be "same" in this area: the part "flows" is off, which repeats cases.')
+  if (!hasFeature(settings, area, 'flows') && ((await heldCases.counts(area, stop))?.counts.old ?? 0) > 0) throw no('can only be "same" in this area: the part "flows" is off, which repeats cases.')
 }
 
 export const stopRoutes = [
@@ -256,7 +257,7 @@ export const stopRoutes = [
     errors: ['conflict'],
     answer: null,
     handle: async ({ runtime, area, caller, params, body }) => {
-      if (body.waiting === 'today') noteToday(runtime, area, caller)
+      if (body.waiting === 'today') await noteToday(runtime, area, params.stop, caller)
       const result = await runtime.switches.lift(area, params.stop, body.reason, whoOf(caller), body.waiting)
       if (result !== 'lifted') throw notThere(result)
       runtime.log.info('stop_lifted', { stop: params.stop })

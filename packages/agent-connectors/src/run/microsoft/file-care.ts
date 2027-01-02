@@ -56,7 +56,8 @@ async function heldBy(parts: FunctionParts): Promise<{ item: DriveItem; isDone: 
     if (known === null) throw notOut(item.name)
     return { item, isDone: true }
   }
-  if (!(await isOurs(parts, item.publication!.checkedOutBy))) throw await whyLocked(parts, input, item)
+  // when they have checked it in, nothing is left to check in here, so nobody waits for that
+  if (!(await isOurs(parts, item.publication!.checkedOutBy))) throw new BadInput((await whyLocked(parts, input, item)).message)
   return { item, isDone: false }
 }
 const checkIn: AppFunction = async (parts) => {

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import {
   asksTheMap, bestValue, changeBetween, changeOf, dayIn, filesNamedBy, goalInputSchema, goalRoundText, goalSchema, goalWakeLine, honestReport, isAskedOnce, isNamedBy, isOfTime, isReached, jitterOf, measureWords, middleOf, moneyPart, moreFor, nextRoundAt,
-  numberAt, outcomeNow, printedNumber, scriptsNamedBy, shownNumber, spentInWeek, stillRounds, verdictOf, weekAt, withUnit,
+  notAfterCounting, numberAt, outcomeNow, printedNumber, scriptsNamedBy, shownNumber, spentInWeek, stillRounds, verdictOf, weekAt, withUnit,
   type Goal, type GoalFile, type GoalInput, type GoalRound, type GoalTry, type GoalValue,
 } from '../goals.ts'
 
@@ -107,6 +107,23 @@ describe('a number of the company map (#2470)', () => {
     const text = goalRoundText({ file: file({ goal: goal({ measure: NUMBER, way: 'over' }), values: [before, other], tries: [piece({ verdict: 'unknown', before: 90, after: 95 })] }), round: round(2), spentUsd: 0, now: Date.parse('2026-12-01T08:00:00Z') } as never)
     expect(text).toContain('nobody can tell, because a number of the company map means something else since then')
     expect(text).toContain('"Delivered on time"')
+  })
+  test('once a person lets another meaning count, only what was measured with it counts', () => {
+    const [m1, m2] = [{ 'on-time': 'm1', other: 'a' }, { other: 'a', 'on-time': 'm2' }]
+    const changed: NonNullable<GoalValue['not']> = { why: 'changed_meaning', numbers: ['Delivered on time'] }
+    const last = value(5, { commit: 'c3', meanings: { 'on-time': 'm2', other: 'a' }, not: changed })
+    const names = (ids: string[]) => ids.map((id) => `name of ${id}`)
+    const after = (...[is, more]: Parameters<typeof value>) => notAfterCounting(value(is, more), last, names)?.why ?? 'counts'
+    expect(notAfterCounting(last, last, names)).toBeUndefined()
+    // of the old meaning, also of the same commit
+    expect(notAfterCounting(value(95, { commit: 'c3', meanings: m1 }), last, names)).toEqual({ why: 'changed_meaning', numbers: ['name of on-time'] })
+    expect(after(94, { commit: 'c3', meanings: m1, not: { why: 'guard', guard: 'tests' } })).toBe('guard')
+    // of the new one, also of an older commit, unless it broke something
+    expect(after(6, { commit: 'c1', meanings: m2, not: changed })).toBe('counts')
+    expect(after(6, { commit: 'c1', meanings: m2, not: changed, guards: [{ name: 'tests', value: 1, from: 0, isKept: false }] })).toBe('guard')
+    expect(after(6, { commit: 'c1', meanings: m2, not: { why: 'changed_measure', files: ['ci/count.sh'] } })).toBe('changed_measure')
+    // without a number of the map it goes by the commit, as it always did
+    expect([value(1, { commit: 'c3' }), value(2, { commit: 'c1' })].map((one) => notAfterCounting(one, value(3, { commit: 'c3' }), names)?.why)).toEqual([undefined, 'other_measure'])
   })
 })
 

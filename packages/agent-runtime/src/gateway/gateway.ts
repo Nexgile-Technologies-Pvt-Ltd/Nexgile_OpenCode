@@ -29,12 +29,13 @@ import { evaluate, evaluateCondition, evaluateTemplate, type ExprValues, type Ru
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
 import { answeredBy, ANSWERS_QUESTION, howToAnswer } from '@nexgile/agent-spec/a2a'
+import { holdsText } from '@nexgile/agent-spec/ai-words'
 import { type Askable, everyTableOf } from '@nexgile/agent-spec/asked'
 import { startOf } from '@nexgile/agent-spec/cut'
 import { isAcross } from '@nexgile/data-across/numbers'
 import {
   isWaitedFor, KINDS_FOR_WORK,
-  ASKS_BACK, type AskedAsHelper, type ActionGateway, type ActionRequest, type ActionResult, type Actor, type AnsweredBack, type AskedObservation, type SeenThrough, type Approval, type ApprovalRequest, type AskReason, callersOf, type Change, type Claim, type Comparison, type AskedBack, type AskedDatabase, CannotLookYet, type ContentAnswer, type Exchange, type FoundDocument, isBusy, isUndoKey, type Json, type JsonObject, type LimitUse, MOST_OBSERVATIONS, NOBODY_ANSWERED, notJson, NotNow, type Principal, recordedProblem, type Refusal, type RunEvent, type RunScope, type SentFile, type ShownBefore, type SourceDocument, type Stop, undoKey,
+  ASKS_BACK, type AskedAsHelper, type ActionGateway, type ActionRequest, type ActionResult, type Actor, type AnsweredBack, type AskedObservation, type SeenThrough, type Approval, type ApprovalRequest, type AskReason, callersOf, type Change, type Claim, type Comparison, type AskedBack, type AskedDatabase, CannotLookYet, type ContentAnswer, type Exchange, type FoundDocument, IN_USE, isBusy, isUndoKey, type Json, type JsonObject, type LimitUse, MOST_OBSERVATIONS, NOBODY_ANSWERED, notJson, NotNow, type Principal, recordedProblem, type Refusal, type RunEvent, type RunScope, type SentFile, type ShownBefore, type SourceDocument, type Stop, undoKey,
   type ContentAbout,
   type CheckFinding,
   type FoundInFile,
@@ -1225,12 +1226,14 @@ export class Gateway implements ActionGateway {
     if (seen.code === NO_PERSON_ACCESS) throw new AccessMissing(p.accounts.get(tool.connection.name)!, forPerson!)
     await this.repaired(p, tool, seen.code)
     if (seen.code === HELD_BACK) await this.stop(p, tool)
-    if (seen.code === SETTINGS_AWAY || isBusy(seen.code)) throw notNow(seen.message)
+    // for whoever has it open the case waits by itself, for a day at most, and its page says so
+    const isInUse = seen.code === IN_USE
+    if (seen.code === SETTINGS_AWAY || (isBusy(seen.code) && !isInUse)) throw notNow(seen.message)
     if (isSignInRefused(seen.code) || NOBODY_ANSWERED.has(seen.code)) throw this.noAnswer(tool.id, seen.code)
     const said = { code: seen.code, message: seen.message }
     await this.noteAsked(p)
-    if (seen.kind === 'refused') return (await this.end(p, 'refused', { type: 'action.refused', v: 2, requestKey, problem: recordedProblem(said), allowedBy: [] }, { kind: 'refused', ...said, ...bySystem(seen.said) })) as Extract<ActionResult, { kind: 'refused' }>
-    return (await this.end(p, nth === undefined ? 'failed' : `failed/${nth}`, { type: 'action.failed', v: 2, requestKey, attemptId: null, problem: recordedProblem(said), saw: null, allowedBy: [] }, { kind: 'failed', ...said })) as Extract<ActionResult, { kind: 'failed' }>
+    if (seen.kind === 'refused' && !isInUse) return (await this.end(p, 'refused', { type: 'action.refused', v: 2, requestKey, problem: recordedProblem(said), allowedBy: [] }, { kind: 'refused', ...said, ...bySystem(seen.said) })) as Extract<ActionResult, { kind: 'refused' }>
+    return (await this.end(p, isInUse ? `failed/${IN_USE}` : nth === undefined ? 'failed' : `failed/${nth}`, { type: 'action.failed', v: 2, requestKey, attemptId: null, problem: recordedProblem(said), saw: null, allowedBy: [] }, { kind: 'failed', ...said })) as Extract<ActionResult, { kind: 'failed' }>
   }
 
   /** What a person has said yes to, with the true values, for a call that goes once more. Null: they are not here any more. */
@@ -1477,7 +1480,7 @@ export class Gateway implements ActionGateway {
   /** What is kept beside a claim. */
   private beside(p: Passage, tool: PreparedAction, input: CheckedInput, timeZone: string, more: Pick<AttemptNote, 'agreedIn' | 'allowedBy' | 'version' | 'versionOf' | 'foundAfter'>) {
     const accounts = Object.fromEntries(connectionsOf(tool).map((name) => [name, p.accounts.get(name)!]))
-    const note: AttemptNote = { by: p.by, ...(p.request.askedBy && { askedBy: [...p.request.askedBy] }), forPerson: p.request.forPerson, ...(p.worksFor && p.worksFor.id !== p.request.forPerson && { worksFor: p.worksFor.id }), ...(p.request.retries && { retries: p.request.retries }), ...more, asked: this.parts.ledger.inputs.digestOf(p.request.input, p.shown), accounts }
+    const note: AttemptNote = { by: p.by, ...(p.request.askedBy && { askedBy: [...p.request.askedBy] }), forPerson: p.request.forPerson, ...(p.worksFor && p.worksFor.id !== p.request.forPerson && { worksFor: p.worksFor.id }), ...(p.request.retries && { retries: p.request.retries }), ...((p.request.aiWords || (p.request.agentId !== null && holdsText(p.request.input))) && { aiWords: true as const }), ...more, asked: this.parts.ledger.inputs.digestOf(p.request.input, p.shown), accounts }
     return { shown: { input: input.shown, key: this.shownKey(p, tool, input, timeZone) }, note, ...(p.undoes === null ? {} : { undoes: p.undoes }) }
   }
 
@@ -1613,7 +1616,7 @@ export class Gateway implements ActionGateway {
     const { scope, requestKey, note, actionId } = attempt
     const tool = release.tool({ kind: 'action', id: actionId })
     if (tool?.kind !== 'action') throw new Error(`gateway: the release has no action "${actionId}"`)
-    const { by, askedBy, forPerson = null, worksFor = forPerson, version = null, accounts = {}, retries = 0, agreedIn } = note as Partial<AttemptNote>
+    const { by, askedBy, forPerson = null, worksFor = forPerson, version = null, accounts = {}, retries = 0, agreedIn, aiWords } = note as Partial<AttemptNote>
     const person = () => personNow(this.parts.facts, scope.areaId, worksFor)
     const asksBack = askedBackTo(tool, { agentId: null }) === 'person' && !isUndoKey(requestKey) ? this.parts.asksBack : undefined
     const work: AskedAbout = { scope, requestKey, retries }
@@ -1621,7 +1624,7 @@ export class Gateway implements ActionGateway {
     const asking = (signal: AbortSignal): Asking => ({ isNeeded: true, scope, requestKey, package: release.name, accounts: known, onlyForTests: run.isTry, isAlone: run.isTry && isAloneAction(run.workflowId), passOn: run.passOn, person, sent: attempt.input, about: { run: scope.runId, workflow: run.workflowId }, ...(retries > 0 && { retries }), signal, note: (answer) => this.writeContent(scope, requestKey, 'from_outside', answer), noteTold: (answer) => this.writeContent(scope, requestKey, 'to_system', answer), sends: (connection, attemptId, files) => this.writeFiles(scope, requestKey, connection, attemptId, files), tellsPlace: (attemptId, event) => this.writePlace(scope, attemptId, event), exchanged: (connection, one) => this.writeExchange(scope, requestKey, connection, one, attempt.input), ...this.hears(scope) })
     const timeZone = release.workflow(run.workflowId)?.timeZone ?? run.timeZone
     const callOf = (a: LedgerAttempt) => ({
-      input, forPerson: personOf(tool, forPerson), attemptId: a.attemptId, key: tool.takesKey ? a.sentKey : null, expectVersion: version,
+      input, forPerson: personOf(tool, forPerson), attemptId: a.attemptId, key: tool.takesKey ? a.sentKey : null, expectVersion: version, ...(aiWords && { aiWords }),
       memory: {
         known: noteOf(a).memory ?? null,
         write: (value: JsonObject) => this.parts.ledger.writeDown(scope.areaId, a.attemptId, value),

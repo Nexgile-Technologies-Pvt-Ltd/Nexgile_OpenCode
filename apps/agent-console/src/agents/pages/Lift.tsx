@@ -26,7 +26,8 @@ export function Lift({ area, stop, what, of, at, refresh }: LiftProps) {
   const [isOpen, setOpen] = useState(false)
   const [release, setRelease] = useState<'today' | 'same'>('today')
   const { data } = useAnswer('stops.cases', { params: { area: area.id, stop }, query: { limit: 1 } }, { waits: !isOpen })
-  const old = mayRepeat(area as AreaOfMe) && data && data.today.length > 0 ? data.counts.old : 0
+  const { old = 0, oldTalks = 0 } = data?.counts ?? {}
+  const asks = (data?.today.length ?? 0) > 0 && (old > 0 ? mayRepeat(area as AreaOfMe) : oldTalks > 0)
   return (
     <ReasonDialog
       label={t('agents.lift')}
@@ -36,7 +37,7 @@ export function Lift({ area, stop, what, of, at, refresh }: LiftProps) {
       reasonLabel={t('agents.lift.reason')}
       onOpen={() => { setOpen(true); setRelease('today') }}
       onClose={() => setOpen(false)}
-      send={(reason) => client('stops.lift', { params: { area: area.id, stop }, body: { reason, ...(old > 0 && { waiting: release }) } })}
+      send={(reason) => client('stops.lift', { params: { area: area.id, stop }, body: { reason, ...(asks && { waiting: release }) } })}
       failed={({ error, isHeard }) => (error ? <ErrorWords error={error} /> : <Notice kind="bad">{t(isHeard ? 'shell.notDone' : 'agents.lift.unsure')}</Notice>)}
       refresh={refresh}
       at={at}
@@ -45,9 +46,10 @@ export function Lift({ area, stop, what, of, at, refresh }: LiftProps) {
       onDone={refresh}
     >
       <p className="text-label">{t('agents.lift.more')}</p>
-      {old > 0 && data && (
+      {asks && data && (
         <>
-          <p className="text-label font-medium">{t('agents.lift.old', { count: old })} <Link to={stoppedPath(area.id, stop)} className="underline underline-offset-2">{t('agents.lift.see')}</Link></p>
+          {old > 0 && <p className="text-label font-medium">{t('agents.lift.old', { count: old })} <Link to={stoppedPath(area.id, stop)} className="underline underline-offset-2">{t('agents.lift.see')}</Link></p>}
+          {oldTalks > 0 && <p className="text-label font-medium">{t('agents.lift.oldTalks', { count: oldTalks })}</p>}
           <VersionWays value={release} version={todayWords(data)} onChange={setRelease} />
         </>
       )}

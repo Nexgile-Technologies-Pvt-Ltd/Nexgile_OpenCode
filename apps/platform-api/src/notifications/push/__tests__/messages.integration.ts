@@ -74,6 +74,25 @@ describe('a question', () => {
     expect(call).toMatchObject({ service: 'push', wake: false, actingFor: { userId: anna.userId }, args: ['runner-workspace', 'shop', t] })
   })
 
+  test('names the organisation for whoever works for several, and never where only that something waits is said (END-5)', async () => {
+    const once = async () => {
+      const t = thread()
+      asks(t)
+      await p.threadSays(ws, 'thread.needs_you', t, 'Export of the orders')
+      await p.after(1500)
+      return last(phone)
+    }
+    await p.settings(anna, { shows: 'line' })
+    expect((await once()).body).toBe('Export of the orders')
+    await addMember(p.w, p.ctx.orgB.id, anna, 'viewer')
+    expect((await once()).body).toBe(`Export of the orders · ${p.ctx.orgA.name}`)
+    await p.settings(anna, { shows: 'waits' })
+    expect(JSON.stringify({ ...(await once()), path: null })).not.toContain(p.ctx.orgA.name)
+    await p.settings(anna, { shows: 'line' })
+    await p.w.t.admin`delete from memberships where org_id = ${p.ctx.orgB.id} and user_id = ${anna.userId}`
+    expect((await once()).body).toBe('Export of the orders')
+  })
+
   test('says only that something waits, as long as nobody chose more: no name, no title, no word of it', async () => {
     const t = thread()
     asks(t, 'Is the price of Miller secret?')

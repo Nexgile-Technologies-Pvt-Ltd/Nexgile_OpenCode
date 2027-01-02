@@ -26,9 +26,10 @@ import { sizeOfPrivate } from '../record/private-part.ts'
 import { unwrapUnlessLost } from '../record/run-record.ts'
 import {
   addConversation, addRun, addStart, addTurn, type AreaActor, type AreaTx, type ConversationFilter, type ConversationRow, type ConversationToDelete, countTurns, emptyConversation, endConversation, findBegun, findTurnTool, foldTurn, forgetHiddenValues, getConversation, getRun, getTurn,
-  giveFilesToRun, holdArea, holdConversation, holdRelease, holdTurnOfRun, isAnswering, isCaseHeld, isNothingLeft, isTalkOutside, keepsAllAfterRestore, lacksPerson, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, listHeard, listMadeFiles, type ListedConversation, listOpenRunsOfCase, listSaid, listTalkEvents, listTalkWords, listTurns, listWaitsFor, listTurnsToCancel, listTurnsToFold, listTurnTools, type ReadyChatAgent, releaseForNewRun,
-  renameConversation, RUNTIME_FULL, setCaseKey, sha256, standingsOfTalks, stopTurns, takeCase, takeHeard, type TalkEventRow, type TalkWords, type TurnRow,
+  getTurnOfRun, giveFilesToRun, giveTurnTo, hasChangedSomething, holdArea, holdConversation, holdRelease, holdTurnOfRun, isAnswering, isCaseHeld, isNothingLeft, isTalkOutside, keepsAllAfterRestore, lacksPerson, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, listHeard, listMadeFiles, type ListedConversation, listOpenRunsOfCase, listOpenStops, listSaid, listTalkEvents, listTalkWords, listTurns, listWaitsFor, listTurnsToCancel, listTurnsToFold, listTurnTools, type ReadyChatAgent, releaseForNewRun,
+  renameConversation, RUNTIME_FULL, setCaseKey, sha256, standingsOfTalks, startOfRun, stopTurns, takeCase, takeHeard, type TalkEventRow, type TalkWords, type TurnRow,
 } from '../store/index.ts'
+import { readStoppedForNow, talkWith } from '../stops/for-new.ts'
 import { checkedStart } from '../triggers/checked-start.ts'
 import { headersOfStart, hiddenHeader, isEmpty, type PassedOn } from '../triggers/passed-on.ts'
 import type { OpenSheet } from '../sheets/types.ts'
@@ -61,6 +62,8 @@ const DAY_MS = 86_400_000
 const LOOKED_AT_MS = 15_000
 /** A release may become active in the middle, or two of these come at the same moment. Then it begins anew. */
 const MOST_TRIES = 5
+/** In the record of a run whose message another run answers. */
+const ANSWERED_ANEW = 'The release of today answers this message, as a new run:'
 const PAGE = 50
 /** Whoever writes an answer that was stopped ends its run within a second. After this time somebody else does. */
 const STOP_WITHIN_MS = 10_000
@@ -112,15 +115,15 @@ export class Conversations {
 
   /** Those with which this person may talk. Null: all with which somebody may. */
   async agents(areaId: string, person: Talker | null, throughKey?: string): Promise<TalkAgentView[]> {
-    const all = await this.options.store.inArea(areaId, (tx) => listChatAgents(tx), 'conversations.agents')
+    const [all, stoppedNow] = await this.options.store.inArea(areaId, async (tx) => [await listChatAgents(tx), await readStoppedForNow(tx)] as const, 'conversations.agents')
     const open = all.filter((one) => one.releaseState === 'installed' && (person === null || isOpenTo(one, person)))
     const { recordDays } = this.options.settingsOf(areaId)
-    return Promise.all(open.map(async ({ package: name, agent, title, description, releaseDigest }) => {
+    return Promise.all(open.map(async ({ package: name, agent, title, description, releaseId, releaseDigest }) => {
       const pkg = await this.options.releases.load(areaId, releaseDigest)
       const chat = pkg?.agents[agent]?.chat
       const connections = pkg ? choicesToSee(choicesOfStart(this.options.choices?.(areaId) ?? {}, pkg, { part: 'agents', id: agent }), person ? { roles: person.roles, keys: throughKey === undefined ? [] : [throughKey] } : 'area') : []
       const keepMs = chat ? Math.min(durationMs(chat.keep)!, recordDays === null ? Infinity : recordDays * DAY_MS) : null
-      return { package: name, agent, title, description, examples: chat?.examples ?? [], keepMs, connections }
+      return { package: name, agent, title, description, examples: chat?.examples ?? [], keepMs, connections, stopped: stoppedNow(talkWith({ agent, releaseId })) }
     }))
   }
 
@@ -218,7 +221,8 @@ export class Conversations {
     const found = await store.inArea(areaId, async (tx) => {
       const row = await getConversation(tx, conversation)
       if (!row || !isOf(row, person.id)) return null
-      return { row, same: await getTurn(tx, conversation, { keys: names }), active: (await listChatAgents(tx, { package: row.package, agent: row.agent }))[0], caseKey: await readCaseKey(keys, tx, { areaId, caseId: row.caseId }), last: await getTurn(tx, conversation, { number: row.turns }), connections: (await getRun(tx, row.firstRunId))?.connections ?? null }
+      const isStopped = (await listOpenStops(tx)).some(({ covers, target }) => covers === 'release' && target === row.releaseId)
+      return { row: { ...row, isStopped }, same: await getTurn(tx, conversation, { keys: names }), active: (await listChatAgents(tx, { package: row.package, agent: row.agent }))[0], caseKey: await readCaseKey(keys, tx, { areaId, caseId: row.caseId }), last: await getTurn(tx, conversation, { number: row.turns }), connections: (await getRun(tx, row.firstRunId))?.connections ?? null }
     }, 'conversations.look')
     if (!found) return NO_SUCH_CONVERSATION
     // each answer works with what the first one worked with
@@ -326,10 +330,10 @@ export class Conversations {
     return { ...refused('budget_over', told.message), stop: told }
   }
 
-  /** The release that the conversation has, as long as it may, and after that the active one. */
-  private async answeringFor(areaId: string, row: ConversationRow, active: ReadyChatAgent, at: Date): Promise<Answering | TalkRefused> {
+  /** The release that the conversation has, as long as it may, and after that the active one. That answers at once when somebody has stopped the other one or its agent, and has repaired it. */
+  private async answeringFor(areaId: string, row: ConversationRow & { isStopped: boolean }, active: ReadyChatAgent, at: Date): Promise<Answering | TalkRefused> {
     const { releases, settingsOf } = this.options
-    const isKept = row.releaseState === 'installed' && at.getTime() < row.releaseSince.getTime() + settingsOf(areaId).releaseDays * DAY_MS
+    const isKept = row.releaseState === 'installed' && !row.movesOn && !row.isStopped && at.getTime() < row.releaseSince.getTime() + settingsOf(areaId).releaseDays * DAY_MS
     if (isKept || row.releaseId === active.releaseId) {
       const answering = row.releaseState === 'installed' ? read(await releases.load(areaId, row.releaseDigest), row.agent, row.releaseId, row.releaseDigest) : null
       if (answering) return answering
@@ -380,6 +384,62 @@ export class Conversations {
         if (tries === MOST_TRIES) return refused('busy', 'Something about this agent changes right now. Send the message again in a moment.')
       }
     }
+  }
+
+  /**
+   * A message that waited at a stop is answered by the release of today, as a new run in the place of the one that waits (`../stops/moves.ts`). Nobody has answered it
+   * yet, so whoever wrote it sees one message and one answer.
+   *
+   * - `as_it_began`: something was changed for it already, or no other release could answer. So the run that waits goes on.
+   * - `later`: a budget does not let it begin now.
+   *
+   * A program that stops between the new run and the end of the old one: nobody waits for the old one any more, and the next call ends it.
+   */
+  async answerAnew(areaId: string, runId: string, reason: string): Promise<'anew' | 'as_it_began' | 'later'> {
+    const { store, clock, keys, cancel } = this.options
+    const end = () => cancel({ areaId, runId, parentRunId: null, reason: `${ANSWERED_ANEW} ${reason}`, goesOn: true })
+    const found = await store.inArea(areaId, async (tx) => {
+      const [run, start, turn] = [await getRun(tx, runId), await startOfRun(tx, runId), await getTurnOfRun(tx, runId)]
+      if (!run || !start || !turn) return null
+      const row = (await getConversation(tx, turn.conversationId))!
+      const active = (await listChatAgents(tx, { package: row.package, agent: row.agent }))[0]
+      return { run, start, turn, row, active, caseKey: await readCaseKey(keys, tx, { areaId, caseId: row.caseId }), hasChanged: await hasChangedSomething(tx, runId) }
+    }, 'conversations.anew_look')
+    if (!found) {
+      await end()
+      return 'anew'
+    }
+    const { run, start, turn, row, active, caseKey, hasChanged } = found
+    if (hasChanged || turn.answered || turn.stoppedAt || row.state === 'deleting' || active?.releaseState !== 'installed' || active.releaseId === run.releaseId) return 'as_it_began'
+    const said = await this.texts.openSaid({ areaId, runId }, caseKey, turn.said)
+    const answering = read(await this.options.releases.load(areaId, active.releaseDigest), row.agent, active.releaseId, active.releaseDigest)
+    if (!said || !caseKey || !answering) return 'as_it_began'
+
+    const at = clock.now()
+    const next = Bun.randomUUIDv7()
+    const closed = await this.texts.closeSaid({ areaId, runId: next }, caseKey, said)
+    const input = inputOfTurn({ ...((await store.load(areaId, run.input)) as unknown as ChatTurn), said: sha256(closed) })
+    const { workflow, caseId, connections } = run
+    const [passOn, forPerson, accessKey, note] = [run.passOn ?? undefined, start.forPerson, start.accessKey ?? undefined, start.content as unknown as ContentNote | null]
+    await this.options.budgets?.ready(areaId)
+    const begins = await store.inArea(areaId, async (tx) => {
+      // the conversation before its turn, as everywhere
+      if (!(await holdConversation(tx, row.id)) || (await holdRelease(tx, answering.releaseId))?.state !== 'installed') return null
+      await this.addRunOf(tx, { runId: next, caseId, answering, workflow, person: row.personId, forPerson, accessKey, input: await store.keep(areaId, `runs/${next}`, input), passOn, connections, note, at, isInLine: false })
+      if (!(await giveTurnTo(tx, { from: runId, to: next, said: closed, release: { id: answering.releaseId, keepMs: answering.keepMs }, at }))) throw new Again()
+      return this.mayBegin(tx, { runId: next, answering, workflow, person: row.personId, accessKey, at }, false)
+    }, 'conversations.anew').catch((error: unknown) => {
+      if (error instanceof OverBudget || error instanceof Again) return null
+      throw error
+    })
+    if (begins === null) {
+      if (isElsewhere(closed)) await store.objects.deleteUnder(`${areaId}/runs/${next}/`)
+      return 'later'
+    }
+    await end()
+    if (begins) this.options.onReady(runStart({ areaId, runId: next, caseId, workflow, releaseDigest: answering.digest, startedBy: { kind: 'person', id: row.personId }, forPerson, input, content: note, createdAt: at, passOn, connections }))
+    else this.options.onWaits()
+    return 'anew'
   }
 
   /** Lets the last message be answered once more, when its answer has failed. Twice is once. */

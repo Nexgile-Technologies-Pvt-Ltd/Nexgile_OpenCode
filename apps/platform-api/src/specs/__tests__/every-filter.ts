@@ -3,6 +3,7 @@
  * `wrongOfList` of packages/agent-runtime/src/testing, as for the lists of Studio and of the Runtime.
  */
 import { pickIn, wrongOfList } from '@nexgile/agent-runtime/testing'
+import { WORK_ITEM_QUERY_FIELDS } from '@nexgile/platform-client'
 import { MANY_RECORDS, RECORDS, recordsVaried } from './every-filter-records.ts'
 import { PROJECTS, projectsVaried } from './every-filter-projects.ts'
 import { RULES, rulesVaried } from './every-filter-rules.ts'
@@ -47,7 +48,8 @@ const WORK = ({ c }: Filled): Record<string, AskedSpecs> => {
   const today = new Date().toISOString().slice(0, 10)
   return {
     'specs.workItems.list': {
-      always: { tz: 'UTC' },
+      // what an item waits for comes only when somebody asks for that column
+      always: { tz: 'UTC', fields: WORK_ITEM_QUERY_FIELDS.join() },
       fits: {
         status: anyOf('status', ['backlog', 'ready', 'blocked', 'in_progress', 'in_review', 'done', 'canceled']),
         priority: anyOf('priority', ['urgent', 'high', 'medium', 'low', 'none']),
@@ -163,6 +165,8 @@ export const varied = ({ c, at }: Filled): readonly string[] => {
     `update work_items t set project_id = '${project('specs.workItems.list')}', spec_id = case when spec_id is not null then (select id from specs where project_id = '${project('specs.workItems.list')}' order by id limit 1) end, number = 1000 + x.n
       from (select id, row_number() over (order by id) as n from work_items where ${ofA} order by id limit 130) x where t.id = x.id`,
     `update work_items w set parent_id = (select p.id from work_items p where p.project_id = w.project_id and p.id <> w.id order by p.number limit 1 offset w.number % 3) where w.project_id = '${project('specs.workItems.list')}' and w.number % 5 = 0`,
+    `insert into work_item_dependencies (org_id, project_id, item_id, waits_for_id, origin) select w.org_id, w.project_id, w.id, o.id, 'record' from work_items w join work_items o on o.project_id = w.project_id and o.number = w.number + 1
+      where w.project_id = '${project('specs.workItems.list')}' and w.number % 6 = 0 on conflict do nothing`,
     `insert into work_item_labels (id, org_id, project_id, name, colour) select gen_random_uuid(), '${c.orgA.id}', '${project('specs.workItems.list')}', name, '#2563eb' from unnest(array['Größe', 'Øko', 'Plain']) name`,
     `insert into work_item_label_links (org_id, item_id, label_id) select w.org_id, w.id, l.id from work_items w join work_item_labels l on l.project_id = w.project_id where w.project_id = '${project('specs.workItems.list')}' and ((l.name = 'Größe' and w.number % 3 = 0) or (l.name = 'Øko' and w.number % 4 = 0))`,
     spread('test_cases', 'id', `title = ${thing()}, status = ${pickIn(['draft', 'active', 'deprecated'])}, default_assignee_id = ${somebody('n / 2')}, updated_at = ${ago('n')}`, ofA),

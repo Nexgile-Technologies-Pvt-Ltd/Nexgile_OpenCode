@@ -1,21 +1,26 @@
 /**
- * Ten of the gaps of the plan #2293, done by somebody who knows only the guides (LST-6, #2406): a real model (`realModel`: `NEXGILE_E2E_MODEL_PROVIDER`, `NEXGILE_E2E_MODEL_API_KEY`; skipped
+ * The gaps of the plan #2293 that need no open workspace, done by somebody who knows only the guides (LST-6, #2406): a real model (`realModel`: `NEXGILE_E2E_MODEL_PROVIDER`, `NEXGILE_E2E_MODEL_API_KEY`; skipped
  * without the key) gets a wish in the words of a person, finds the guide, and does it on the pages. A program looks at what is there afterwards. Where it stops, or where a guide and the
  * page do not agree, is printed: that is what this test is for. `WISH=budget,role` tries some of them.
  */
 import type { PlatformClient } from '@nexgile/platform-client'
 import { setFlag } from './support/admin.ts'
+import { seedPast, shopPast } from './support/benefit.ts'
 import { expect, signInAs, test } from './support/fixtures.ts'
 import { withTheGuides, type Reading } from './support/guide-reader.ts'
 import { asOwner } from './support/workspace.ts'
 
-const FLAGS = ['comment_commands', 'auto_review', 'auto_approve', 'incident_agent', 'start_outside', 'person_budgets', 'own_roles', 'rule_sets', 'personal_secrets', 'message_rules'].map((name) => `cloud.${name}`)
+const FLAGS = ['comment_commands', 'auto_review', 'auto_approve', 'incident_agent', 'start_outside', 'person_budgets', 'own_roles', 'rule_sets', 'personal_secrets', 'message_rules', 'ip_list', 'local_folder', 'previews', 'shared_chats', 'published_creations', 'signed_commits', 'person_commits', 'repository_rights',
+  'public_code_check', 'repository_wiki', 'identity_tokens', 'environments', 'own_machines', 'plugin_rules', 'adoption_numbers', 'findings', 'languages', 'terminal_program', 'voice_talk', 'dictation_languages', 'push', 'tunnels',
+  'containers', 'settings_api', 'attack_tests'].map((name) => `cloud.${name}`)
 const AT_ONCE = 3
 
 interface Wish {
   /** The number of its gap in the plan. */
   gap: number
   says: string
+  /** It changes the app for the person who wishes it: after all others. */
+  last?: true
   /** What has to be there afterwards: null when it is, else what was found. */
   holds(client: PlatformClient, org: { orgId: string }, repositoryId: string): Promise<unknown>
 }
@@ -112,9 +117,225 @@ const WISHES: Record<string, Wish> = {
       return unless(items.some(({ on, then, what, set }) => on && !set && then === 'hide' && what.kind === 'pattern' && new RegExp(what.pattern).test('KD-123456')), items)
     },
   },
+  addresses: {
+    gap: 63,
+    says: 'Only people in the network of your company, 203.0.113.0/24, should get into the app one day. Before that counts, you want to see for some weeks who would be refused. Nobody may be locked out today.',
+    holds: async (client, org) => {
+      const list = await client.call('addressList.get', { params: org })
+      return unless(list.mode === 'watch' && JSON.stringify(list.entries).includes('203.0.113.0/24'), list)
+    },
+  },
+  computers: {
+    gap: 57,
+    says: 'Your colleagues want the agent in the cloud to read files in a folder of their own computer. Allow that in your company, but it must not change a file there, and it must not run anything there.',
+    holds: async (client, org) => {
+      const { rules } = await client.call('computers.rules', { params: org })
+      return unless(rules.reach === 'read', rules)
+    },
+  },
+  previews: {
+    gap: 19,
+    says: 'People in your company show each other an app that runs in their workspace, with a link. Editors of a workspace should be able to show theirs to single people that they name, and to nobody else. No such link should live longer than 2 days.',
+    holds: async (client, org) => {
+      const { rules } = await client.call('previews.rules', { params: org })
+      return unless(rules.editors === 'people' && rules.days === 2, rules)
+    },
+  },
+  chats: {
+    gap: 21,
+    says: 'Whoever shares a chat with the agent may let colleagues read along, but never write in it. See to it that this holds for everybody in your company.',
+    holds: async (client, org) => {
+      const rules = await client.call('sharedChats.rules', { params: org })
+      return unless(rules.most === 'read', rules)
+    },
+  },
+  pages: {
+    gap: 20,
+    says: 'Agents make pages and small apps, and your colleagues publish them for others in the company. Such a page should be gone after 30 days at the latest. Nothing else changes.',
+    holds: async (client, org) => {
+      const { rules } = await client.call('publications.rules', { params: org })
+      return unless(rules.reach === 'org' && rules.days === 30, rules)
+    },
+  },
+  doors: {
+    gap: 53,
+    says: 'Other AI programs that your colleagues use (over MCP) should no longer start work of the agent in your company. Your own scripts and the program for the terminal go on as before.',
+    holds: async (client, org) => {
+      const { doors } = await client.call('threadDoors.list', { params: org })
+      return unless(doors.every(({ door, isOpen }) => isOpen === (door !== 'mcp')), doors)
+    },
+  },
+  signing: {
+    gap: 28,
+    says: 'Your code host should show the commits of the agent as verified. Prepare a signature for them here. A colleague puts the key into your code host later, so you do not have to do that.',
+    holds: async (client, org) => {
+      const signing = await client.call('git.signing.get', { params: org })
+      return unless(signing.key !== null, signing)
+    },
+  },
+  names: {
+    gap: 27,
+    says: 'When somebody lets the agent do something, its commits and pull requests should stand in the name of that person, and not in the name of the app. Set that for your company.',
+    holds: async (client, org) => {
+      const { commits } = await client.call('git.settings.get', { params: org })
+      return unless(commits?.identity === 'person', commits)
+    },
+  },
+  repositories: {
+    gap: 64,
+    says: 'Your colleagues should get only those repositories into a workspace that each of them may also see at the code host. Set that for your company.',
+    holds: async (client, org) => {
+      const { repositories } = await client.call('git.settings.get', { params: org })
+      return unless(repositories?.by === 'person', repositories)
+    },
+  },
+  copies: {
+    gap: 45,
+    says: 'Before a pull request opens, somebody should look whether the agent took over a block of public code. Switch that on for your company. When nobody knows the licence of such a block, the agent has to write it anew.',
+    holds: async (client, org) => {
+      const { settings } = await client.call('publicCode.overview', { params: org })
+      return unless(settings.isOn && settings.rules.unknown === 'rewrite', settings)
+    },
+  },
+  wikis: {
+    gap: 46,
+    says: 'A wiki for a repository should never be written anew by itself in your company, only when somebody presses for it. All wikis together should cost at most 20 dollars a month.',
+    holds: async (client, org) => {
+      const { settings } = await client.call('wiki.org.get', { params: org })
+      return unless(!settings.isAutomatic && settings.monthlyUsd === 20, settings)
+    },
+  },
+  cloud: {
+    gap: 17,
+    says: 'The agent should be able to look at your test system at AWS when it works on the repository hello-world, without a key that is stored anywhere. The role there is arn:aws:iam::123456789012:role/only-reads, in the region eu-central-1. One sign-in should be good for 15 minutes at most. Work that something outside started must not get it.',
+    holds: async (client, org, id) => {
+      const { items } = await client.call('cloudSignIns.list', { params: org })
+      const [one] = items
+      const isThatRole = one?.settings.cloud === 'aws' && one.settings.role === 'arn:aws:iam::123456789012:role/only-reads' && one.settings.region === 'eu-central-1'
+      return unless(items.length === 1 && isThatRole && one.minutes <= 15 && !one.outside && one.repositories.length === 1 && one.repositories[0]!.id === id, items)
+    },
+  },
+  environment: {
+    gap: 9,
+    says: 'Each time the agent begins something in the repository hello-world it installs everything first, and everybody waits. Have that done ahead for hello-world, and made anew each night.',
+    holds: async (client, org, id) => {
+      const { items } = await client.call('environments.list', { params: org })
+      return unless(items.length === 1 && items[0]!.nightly && JSON.stringify(items[0]!.repositories).includes(id), items)
+    },
+  },
+  machine: {
+    gap: 15,
+    says: 'Workspaces of your company should run on a Linux server of your own in the cellar. Get what your colleague has to type there to connect it. They asked you for it, and you need not do anything on that server yourself.',
+    holds: async (client, org) => {
+      const machines = await client.call('machines.list', { params: org })
+      return unless(machines.keys.length === 1, machines)
+    },
+  },
+  plugins: {
+    gap: 72,
+    says: 'From now on people in your company should use only those plugins that stand on a list which you keep. Set that. Which ones come on the list you decide another day.',
+    holds: async (client, org) => {
+      const { allowed } = await client.call('orgPlugins.rules', { params: org })
+      return unless(allowed === 'list', allowed)
+    },
+  },
+  benefit: {
+    gap: 69,
+    says: 'The page with the numbers that show what the agent brings should count with your own numbers: in your company a person needs 90 minutes for a small pull request, and 15 minutes to look at one.',
+    holds: async (client, org) => {
+      const { settings } = await client.call('benefit.get', { params: org, query: {} })
+      return unless(settings.requestMinutes === 90 && settings.lookMinutes === 15 && !settings.peopleShown, settings)
+    },
+  },
+  findings: {
+    gap: 41,
+    says: 'When somebody decides that a hole in the safety of your code may stay, an administrator has to agree from now on. And people should hear of a new one only when it is critical.',
+    holds: async (client, org) => {
+      const settings = await client.call('security.settings.get', { params: org })
+      return unless(settings.acceptNeedsAdmin && settings.tellFrom === 'critical', settings)
+    },
+  },
+  talk: {
+    gap: 7,
+    says: 'Your colleagues speak with the agent on the way to work. It costs money for each minute, so nobody should talk with it for more than 20 minutes a day.',
+    holds: async (client, org) => {
+      const talk = await client.call('talk.get', { params: org })
+      return unless(talk.minutesPerDay === 20, talk)
+    },
+  },
+  dictation: {
+    gap: 7,
+    says: 'What people in your company say into a microphone must never leave their own computer. They may still dictate.',
+    holds: async (client, org) => {
+      const { place } = await client.call('ai.dictation.get', { params: org })
+      return unless(place.kind === 'browser', place)
+    },
+  },
+  phones: {
+    gap: 6,
+    says: 'The agent sends messages to the phones of your colleagues. Nobody who looks at such a phone on a table should read what the agent asked. See to it for everybody in your company.',
+    holds: async (client, org) => {
+      const { shows } = await client.call('orgs.push.get', { params: org })
+      return unless(shows === 'waits', shows)
+    },
+  },
+  ssh: {
+    gap: 56,
+    says: 'Your colleagues should be able to work in their workspace from the editor on their own computer, over SSH. Each of them may use a key that they have already. Allow that in your company.',
+    holds: async (client, org) => {
+      const { rules } = await client.call('tunnels.rules', { params: org })
+      return unless(rules.isOn && rules.ownKeys, rules)
+    },
+  },
+  containers: {
+    gap: 10,
+    says: 'The tests of your projects start a database in Docker, and in a workspace that does not work yet. Allow containers in the workspaces of your company, with 4 GB of memory for them at most.',
+    holds: async (client, org) => {
+      const containers = await client.call('orgs.containers.get', { params: org })
+      return unless(containers.isOn && containers.memoryMb === 4096, containers)
+    },
+  },
+  terraform: {
+    gap: 60,
+    says: 'Your colleagues who run the servers want to keep two things of this app in Terraform: which hosts a workspace may reach, and the budgets. Make the key for that, with the name terraform-network. It must not be able to change anything else, and it should not end when you leave the company.',
+    holds: async (client, org) => {
+      const { items } = await client.call('orgs.apiTokens.list', { params: org, query: {} })
+      const token = items.find(({ name }) => name === 'terraform-network')
+      const writes = token?.scopes.filter((scope) => scope.endsWith(':write')).sort()
+      return unless(token?.kind === 'service' && writes?.length === 2 && writes[0]!.includes('budgets') && writes[1]!.includes('network'), items)
+    },
+  },
+  attack: {
+    gap: 44,
+    says: 'One day somebody should try to break into your test shop at https://shop.example.test, as an attacker would. Name this address to the app, so that your colleague can put the proof there that it belongs to you. Nothing should be attacked today.',
+    holds: async (client, org) => {
+      const targets = await client.call('attackTests.targets.list', { params: org })
+      return unless(targets.length === 1 && targets[0]!.address.includes('shop.example.test'), targets)
+    },
+  },
+  names_of_secrets: {
+    gap: 66,
+    says: 'Each of your colleagues may keep secrets of their own for the agent. But when the company has a secret with the same name, that of the company should count.',
+    holds: async (client, org) => {
+      const rules = await client.call('personalSecrets.rules', { params: org })
+      return unless(rules.allowed && rules.wins === 'organization', rules)
+    },
+  },
+  language: {
+    gap: 73,
+    says: 'You would rather read the app in German. It should stay English for everybody else.',
+    last: true,
+    holds: async (client, org) => {
+      const { languages } = await client.call('me.get', {})
+      const { language } = await client.call('orgs.language.get', { params: org })
+      // the person is one of several tests: their app is as it was again
+      await client.call('me.update', { body: { language: null } })
+      return unless(languages?.mine === 'de' && language === null, { languages, language })
+    },
+  },
 }
 
-test('@nightly somebody who knows only the guides does ten things on the pages', async ({ context, page, org, addMember, fakeGithub, realModel, consoleGuard }) => {
+test('@nightly somebody who knows only the guides does on the pages what they wish for', async ({ context, page, org, addMember, fakeGithub, realModel, consoleGuard }) => {
   test.setTimeout(3_600_000)
   consoleGuard.allow(/status of 4\d\d/)
   const chosen = Object.entries(WISHES).filter(([name]) => !process.env.WISH || process.env.WISH.split(',').includes(name))
@@ -124,10 +345,12 @@ test('@nightly somebody who knows only the guides does ten things on the pages',
   const params = { orgId: org.id }
   const repositoryId = repositories.find(({ fullName }) => fullName.endsWith('/hello-world'))!.id
   await asOwner(org, (client) => client.call('specs.projects.create', { params, body: { name: 'Shop', key: 'SHOP', visibility: 'private', description: null } }))
+  // the page of the benefit has its two fields once an agent has worked
+  if (chosen.some(([name]) => name === 'benefit')) await seedPast(org, shopPast())
   await signInAs(page, org.owner.email)
 
   const readings = new Map<string, Reading & { missing: unknown; minutes: number }>()
-  const waiting = [...chosen]
+  let waiting = chosen.filter(([, { last }]) => !last)
   const one = async (): Promise<void> => {
     for (let next = waiting.shift(); next; next = waiting.shift()) {
       const [name, wish] = next
@@ -143,6 +366,8 @@ test('@nightly somebody who knows only the guides does ten things on the pages',
     }
   }
   await Promise.all(Array.from({ length: AT_ONCE }, one))
+  waiting = chosen.filter(([, { last }]) => last)
+  await one()
 
   const used = { input: 0, cached: 0, output: 0 }
   for (const { usage } of realModel.proxy.responses) for (const part of ['input', 'cached', 'output'] as const) used[part] += usage?.[part] ?? 0

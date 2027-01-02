@@ -96,7 +96,7 @@ export function eventCounter(store: Store): Receiver {
   }
 }
 
-export interface MetricsSenderOptions extends Pick<FollowerOptions, 'store' | 'clock' | 'onAway' | 'onBack' | 'onError'> {
+export interface MetricsSenderOptions extends Pick<FollowerOptions, 'store' | 'clock' | 'onAway' | 'onBack' | 'onWorks' | 'onError'> {
   target: Target
   version: string
   /** The one that counts: the program that has it sends. */

@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import type { AppEntry } from '../../contracts/index.ts'
 import { thingNames } from '../../ledger/things.ts'
 import { liftStopIn } from '../../stops/index.ts'
-import { addDoneThings, deleteOldRounds, listOpenStops, putConnection } from '../../store/index.ts'
+import { addDoneThings, deleteOldRounds, endCircles, listOpenStops, putConnection } from '../../store/index.ts'
 import { MOST_LEVELS_MADE, USUAL_IN_A_ROW } from '../rounds.ts'
 import { KEYS, StartsWorld, type TestArea, workflow } from './world.ts'
 
@@ -89,7 +89,29 @@ describe('two programs that answer each other', () => {
     // other conversations have nothing to do with it
     const [other] = await comes([{ name: 'mail/conversation/c-2', isItself: false }])
     expect([other!.held, other!.rounds]).toEqual([null, null])
+    // a person has looked at it and lets it go on. So there is nothing more to read
+    expect(await lift(held!.id)).toBe('lifted')
+    expect(await area.troubles()).toEqual([])
   }, 60_000)
+
+  test('the operators read it as long as one run of this start is held, whoever ends it', async () => {
+    await ready(waits({ more: 'limit: { in_a_row: 1 }' }))
+    const held = []
+    for (const name of ['mail/conversation/c-1', 'mail/conversation/c-2']) {
+      const thing = [{ name, isItself: false }]
+      const [run] = await comes(thing)
+      await works(run!.id, name)
+      held.push((await comes(thing))[0]!)
+    }
+    expect(held.map((run) => run.held !== null)).toEqual([true, true])
+    await lift(held[0]!.id)
+    await area.inArea((tx) => endCircles(tx))
+    expect((await area.troubles()).map(({ code }) => code)).toEqual(['start.in_circles'])
+    // the other one is canceled, and its stop stays where it is
+    await world.sql`update runs set state = 'canceled', ended_at = ${area.clock.now()} where area_id = ${area.id} and id = ${held[1]!.id}`
+    await area.inArea((tx) => endCircles(tx))
+    expect(await area.troubles()).toEqual([])
+  })
 
   test('a person lets the held run go on, and its row begins anew', async () => {
     await ready(waits({ more: 'limit: { in_a_row: 2 }' }))

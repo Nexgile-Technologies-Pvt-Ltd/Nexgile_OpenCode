@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
+import { formatNumber } from '../../format'
 import { useShellSearch } from '../../shell/router'
 import { AgentJobStrip } from '../agent/AgentJobStrip'
 import { PageAlerts } from '../alerts/PageAlerts'
@@ -191,5 +192,5 @@ function Body({ panel, ctx }: { panel: SpecSidePanel; ctx: SpecDocumentContext }
 function ChecksCount({ documentId }: { documentId: string }) {
   const view = useSpecChecksView(documentId)
   const count = view.status === 'ready' ? checksGroups(view).reduce((sum, { findings }) => sum + findings.length, 0) + view.omitted : 0
-  return count > 0 ? <span className="frame-mark-count">{count}</span> : null
+  return count > 0 ? <span className="frame-mark-count">{formatNumber(count)}</span> : null
 }

@@ -112,6 +112,7 @@ import { areaForTests } from './area-for-tests.ts'
 import { modelEnds } from './model-ends.ts'
 import { hasName } from './area-settings/names.ts'
 import { namesGoneIn } from './names-gone.ts'
+import { createModelVersions } from './model-versions.ts'
 import { asksOneModel, asPromised, createModels, createModelTests, createPictures, modelRulesOf, type ModelsBase, openOutside, placeRulesOf, type Environment } from './models-part.ts'
 import { createOrganizationRules } from './organization-rules-part.ts'
 import { objectsOf } from './objects-part.ts'
@@ -700,10 +701,11 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     // one for all, so that an identity is asked for a token once
     const azure = azureTokens({ fetch: network.fetch, own: modelSecrets, now: () => machineNow(machineClock), env })
     const whyNot: ModelsBase['whyNot'] = (names, connection, { areaId, name }) => whyNotThisModel(organizationRules.held?.models ?? null, names, asPromised(settings, areaId, name, connection))
-    const ofModels: ModelsBase & { beside: CostsBesideRuns } = { settings, areaSettings, secrets: modelSecrets, network, azure, store, stops, releases, rules: studioRules, whyNot, classes, clock, machineClock, log, beside }
+    const modelVersions = createModelVersions({ areaSettings, store, clock, releases, log })
+    const ofModels: ModelsBase & { beside: CostsBesideRuns } = { settings, areaSettings, secrets: modelSecrets, network, azure, store, stops, releases, rules: studioRules, whyNot, classes, versions: modelVersions, clock, machineClock, log, beside }
     const vendors = await createModels(ofModels)
     const pictureModels = options.pictureModels ?? (play ? new MadeUpPictures() : createPictures(ofModels))
-    const modelTests = createModelTests({ settings, areaSettings, secrets: modelSecrets, network, azure, store, stops, whyNot, clock, machineClock, log, beside })
+    const modelTests = createModelTests({ settings, areaSettings, secrets: modelSecrets, network, azure, store, stops, whyNot, versions: modelVersions, clock, machineClock, log, beside })
     const models = tape?.models(vendors) ?? options.aroundModels?.(vendors) ?? vendors
     const memoryServices = createMemoryServices({ settings, areaSettings, organizationRules, above: memoryAbove, secrets, network, store, stops, policyOf: rulesOutside.policyOf, meanings, whyNotTo, classes, outside: companyChecks.outside, clock, machineClock, env, log })
     const search = createSearch({ settings, areaSettings, secrets: modelSecrets, network, azure, store, releases, stops, policyOf: rulesOutside.policyOf, whyNot, meanings, labelsOf: labelsOfAgents(releases), classes, memoryServices: memoryServices.services, rules: studioRules, outside: companyChecks.outside, ownIndexes: { nearest: (...asked) => indexes.own.nearest(...asked) }, isElsewhere: (area, base) => Boolean(indexes.whereIs(area, base)?.index), onVectors: () => knowledge.ownIndexes.ring(), clock, machineClock, log }, options.search)
@@ -758,7 +760,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const others = new StoredOthers({ store, releases })
     const { budgets, part: budgetsPart } = await createBudgets({ settings, areaSettings, store, releases, others, engine, clock, log, studioRules, onShort: () => studio?.hurry(), ofVisitors: (area) => openAgents.budgetsOf(area), onMore: () => line.onWaits() })
     const workflows = connectInterpreter({ settings, choices: choicesNow(settings, areaSettings), store, observations, others, budgetDesk: budgets, record, engine, gateway, approvals, questions, content, harm, models, pictureModels, stops, releases, facts, workers, cameAlong, code, calculations, computers, workbenches, hashKeys: hashKeysOf(settings, secrets), protectKeys: options.protectKeys ?? new AreaProtectKeys({ settingsOf: (area) => areaSettings.of(area, 'secrets'), secrets, isDevelopment: settings.development !== null }), live, files, caseFiles, filesToSend, bases: knowledge.steps, search, memoryServices: memoryServices.services, classes, memoryWritten, memoryRules: memoryRules(settings), clock, log, ...(tape ? { around: tape } : options.aroundFunctions || options.aroundRuns ? { around: { functions: options.aroundFunctions ?? ((functions: Functions) => functions), ...(options.aroundRuns && { runs: options.aroundRuns }) } } : {}) })
-    const { part: stopKeeper, switches, pausePlans, heldCases } = createSwitches({ store, record, engine, workflows, workbenches, repeats: { takeOver: (asked) => repeats.takeOver(asked) }, clock, log })
+    const { part: stopKeeper, switches, pausePlans, heldCases } = createSwitches({ store, record, engine, workflows, workbenches, repeats: { takeOver: (asked) => repeats.takeOver(asked) }, talks: { answerAnew: (...asked) => conversations.answerAnew(...asked) }, clock, log })
     const secretsOf = eventSecrets(settings, secrets)
     const { usage, useReports, part: usagePart } = createUsage({ settings, areaSettings, store, clock, log }, options.usageTimes)
     const { guard, part: guardPart } = createGuard({

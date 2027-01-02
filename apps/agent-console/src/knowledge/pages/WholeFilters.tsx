@@ -1,4 +1,5 @@
 /** Which facts the picture and the table of the whole graph show (KNW-5). Each filter is a button that says what it does now, and takes hold as soon as somebody chooses something. */
+import { DayFilter } from '@nexgile/ui/day-filter'
 import { type ReactNode, useEffect, useId, useState } from 'react'
 import { useAnswer, useNow, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -106,7 +107,7 @@ function Day({ label, value, least, most, onWrite }: { label: string; value: str
   return (
     <label className="block text-label">
       <span className="mb-1 block text-secondary">{label}</span>
-      <input type="date" value={value ?? ''} min={least ?? undefined} max={most ?? undefined} onChange={({ target }) => target.validity.valid && onWrite(target.value === '' ? null : target.value)} className={FIELD} />
+      <DayFilter value={value ?? ''} min={least ?? undefined} max={most ?? undefined} onDay={(day) => onWrite(day || null)} className={FIELD} />
     </label>
   )
 }

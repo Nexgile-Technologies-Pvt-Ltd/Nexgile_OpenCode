@@ -35,6 +35,9 @@ Every step that ended in the old run and does not come after the chosen one, als
 repeated it, from where and why (`run.repeated`), and names the steps that it took over (`steps.taken`). The record of the old one gets
 `run.repeated` too.
 
+A program that named [an address](programs.md#an-address-in-the-start-of-a-run) when it started the old run is called for the new one too, and `firstRun` says which
+run it had started. So it hears that a case which had failed went well after all.
+
 - **In a loop**, the chosen round is done again and the rounds before it are taken over. Items of a list that ran beside it and ended are
   taken over too.
 - **A step that was done only because another one failed**, such as a message to a person in `on_failure`: the new run begins with the step that

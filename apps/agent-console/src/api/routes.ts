@@ -3658,6 +3658,7 @@ export interface ApiRoutes {
         email: string | null
         addressTakenAt: string | null
         lastSeenAt: string | null
+        lastSeenOn: string | null
         absence: {
           firstDay: string
           lastDay: string
@@ -3709,6 +3710,7 @@ export interface ApiRoutes {
         shownName: string
         email: string | null
         lastSeenAt: string | null
+        lastSeenOn: string | null
       }>
     }
   }
@@ -4523,6 +4525,7 @@ export interface ApiRoutes {
               forAll: boolean
             }>
           }>
+          unnamed: number
         } | null
       }>
     }
@@ -4564,7 +4567,7 @@ export interface ApiRoutes {
         role: string
         people: number
       }>
-      kinds: Array<"runs_failed" | "run_slow" | "cost" | "budget" | "score" | "finding" | "rule_found" | "connection_away" | "model_away" | "approval_waits" | "schedule_late" | "queue_long" | "ends_soon" | "action_unknown" | "tries_over" | "calls_wrong">
+      kinds: Array<"runs_failed" | "run_slow" | "cost" | "budget" | "score" | "finding" | "rule_found" | "connection_away" | "model_away" | "model_changed" | "approval_waits" | "schedule_late" | "queue_long" | "ends_soon" | "action_unknown" | "tries_over" | "calls_wrong">
       alerts: Array<{
         alert: string
         rule: Record<string, unknown>
@@ -5577,6 +5580,12 @@ export interface ApiRoutes {
           average: number
           judged: number
           before: number
+          model: {
+            model: string
+            version: string
+            before: string
+            judges: boolean
+          } | null
         }>
         isUnsure: boolean
         newest: {
@@ -5637,6 +5646,14 @@ export interface ApiRoutes {
       }>
       releases: Array<{
         version: string
+        day: string
+        at: string
+      }>
+      models: Array<{
+        model: string
+        version: string
+        before: string
+        judges: boolean
         day: string
         at: string
       }>
@@ -10167,6 +10184,7 @@ export interface ApiRoutes {
         old: number
         line: number
         talks: number
+        oldTalks: number
         firstEndsAt: string | null
         late: number
       }
@@ -19202,6 +19220,24 @@ export interface ApiRoutes {
       left: number
     }
   }
+  /** Brings everything that any agent and any program of the area remembers about the subject of this memory to another one: a system has made two records of one customer into one. Every entry keeps its text, its history and its age. All of it goes, or nothing. */
+  'memory.move': {
+    params: {
+      area: string
+      memory: string
+    }
+    query: undefined
+    body: {
+      to: string
+      reason: string
+    }
+    answer: {
+      memory: string
+      memories: number
+      entries: number
+      proposals: number
+    }
+  }
   /** Keeps what this agent remembers about this subject for a legal case: from now on nothing deletes it, not by hand, not after its time and not with the personal data of a case. Agents read it as long as before. */
   'memory.hold': {
     params: {
@@ -22080,7 +22116,7 @@ export interface ApiRoutes {
           tests: {
             at: string | null
             again: {
-              why: "no_report" | "other_model" | "other_values" | "levels" | "other"
+              why: "no_report" | "other_model" | "other_values" | "other_version" | "levels" | "other"
               was: string | null
               message: string | null
             } | null
@@ -22098,6 +22134,7 @@ export interface ApiRoutes {
               sameFiles: boolean | null
               older: boolean | null
               asNow: boolean | null
+              ranAs: string | null
               tests: number | null
               right: number | null
               why: string | null
@@ -22161,6 +22198,19 @@ export interface ApiRoutes {
             from: "settings" | "list"
           } | null
           doesNotTake: Array<"temperature" | "top_p">
+          version: {
+            name: string
+            since: string | null
+            others: Array<string>
+            before: {
+              name: string
+              until: string
+            } | null
+          } | null
+          moves: {
+            by: "name" | "deployment"
+            stays: string | null
+          } | null
           test: {
             problem: {
               code: string
@@ -22235,6 +22285,19 @@ export interface ApiRoutes {
               page: string
             } | null
             onlyTries: boolean
+            version: {
+              name: string
+              since: string | null
+              others: Array<string>
+              before: {
+                name: string
+                until: string
+              } | null
+            } | null
+            moves: {
+              by: "name" | "deployment"
+              stays: string | null
+            } | null
             test: {
               problem: {
                 code: string
@@ -22296,6 +22359,19 @@ export interface ApiRoutes {
               page: string
             } | null
             onlyTries: boolean
+            version: {
+              name: string
+              since: string | null
+              others: Array<string>
+              before: {
+                name: string
+                until: string
+              } | null
+            } | null
+            moves: {
+              by: "name" | "deployment"
+              stays: string | null
+            } | null
             test: {
               problem: {
                 code: string
@@ -22357,6 +22433,19 @@ export interface ApiRoutes {
               page: string
             } | null
             onlyTries: boolean
+            version: {
+              name: string
+              since: string | null
+              others: Array<string>
+              before: {
+                name: string
+                until: string
+              } | null
+            } | null
+            moves: {
+              by: "name" | "deployment"
+              stays: string | null
+            } | null
             test: {
               problem: {
                 code: string
@@ -23242,6 +23331,11 @@ export interface ApiRoutes {
       workflowTitle: string
       description: string | null
       input: Record<string, unknown>
+      stopped: {
+        form: "pause" | "end"
+        since: string
+        until: string | null
+      } | null
       needsPerson: {
         connections: Array<{
           id: string
@@ -23382,6 +23476,7 @@ export interface ApiRoutes {
         id: string
         type: string
         run: string
+        firstRun?: string
         number: number
         at: string
         package: string
@@ -24395,6 +24490,8 @@ export interface ApiRoutes {
       origin?: "came" | "written"
       olderThanDays?: number
       only?: "held" | "personal" | "bank"
+      sha256?: string
+      mark?: string
       before?: string
       limit?: number
       format?: "json" | "csv"
@@ -24414,6 +24511,7 @@ export interface ApiRoutes {
           name: string | null
         }
         isDrawn: boolean
+        aiWords: "all" | "part" | null
         staysIn: string | null
         case: {
           id: string
@@ -24532,6 +24630,8 @@ export interface ApiRoutes {
       origin?: "came" | "written"
       olderThanDays?: number
       only?: "held" | "personal" | "bank"
+      sha256?: string
+      mark?: string
     }
     body: undefined
     answer: {
@@ -26601,6 +26701,11 @@ export interface ApiRoutes {
             } | null
           }>
         }>
+        stopped: {
+          form: "pause" | "end"
+          since: string
+          until: string | null
+        } | null
       }>
       files: {
         most: number
@@ -28799,7 +28904,7 @@ export interface ApiRoutes {
         deadlineAt: string | null
         costUsd: string
         waitsFor: Array<{
-          about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file" | "stop"
+          about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file" | "stop" | "model"
           id: string
           role: string | null
           people: Array<string>
@@ -28841,7 +28946,7 @@ export interface ApiRoutes {
       timeZone?: string
     }
   }
-  /** One run: its state, its release, the names of what is in it, and how many events it has. */
+  /** One run: its state, its release, the names of what is in it, and how many events it has. Asked with an access key for a run whose work goes on as a new run, it is the one that does the work now (docs/agents/programs.md). */
   'runs.get': {
     params: {
       area: string
@@ -28867,7 +28972,7 @@ export interface ApiRoutes {
       deadlineAt: string | null
       costUsd: string
       waitsFor: Array<{
-        about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file" | "stop"
+        about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file" | "stop" | "model"
         id: string
         role: string | null
         people: Array<string>
@@ -29053,7 +29158,7 @@ export interface ApiRoutes {
       } | null
     }
   }
-  /** What happened in a run, in its order, after the event with the number `after`. With "Accept: text/event-stream" the answer stays open and says what happens from then on, until the run is over. */
+  /** What happened in a run, in its order, after the event with the number `after`. With "Accept: text/event-stream" the answer stays open and says what happens from then on, until the run is over. Asked with an access key, the events go on with those of the new run when the work goes on as one, and so do their numbers. */
   'runs.events': {
     params: {
       area: string
@@ -29084,6 +29189,7 @@ export interface ApiRoutes {
       }>
       people: Record<string, string>
       keys: Record<string, string>
+      run?: string
       state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
       more: boolean
     }
@@ -29871,7 +29977,7 @@ export interface ApiRoutes {
           id: string
           name: string | null
         }
-        decided: number
+        decided: number | null
         holds: string | null
       }>
       timeZone: string
@@ -30175,6 +30281,46 @@ export interface ApiRoutes {
     body: undefined
     answer: unknown
   }
+  /** Which rules ask people for approvals, the one that asks most first: how often people said yes and no, and how many of them were up to an amount. Of the last 90 days, when no number is given. Without tests. It names no person and no case. */
+  'approvals.asked_often': {
+    params: {
+      area: string
+    }
+    query: {
+      days?: number
+    }
+    body: undefined
+    answer: {
+      from: string
+      to: string
+      isCut: boolean
+      counted: number
+      rules: Array<{
+        package: string
+        packageTitle: string | null
+        workflow: string
+        workflowTitle: string | null
+        rule: string
+        title: string | null
+        when: string | null
+        asked: number
+        yes: number
+        no: number
+        wanted: number
+        nobody: number
+        withdrawn: number
+        waiting: number
+        amounts: Array<{
+          currency: string
+          steps: Array<{
+            upTo: string
+            decided: number
+            no: number
+          }>
+        }>
+      }>
+    }
+  }
   /** The runs that a filter finds, as rows of a table: each for itself, or those of a conversation or of a case together with their sums, by time or by one of their numbers. The filter is that of `runs.list`. The pages show what there was when the first one was read, so none of them skips a row or shows it twice when new runs begin. */
   'runs.rows': {
     params: {
@@ -30245,7 +30391,7 @@ export interface ApiRoutes {
           endedAt: string | null
           deadlineAt: string | null
           waitsFor: Array<{
-            about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file" | "stop"
+            about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file" | "stop" | "model"
             id: string
             role: string | null
             people: Array<string>
@@ -30522,7 +30668,7 @@ export interface ApiRoutes {
             endedAt: string | null
             deadlineAt: string | null
             waitsFor: Array<{
-              about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file" | "stop"
+              about: "approval" | "question" | "event" | "time" | "worker" | "agent" | "connection" | "file" | "stop" | "model"
               id: string
               role: string | null
               people: Array<string>
@@ -31266,6 +31412,7 @@ export interface ApiRoutes {
         isOwn: boolean
         hasSaidYes: boolean
         goesAt: string | null
+        isFarAbove: boolean
         run: string
         caseKey: string
         subject: string | null
@@ -31568,6 +31715,13 @@ export interface ApiRoutes {
       standInAskedAt: string | null
       passedOn: boolean
       handedOverBy: string | null
+      farAbove: Array<{
+        what: "amount" | "currency" | "people" | "records"
+        before: number
+        highest: string
+        half: string | null
+        since: string
+      }>
       notReached: Array<{
         name: string
         isYou: boolean
@@ -32151,6 +32305,13 @@ export interface ApiRoutes {
         standInAskedAt: string | null
         passedOn: boolean
         handedOverBy: string | null
+        farAbove: Array<{
+          what: "amount" | "currency" | "people" | "records"
+          before: number
+          highest: string
+          half: string | null
+          since: string
+        }>
         notReached: Array<{
           name: string
           isYou: boolean
@@ -32642,6 +32803,13 @@ export interface ApiRoutes {
         standInAskedAt: string | null
         passedOn: boolean
         handedOverBy: string | null
+        farAbove: Array<{
+          what: "amount" | "currency" | "people" | "records"
+          before: number
+          highest: string
+          half: string | null
+          since: string
+        }>
         notReached: Array<{
           name: string
           isYou: boolean
@@ -33131,6 +33299,13 @@ export interface ApiRoutes {
         standInAskedAt: string | null
         passedOn: boolean
         handedOverBy: string | null
+        farAbove: Array<{
+          what: "amount" | "currency" | "people" | "records"
+          before: number
+          highest: string
+          half: string | null
+          since: string
+        }>
         notReached: Array<{
           name: string
           isYou: boolean
@@ -37624,6 +37799,7 @@ memory.list 1memory ou
 .delete_entry +5delete o
 .delete +3* o
 .delete_subject +3* o
+.move +3* o
 .hold +3* o
 .end_hold +4end o
 .growth 1memory-growth ou
@@ -37819,6 +37995,7 @@ rechecks.look +1rechecks/* oa
 .end +3* oa
 .again +3* oa
 .file 3* bpoua
+approvals.asked_often 1* boua
 runs.rows 1runs/*
 run_files.list 1run-files
 .make +2

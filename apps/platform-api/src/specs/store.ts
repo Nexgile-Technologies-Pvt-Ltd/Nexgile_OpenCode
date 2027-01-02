@@ -32,6 +32,7 @@ import { copyApprovalDefault } from './approval-templates.ts'
 import { refuseOtherRole } from './changed-since.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
 import { followDeletedDocuments } from './demands/link-rows.ts'
+import { documentArrived, documentsMade } from './design-docs/store.ts'
 import { formerNames, lastWithKey, namesArray } from './former-names.ts'
 import { freeKeyForProject } from './org-knowledge-project.ts'
 import { copyOrgTemplates, projectTemplateTexts, projectWritingStandard } from './templates.ts'
@@ -659,6 +660,8 @@ export async function createSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
     await insertFirstVersion(tx, { documentId, projectId, markdown, sha, userId: actor.userId, at, written })
     documents.push(rows[0] as SpecDocumentRow)
   }
+  // their own links, and those of the project's other documents to them
+  await documentsMade(tx, projectId, documents.map((doc) => doc.id), nowMs)
   await recordSpecsEvent(tx, ctx, {
     projectId,
     verb: 'specs.spec.created',
@@ -764,6 +767,9 @@ export async function restoreSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChan
   const rows = await tx.named('specs.spec.restore')<SpecRow>`
     update specs set deleted_at = null, updated_at = ${at} where id = ${specId} returning ${SPEC_COLUMNS(tx)}`
   await followDeletedDocuments(tx, ctx, eventActor(actor), { specId }, false)
+  // another spec may have had its name meanwhile, and the links with it
+  const documents = await tx.named('specs.spec.document_ids')<{ id: string }>`select id from spec_documents where org_id = ${tx.orgId} and spec_id = ${specId} and deleted_at is null order by kind, id`
+  for (const { id } of documents) await documentArrived(tx, spec.projectId, id)
   await recordSpecsEvent(tx, ctx, {
     projectId: spec.projectId,
     verb: 'specs.spec.restored',

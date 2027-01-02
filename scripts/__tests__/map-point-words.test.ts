@@ -18,11 +18,12 @@ import { sourceChanges, type SourceTable } from '../../packages/agent-ontology/s
 import { NOTES, type NoteCode } from '../../packages/agent-ontology/src/from-models/why.ts'
 import { paperChange } from '../../apps/platform-api/src/company-map/papers/changes/judge.ts'
 import { reasonOf } from '../../apps/platform-api/src/company-map/watch/judge.ts'
+import { accessTo } from '../../apps/platform-api/src/data-connections/rows-of-person.ts'
 import { PARTNERS_GONE } from '../../apps/platform-api/src/company-map/watch/partners.ts'
 
 const ROOT = resolve(import.meta.dir, '../..')
 /** Who writes a point beside an entry of the company map. The others (services, rules out of a document) write for a project of Studio, which is English until its turn (docs/translations.md). */
-const WRITERS = ['packages/agent-ontology/src/{across,drafting,from-models,from-sql,papers,sayings}/**/*.ts', 'packages/agent-ontology/src/checks/say.ts', 'packages/agent-ontology/src/evidence/{source,change,database}.ts', 'apps/platform-api/src/company-map/**/*.ts']
+const WRITERS = ['packages/agent-ontology/src/{across,columns,drafting,from-models,from-sql,papers,sayings}/**/*.ts', 'packages/agent-ontology/src/checks/say.ts', 'packages/agent-ontology/src/evidence/{source,change,database}.ts', 'apps/platform-api/src/company-map/**/*.ts', 'apps/platform-api/src/data-connections/*.ts']
 const code = WRITERS.flatMap((glob) => [...new Glob(glob).scanSync({ cwd: ROOT })]).filter((path) => !/__tests__|\.integration\./.test(path)).map((path) => ({ path, text: readFileSync(join(ROOT, path), 'utf8') }))
 const everything = code.map(({ text }) => text).join('\n')
 
@@ -42,9 +43,9 @@ test('each sentence that the list knows is still written somewhere', () => {
 
 /** The sorts of points whose sentences the list has. A new one: write its sentences into `SAYS`, its texts into en.json, and it here. */
 const SORTS = [
-  'agents_may', 'chosen_limit', 'clock_unsaid', 'closed_in_one', 'counted_key', 'fields_left_out', 'guessed_link', 'guessed_number', 'guessed_rows', 'known_answer', 'leading_part', 'leads_kept', 'left_condition', 'link_of_model', 'looks_the_same',
-  'masked', 'maybe_copy', 'new_words', 'no_key', 'no_name', 'no_shape', 'not_connected', 'not_joined', 'not_tried', 'not_unique', 'number_or_order', 'open_rows', 'orders', 'other_column', 'other_key', 'rows_of_roles', 'same_id', 'same_name',
-  'same_thing', 'seen_in_documents', 'some_rows_only', 'speaks_against', 'thing_of_one', 'thing_of_rows', 'time_zone', 'two_meanings', 'two_targets', 'unreadable', 'waits_for_table', 'who_counts', 'written_days',
+  'agents_may', 'chosen_limit', 'clock_unsaid', 'closed_in_one', 'counted_key', 'fields_left_out', 'guessed_link', 'guessed_number', 'guessed_rows', 'known_answer', 'leading_part', 'leads_kept', 'left_condition', 'link_of_model', 'looks_past', 'looks_the_same',
+  'masked', 'maybe_copy', 'new_words', 'no_key', 'no_name', 'no_shape', 'no_such_state', 'not_connected', 'not_joined', 'not_tried', 'not_unique', 'number_or_order', 'open_rows', 'orders', 'other_column', 'other_key', 'rows_of_roles', 'same_id', 'same_name',
+  'same_thing', 'seen_in_documents', 'some_rows_only', 'speaks_against', 'tax', 'thing_of_one', 'thing_of_rows', 'time_zone', 'two_meanings', 'two_targets', 'unreadable', 'waits_for_table', 'who_counts', 'written_days',
 ]
 test('each sort of point is in the list', () => {
   const found = [...everything.matchAll(/(?:kind: '(?:guess|question|warning)'(?: as const)?|(?:questions\.push\(|question: |OpenQuestion => \()\{)[^{}\n]*?\bcode: '([a-z_]+)'/g)].map(([, one]) => one!)
@@ -55,7 +56,7 @@ const at = '2026-12-01T00:00:00Z'
 const object = { id: 'orders', title: '受注', table: 'shop.orders', fields: { no: { type: 'string', title: '番号' }, firm: { type: 'string', title: '会社' } }, questions: { connection: 'erp', rows: [] } } as unknown as BusinessObject
 const thing = { id: 'order', title: '注文', in: {} } as unknown as MapThing
 const number: NumberToPut = { title: '売上', said: { object: 'orders', formula: 'sum(amount)' } as unknown as NumberToPut['said'], instead: null, notes: [], places: [{ place: { id: 'view 1', kind: 'view', name: 'shop.v_turnover', connection: 'erp' }, column: 'total' }], tried: 'Over all rows it gives the same as there.', at }
-const by = { model: 'deepseek', prompt: 'x/1', leftOut: ['country = "JP"'], answers: [{ question: 'Since when?', answer: '90 days' }] }
+const by = { model: 'deepseek', prompt: 'x/1', leftOut: ['country = "JP"'], nowhere: [{ value: 'キャンセル', column: '状態' }], answers: [{ question: 'Since when?', answer: '90 days' }] }
 const known = ({ open }: Find) => { for (const { text, reason } of open ?? []) for (const one of [text, reason]) if (one !== undefined) expect([one, pointSaid(one, 'ja', (key) => key) !== null]).toEqual([one, true]) }
 
 test('what the programs say about a number is known whole', () => {
@@ -103,4 +104,19 @@ test('why the daily look stops an entry is known whole, also when more changed t
   expect(reason).toEndWith(`of the table "dbo.WIDE" is gone. And ${4_000 - reason.split(' is gone.').length + 1} more like that.`)
   expect(pointSaid(reason, 'ja', (key) => key)).not.toBeNull()
   expect([reasonOf([]), reasonOf([...many.slice(0, 2), ...many.slice(0, 2)]), reasonOf([{ fact: 'x'.repeat(9_000) }, many[0]!]).length]).toEqual(['', `${many[0]!.fact} ${many[1]!.fact}`, COMPANY_MAP_LIMITS.note])
+})
+
+test('why somebody may see no row of a table is known whole', () => {
+  const orders = { schema: 'sales', name: 'orders', columns: [{ name: 'region', type: 'text' }] }
+  const rules = (is: 'address' | 'groups' | 'field', column = 'region') => ({ by: 'person' as const, tables: [{ schema: 'sales', name: 'orders', is, column, field: is === 'field' ? 'Region' : null }] }) as unknown as Parameters<typeof accessTo>[0]
+  const nobody = { address: null, groups: [], groupIds: [], fields: {} } as unknown as NonNullable<Parameters<typeof accessTo>[2]['facts']>
+  const said = [
+    accessTo({ ...rules('address'), tables: [] } as never, orders, { facts: nobody, manages: false }),
+    accessTo(rules('field', 'gone'), orders, { facts: nobody, manages: false }),
+    accessTo(rules('field'), orders, { facts: null, manages: false } as never),
+    accessTo(rules('field'), orders, { facts: nobody, manages: false, readers: [{ facts: nobody, manages: false }] } as never),
+    ...(['address', 'groups', 'field'] as const).map((is) => accessTo(rules(is), orders, { facts: nobody, manages: false })),
+  ].map((access) => ('message' in access ? access.message : 'sees some'))
+  expect(new Set(said).size).toBe(7)
+  for (const one of said) expect([one, pointSaid(one, 'ja', (key) => key) !== null]).toEqual([one, true])
 })

@@ -15,6 +15,7 @@ import { CONFIG_TABLE_LIMITS, REQUIREMENT_SOURCE_LIMITS, type ConfigTable, type 
 import { columnAt, rowKeyOf, sameValue, type TableContent, type TableDifference } from './compare.ts'
 import { foldName } from './file.ts'
 import { holdsWords } from '../../text-search/looked-for.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 const L = CONFIG_TABLE_LIMITS
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -66,7 +67,7 @@ const TABLE_COLUMNS = (tx: OrgTx) => tx.fragment`
 export async function tablesOf(tx: OrgTx, projectId: string): Promise<TableRow[]> {
   return tx.named('specs.config_tables.list')<TableRow>`
     select ${TABLE_COLUMNS(tx)} from config_tables t join config_table_versions v on v.org_id = t.org_id and v.table_id = t.id and v.version = t.version left join users u on u.id = v.imported_by
-    where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.removed_at is null order by lower(t.name), lower(coalesce(t.system, '')), t.id`
+    where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.removed_at is null order by ${nameOrder(tx, tx.fragment`t.name`)}, lower(coalesce(t.system, '')), t.id`
 }
 
 /** One table of a project, by its id or by its name and system; one that was taken off the project only with `removed`. */

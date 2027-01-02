@@ -14,6 +14,7 @@
 import type { OrgTx, Tx } from '@nexgile/db'
 import { figmaPlaceOf, figmaUrlOf, FIGMA_LIMITS, REQUIREMENT_SOURCE_LIMITS, type FigmaFile, type FigmaFileState, type FrameDifference, type FrameSourceState, type FrameVersion, type RequirementSourceFrame } from '@nexgile/platform-client'
 import { frameDifferences, sizeOf, type FrameContent } from './content.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export function uuidArray(ids: readonly string[]): string {
@@ -65,7 +66,7 @@ const FILE_COLUMNS = (tx: OrgTx) => tx.fragment`
 export async function filesOfProject(tx: OrgTx, projectId: string): Promise<FileRow[]> {
   return tx.named('specs.figma.files')<FileRow>`
     select ${FILE_COLUMNS(tx)} from figma_files m left join knowledge_connections c on c.id = m.connection_id and c.org_id = m.org_id
-    where m.org_id = ${tx.orgId} and m.project_id = ${projectId} and m.removed_at is null order by lower(m.name), m.id`
+    where m.org_id = ${tx.orgId} and m.project_id = ${projectId} and m.removed_at is null order by ${nameOrder(tx, tx.fragment`m.name`)}, m.id`
 }
 
 /** One file of a project, by its id or its key in Figma; one that was taken off the project only with `removed`. */

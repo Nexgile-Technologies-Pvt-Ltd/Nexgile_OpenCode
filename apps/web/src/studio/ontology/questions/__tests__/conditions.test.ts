@@ -1,6 +1,6 @@
 /** A condition over the rows of a table as lines that a person chooses (DAT-4), and back to the text of the package. */
 import { describe, expect, test } from 'bun:test'
-import { amountOf, formulaText, partsOf, simpleFormula, SIMPLE_FORMULAS, textOfParts } from '../conditions'
+import { amountOf, fitsFormula, formulaText, partsOf, simpleFormula, SIMPLE_FORMULAS, textOfParts } from '../conditions'
 
 describe('a condition', () => {
   test('that lines can say comes back as it was written', () => {
@@ -43,4 +43,15 @@ test('an amount is read as people write it, and what is no number is none', () =
     ['', null], ['EUR 5', null], ['5 %', null], ['1,23,456', null], ['4,812.330,10', null], ['1.2.3', null], ['4,812 330', null], ['1e5', null], ['.5', null], ['-', null], ['٤', null],
   ]
   expect(READ.map(([typed]) => [typed, amountOf(typed)])).toEqual(READ)
+})
+
+test('a price has an average and no sum, and a text has neither', () => {
+  const fits = (isAmount: boolean, ...may: string[]) => SIMPLE_FORMULAS.filter((how) => fitsFormula(how, { isAmount, may }))
+  const some = SIMPLE_FORMULAS.filter((how) => how !== 'sum' && how !== 'average')
+  expect(fits(true, 'show', 'add_up')).toEqual([...SIMPLE_FORMULAS])
+  expect(fits(true, 'add_up')).toEqual([...SIMPLE_FORMULAS])
+  expect(fits(true, 'show')).toEqual(SIMPLE_FORMULAS.filter((how) => how !== 'sum'))
+  expect(fits(true, 'group')).toEqual(some)
+  expect(fits(false, 'show', 'group')).toEqual(some)
+  expect(fits(true)).toEqual([])
 })

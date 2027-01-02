@@ -54,7 +54,7 @@ import { useRegisterModal } from '@/context/ModalContext'
 import { ServerDirectoryBrowser } from '@/components/ServerDirectoryBrowser'
 import { useDirectoryPicker } from '@/hooks/useDirectoryPicker'
 import { projectsAtom } from '@/atoms/projects'
-import { projectDraftsAtom, readDraft } from '@/atoms/project-drafts'
+import { projectDraftsAtom, readDraft, withDraft } from '@/atoms/project-drafts'
 import type { LoadedProject, ProjectConfig, ProjectFolderCheck } from '@nexgile/shared/projects/types'
 import { PROJECT_INSTRUCTIONS_MAX, PROJECT_NAME_MAX, instructionsOverBy } from '@nexgile/shared/projects/instructions'
 import {
@@ -125,12 +125,7 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
 
   const saveDraft = React.useCallback((next: ProjectDraft | null) => {
     if (!workspaceId) return
-    setDrafts(prev => {
-      const copy = { ...prev }
-      if (next) copy[workspaceId] = { ...next, savedAt: Date.now() }
-      else delete copy[workspaceId]
-      return copy
-    })
+    setDrafts(prev => withDraft(prev, workspaceId, next && { ...next, savedAt: Date.now() }))
   }, [workspaceId, setDrafts])
 
   // Fresh state each time the dialog opens (or the saved draft when resuming).

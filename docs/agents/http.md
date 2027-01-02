@@ -173,6 +173,7 @@ The example package [`signed-contract`](../../packages/agent-spec/fixtures/v1/si
 | A good status whose answer is no JSON (or no XML, where the package names it), has more than 200 lists and objects in each other, or does not fit | refused | not known |
 | `is_error` is true | refused | refused |
 | An error of SOAP, with any status that is good, 400 or 500 | [by its code](xml.md#send-soap) | by its code |
+| 423: somebody has this record or file open there | refused with the code `in_use`, and [the case waits until they are done](gateway.md#when-somebody-has-it-open) | the same |
 | 429: it takes no more calls for now | refused, and the gateway takes it for [a call that did not arrive](gateway.md#when-a-system-takes-no-more-calls) | the same |
 | Every other one from 400 to 499, but 407, 408 and 425 | refused | refused |
 | No address for the name, nobody listens, a certificate that is not trusted or [has ended](sign-ins.md#a-certificate-on-the-line), a proxy that lets nothing through | not sent | not sent |
@@ -181,9 +182,9 @@ The example package [`signed-contract`](../../packages/agent-spec/fixtures/v1/si
 | 307 and 308 | refused; the same host is asked again | refused |
 | 301, 302 and 303 | refused; the same host is asked again | not known |
 
-- A read is tried up to three times when the failure may pass: a broken connection, 408, 425, 429 and most failures from 500 on. It waits 150 and then 600 milliseconds, or as long as `Retry-After` says. For more than 5 seconds nobody waits.
-- A write is sent once. Only after 429 it goes again, in the same way, when the system takes our key (`key_sent_as`). For a write without an answer, [the gateway decides](gateway.md#the-same-work-is-done-once).
-- `Retry-After` holds for the whole connection. Until then other calls wait, and when that is too long they do not leave.
+- A read is tried up to three times when the failure may pass: a broken connection, 408, 423, 425, 429 and most failures from 500 on. It waits 150 and then 600 milliseconds, or as long as `Retry-After` says. For more than 5 seconds nobody waits.
+- A write is sent once. Only after 423 and 429 it goes again, in the same way, when the system takes our key (`key_sent_as`). For a write without an answer, [the gateway decides](gateway.md#the-same-work-is-done-once).
+- `Retry-After` holds for the whole connection, but not after 423, which is about one record. Until then other calls wait, and when that is too long they do not leave.
 - When a system says 429 and no time, everybody who asks the same part of it with the same account pauses: 250 milliseconds, then twice as long with each 429 after it, and at most 5 seconds.
 - After a 429, with a time or without, one piece of work goes on alone until it is over, the first that has begun, with all the calls that it needs. Then two go on, then three, up to `at_once`. A crowd that shares the few calls of a minute would begin everything and finish nothing. Whoever does not get a turn in time was not sent, and the message says that `other work was first`. The addresses of a [ready connection](ready-connections.md) are such parts: when one person has read too many tables at Google, neither the mails nor another person waits.
 - A redirect of a read is followed on the same host and at most five times. Nothing is ever sent to another host.

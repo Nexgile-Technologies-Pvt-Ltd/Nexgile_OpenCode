@@ -21,6 +21,7 @@ describe('the slider', () => {
   test('own numbers stand where one counts about as much, and are not changed by it', () => {
     const own = written({ days: '365', floor: '0,35' })
     expect([placeOf(own), isOwnAge(own), ageOf(own)]).toEqual([4, true, { ...AGE, days: 365, floor: 0.35 }])
+    expect(ageOf(written({ days: '36,500' }))).toEqual({ ...AGE, days: 36_500 })
     expect([placeOf(written({ days: '36500', floor: '0.95' })), placeOf(written({ days: '1', floor: '0.05' }))]).toEqual([1, PLACES.length])
     expect(isOwnAge(written())).toBe(false)
     // while somebody writes, there is no number yet

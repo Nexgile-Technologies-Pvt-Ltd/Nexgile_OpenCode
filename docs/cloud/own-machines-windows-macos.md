@@ -65,7 +65,7 @@ Node.js, Bun and gh come with the program. Memory, processors and disk are count
 
 ## Set up a Windows computer
 
-An Owner or Admin opens **Settings, Your own machines**, presses **Pair a machine**, chooses **Windows**, and says yes to the sentence about trusted people. Then somebody runs the lines that the page shows, in PowerShell **as an
+An Owner or Admin opens **Settings, Machines**, presses **Pair a machine**, chooses **Windows**, and says yes to the sentence about trusted people. Then somebody runs the lines that the page shows, in PowerShell **as an
 administrator**:
 
 ```powershell
@@ -104,6 +104,7 @@ They are [those of Linux](own-machines.md#the-settings), on Windows in `C:\Progr
 - `"network": { "windows": ["10.20.0.5/32"] }` is for Windows alone: the private addresses that Windows itself may still reach, for a shared folder, a printer, a disk in the network (iSCSI), a VPN that is a driver of
   Windows, the file that says which proxy to take (PAC), or the domain controllers, when the computer is in a domain and should get its rules. A workspace can ask Windows for the same addresses, so name single ones, and nothing that everybody may write to.
 - `"network": { "macos": ["10.20.0.5/32"] }` is the same for a Mac, which closes less: the private addresses whose shared folders (SMB, AFP, NFS) the Mac may still open.
+- Only administrators read the file, whoever wrote it: the service sees to that each time it starts. So `nexgile-machine status` needs `sudo`, or a terminal that runs as administrator.
 - A change counts after the service started again: on Windows `Restart-Service NexgileMachine`, on a Mac `sudo launchctl kickstart -k system/com.nexgileaidynamics.machine`.
 
 ## Workspaces there
@@ -114,6 +115,7 @@ Windows never starts on Linux, and the other way round. The same holds for pools
 - **Commands** run in Git Bash on Windows and in zsh on a Mac. The agent is told which system it is on, how to call a program that expects `cmd.exe` or PowerShell, and how to find MSBuild and Xcode.
 - **Line endings** are left as they are in the repository.
 - **The terminal** is Git Bash on Windows and Bash on a Mac, as the agent's account.
+- **Programs**: the Node.js, `gh` and uv of the workspace come before those that are installed on the computer, and everything else that is installed there for everybody can be used.
 - **Updates** of the program leave workspaces alone, as on Linux. When the computer itself restarts, workspaces start again when somebody opens them, or a thread needs them.
 
 ## The Screen panel

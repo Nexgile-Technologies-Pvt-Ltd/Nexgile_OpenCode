@@ -72,7 +72,7 @@ function website(request: Request): Response {
   if (url.pathname === '/site.js') return new Response("document.getElementById('next').addEventListener('click',()=>{const next=document.createElement('body');const title=document.createElement('h1');title.textContent='Floor lamps';next.append(title);history.pushState(null,'','/floor-lamps');document.body=next})", { headers: { 'content-type': 'text/javascript' } })
   const names = (url.searchParams.get('names') ?? 'help').split(',').filter((name) => name !== '')
   const [language, more] = [url.searchParams.get('lang') ?? 'en', url.searchParams.get('attributes') ?? '']
-  const lines = names.map((name) => `<script async src="${address}/talk/finance/${escaped(name)}/window.js" ${more === 'left' ? 'data-side="left"' : ''}></script>`).join('\n')
+  const lines = names.map((name) => `<script async src="${address}/talk/finance/${escaped(name)}/window.js" ${{ left: 'data-side="left"', shared: 'data-shared' }[more] ?? ''}></script>`).join('\n')
   const policy = `default-src 'none'; style-src 'self'; img-src data:; script-src 'self' ${new URL(address).origin}; frame-src ${new URL(address).origin}; require-trusted-types-for 'script'; trusted-types 'none'`
   return new Response(`<!doctype html><html lang="${escaped(language)}" dir="${language === 'ar' ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Reading lamps</title><link rel="stylesheet" href="/site.css"><link rel="icon" href="data:,">
 ${lines}

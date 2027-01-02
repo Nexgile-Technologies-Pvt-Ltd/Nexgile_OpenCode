@@ -212,14 +212,15 @@ describe('the cost limit setting', () => {
     expect('costLimitUsd' in config).toBe(false)
   })
 
-  it('reads typed dollars, and takes a comma only between groups of three digits', () => {
+  it('reads typed dollars, with a comma between groups of three digits or before the cents', () => {
     expect(parseTypedDollars('25')).toBe(25)
     expect(parseTypedDollars(' $25.50 ')).toBe(25.5)
     expect(parseTypedDollars('1,000')).toBe(1000)
     expect(parseTypedDollars('1,250,000.75')).toBe(1250000.75)
     // "12,50" is twelve and a half in much of Europe: never 1250
-    for (const text of ['1.000', '$25.000', '12,50', '0,13', '1,00', '1,2345', ',5', '1,000,00', '', '   ', 'abc']) expect(Number.isNaN(parseTypedDollars(text))).toBe(true)
-    expect(costLimitProblem(parseTypedDollars('12,50'))).toBe('not-a-number')
+    expect(['12,50', '0,13', '1,00', '$2,5', '1.250,50', '1.250.000,75'].map(parseTypedDollars)).toEqual([12.5, 0.13, 1, 2.5, 1250.5, 1250000.75])
+    for (const text of ['1.000', '$25.000', '1,2345', ',5', '1,000,00', '1.25,50', '1,250.000,5', '1,50,5', '12,', '', '   ', 'abc']) expect(Number.isNaN(parseTypedDollars(text))).toBe(true)
+    expect(costLimitProblem(parseTypedDollars('1,2345'))).toBe('not-a-number')
   })
 
   it('says why a turn or a scheduled run is refused, and how to go on', () => {

@@ -333,6 +333,12 @@ translates with `tHtml`, which escapes every value (`& < > " '`), the text part 
   organisation called "Claim at shop.example" could send strangers there with an invitation. `asRead` in `layout.ts`
   puts a sign without a width (U+200C) in front of each dot of such an address, and leaves out signs that nobody
   sees. A verified domain (`domain`, `host`) stays as it is, so that it can be copied.
+- Whoever works for several organisations, as a member or as a guest, reads in the sender's name which one writes: `"Acme
+  via Nexgile" <no-reply@…>` (`several-places.ts`). The subject of most emails names a thing and no organisation ("OP-12 is
+  overdue"). A message on their phone ends with the name of the organisation, unless it shows **Only that something
+  waits**. Their personal space says so itself, and a name that could be taken for an address is never a sender's.
+  For a rule in a mail program, every email to a person has the organisation's URL name in the header
+  `X-Nexgile-Organisation`.
 - The subject is one line of at most 120 characters; CR, LF and every other control character are removed from
   every header value.
 - An organisation whose `settings.notifications.emailDetail` is `minimal` gets emails without thread titles (the
@@ -566,6 +572,10 @@ data: {"id":"0195d8a4-…","orgId":"…","type":"thread.needs_you",…}
 - `event: me` (no data) means that the person is no member of an organisation any more, or that somebody deleted it: the web app reads the session
   again, and the open pages of that organisation close and say so.
 - `event: unread` also comes by itself when the person reads or archives something, on whichever device: the bell counts the same everywhere.
+- `event: unread` counts every organisation of the person, and the bell shows that of the organisation whose page is open. The difference is what
+  is unread in the others: the bell has a dot for it, its menu and the inbox say "Unread in your other organisations: 2", and one press opens the
+  inbox of all of them (`/inbox?all`). So nobody who works for several reads "You're all caught up" while another one waits (END-5). It takes no
+  question of its own.
 - How it works: each instance holds one listener on the `notifications` channel (`Db.listen`) and passes each
   `<user>:<id>` it hears to that person's streams. Each stream reads the row again under the person's own rights, so
   an archived notification, or one of an organisation they left, is not sent.

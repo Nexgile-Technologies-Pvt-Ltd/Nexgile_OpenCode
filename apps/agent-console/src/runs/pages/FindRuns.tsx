@@ -54,13 +54,13 @@ const NONE: ReadonlySet<string> = new Set()
 /** One line, and only where somebody has begun one. */
 const RECHECKS = { path: 'runs/rechecks/open', load: async () => (await withLateTexts(import('../../rechecks/OpenRechecks.tsx'), 'rechecks')).OpenRechecks }
 /** Only for areas that have the part `run_questions`. */
-const ASK = { path: 'runs/ask', load: async () => (await withLateTexts(import('../ask/AskRuns.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.ask', 'runs.asker', 'runs.fact', 'runs.find', 'runs.problem', 'severity')).AskRuns }
-const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./RunFiles.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.asker', 'runs.fact', 'runs.files', 'runs.find', 'runs.lot', 'runs.problem', 'severity')).RunFiles }
+const ASK = { path: 'runs/ask', load: async () => (await withLateTexts(import('../ask/AskRuns.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.ask', 'runs.asker', 'runs.fact', 'runs.find', 'runs.list', 'runs.problem', 'severity')).AskRuns }
+const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./RunFiles.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.asker', 'runs.fact', 'runs.files', 'runs.find', 'runs.list', 'runs.lot', 'runs.problem', 'severity')).RunFiles }
 /** A button above the table, whose dialog is for whoever wants other columns: the table does not wait for it. */
 const COLUMNS = { path: 'runs/columns', load: async () => (await withLateTexts(import('./RunColumns.tsx'), 'runs.cards', 'runs.column', 'runs.rows')).RunColumns }
 /** Below the charts, after a press. */
 const USES = { path: 'runs/uses', load: async () => (await withLateTexts(import('./RunUses.tsx'), 'agents.stop', 'runs.find')).RunUses }
-const BESIDE_LIST = { path: 'runs/beside', load: async () => (await withLateTexts(import('./RunBeside.tsx'), 'content.harm', 'content.kind', 'content.mark', 'quality.problem', 'quality.result', 'runs.asker', 'runs.column', 'runs.fact', 'runs.find', 'runs.panel', 'runs.problem', 'runs.rows', 'runs.values', 'severity')).RunBeside }
+const BESIDE_LIST = { path: 'runs/beside', load: async () => (await withLateTexts(import('./RunBeside.tsx'), 'content.harm', 'content.kind', 'content.mark', 'quality.problem', 'quality.result', 'runs.asker', 'runs.column', 'runs.fact', 'runs.find', 'runs.list', 'runs.panel', 'runs.problem', 'runs.rows', 'runs.values', 'severity')).RunBeside }
 
 /** What can be asked here: a part that is off has made nothing of it. What the address asks already stays, also after the part was turned off. */
 const hasFor = (area: ConsolePageProps['area'], filter: Filter): Array<(typeof HAS)[number]> => {
@@ -133,6 +133,8 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
   useHeard(() => (list.data && count !== undefined ? (rows.length === 0 ? nothingOn(t, before, t('runs.find.nothing')) : count) : null), { when: JSON.stringify([filter, before]) })
   const pressedPath = ({ from: first, to: end, isBad }: Pressed): string => pathOf(withFields(withTime(filter, { from: first, to: end }), isBad ? { state: BAD } : {}))
   const isEmpty = found?.hasRuns === false
+  /** The area does not say what one person has used, and the filter names somebody. */
+  const isOfOne = numbers.error?.reason === 'people'
   const pale = isPale && old.is === 'known' ? { numbers: old.numbers, name: besideTime(texts, old.time) } : null
   const isBeside = useIsWide(BESIDE)
   const look = { rows: by, sort, order, columns: columns.shown.map((column) => ({ ...column })) }
@@ -160,7 +162,12 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
       {files && <OpenPage page={FILES} area={area} what={files} filter={filter} words={filterWords(texts, filter, choices, timeZone)} look={look} count={found?.runs} timeZone={timeZone} onClose={() => setFiles(null)} />}
       {!seesAll && <p className="mb-4 max-w-prose">{t('runs.list.own')}</p>}
       {seesAll && !isEmpty && <OpenPage page={RECHECKS} area={area.id} isQuiet />}
-      {!isEmpty && <RunCards {...shown} area={area} filter={filter} against={against} time={timeWords(texts, filter, timeZone)} pathOf={(next) => pathOf(next)} onAgainst={(next) => go(filter, { against: next, before })} />}
+      {isOfOne && (
+        <div className="mb-4">
+          <Notice>{t('runs.find.people')}</Notice>
+        </div>
+      )}
+      {!isEmpty && !isOfOne && <RunCards {...shown} area={area} filter={filter} against={against} time={timeWords(texts, filter, timeZone)} pathOf={(next) => pathOf(next)} onAgainst={(next) => go(filter, { against: next, before })} />}
       <div className="mb-4 flex flex-wrap items-start gap-x-4 gap-y-3">
         <RunFilter filter={filter} choices={choices} has={hasFor(area, filter)} seesAll={seesAll} timeZone={timeZone} onFilter={(next) => go(next)} />
         <Search key={filter.search ?? ''} search={filter.search ?? ''} onSearch={(search) => go(withFields(filter, { search }))} />

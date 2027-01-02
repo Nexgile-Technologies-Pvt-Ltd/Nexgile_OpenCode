@@ -8,9 +8,11 @@ import { z } from 'zod'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
 import { Id, reason, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
+import { isCountedByPerson } from '../runs/of-one-person.ts'
 import { packagesForTitles, titlesIn } from '../runs/workflow-titles.ts'
 import { ChangedBy, personOf } from './people.ts'
 import { idempotencyKey } from './starts.ts'
+import { maySeePeople } from './usage.ts'
 
 /** Whoever sees what an area costs. */
 const READS = { kind: 'roles', roles: ['builder', 'operator', 'auditor', 'administrator'] } as const
@@ -58,6 +60,10 @@ const REFUSED: Record<WhyNotMore, [HttpErrorCode, string]> = {
   wrong_end: ['bad_request', 'It ends in the future, not after the time that runs now is over, and after 31 days at the latest.'],
   of_unit: ['forbidden', 'This budget comes from Studio. Whoever manages the unit there gives it more.'],
 }
+
+/** The limit is why somebody helps this person now, so they have to know who it is: with more for today, or with an answer. */
+const isHeldBack = ({ isFull, hasNothingFree, waiting, paused, given, subject }: BudgetSeen): boolean =>
+  isFull || hasNothingFree || waiting > 0 || paused > 0 || given.some((extra) => extra.subject === subject)
 
 export const budgetRoutes = [
   route({
@@ -112,17 +118,22 @@ export const budgetRoutes = [
         end: Time,
         /** Null for a budget for each person or each access key. */
         all: Part.nullable(),
-        /** `count`: how many have used something. `limit`: what each of them has, with what was given to everybody. `those`: everybody for whom a run waits, and the 20 who have used the most. */
-        each: z.object({ count: z.int(), limit: Amount, those: z.array(Part) }).nullable(),
+        /** `count`: how many have used something. `limit`: what each of them has, with what was given to everybody. `those`: everybody for whom a run waits, and the 20 who have used the most. `unnamed`: so many of these are people whom the limit does not hold back and whom the caller may not see, so they do not stand there (`usage.byPerson`). */
+        each: z.object({ count: z.int(), limit: Amount, those: z.array(Part), unnamed: z.int() }).nullable(),
       })),
     }),
-    async handle({ runtime, area }) {
-      const { budgets, store, settingsDesk } = runtime
+    async handle({ runtime, area, caller }) {
+      const { budgets: desk, store, settingsDesk } = runtime
       // another copy of the Runtime may have changed one a moment ago
       await runtime.areaSettings.look()
-      const [found, packages] = await Promise.all([budgets.list(area), packagesForTitles(runtime, area)])
+      const [found, packages] = await Promise.all([desk.list(area), packagesForTitles(runtime, area)])
       // the part is on, so the area has a list, also an empty one
-      const { timeZone, budgets: all } = found!
+      const { timeZone, budgets } = found!
+      const isNamed = maySeePeople(caller, area) && isCountedByPerson(runtime, area)
+      const all = budgets.map(({ each, ...one }) => {
+        const those = each && (isNamed || one.budget.for !== 'person' ? each.those : each.those.filter(isHeldBack))
+        return { ...one, each: each && { ...each, those: those!, unnamed: each.those.length - those!.length } }
+      })
       const titles = titlesIn(packages)
       const subjectsOf = (kind: 'person' | 'access_key') => all.flatMap(({ budget, each }) => (budget.for === kind ? [...(each?.those ?? []).map(({ subject }) => subject), ...(oneOf(budget) === undefined ? [] : [oneOf(budget)!])] : []))
       const names = await store.inArea(area, (tx) => namesOfIds(tx, { people: subjectsOf('person'), keys: subjectsOf('access_key') }), 'budgets.names')

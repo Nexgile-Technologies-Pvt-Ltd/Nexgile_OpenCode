@@ -39,6 +39,9 @@ export class TookLonger extends NotYet {}
 /** What the change needs is not ready over there, such as a file that the system still reads. Nothing was changed, so the whole begins once more after a pause. */
 export class NotReady extends Error {}
 
+/** Somebody has open what the change is about, or another program works on it, and the system lets nobody else change it as long. Nothing was changed, and the whole begins once more later. */
+export class InUse extends NotReady {}
+
 /** What a read waits for is not over yet over there, such as the run of a workflow. The case waits without a worker, and asks the same again later: for days, where that is how long it takes. */
 export class StillAtWork extends NotReady {}
 

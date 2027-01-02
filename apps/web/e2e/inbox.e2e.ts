@@ -560,6 +560,57 @@ test('isolation: another person\'s notification and one of an organisation the p
   }
 })
 
+test('what is unread in another organisation: the bell and the inbox of this one say it, and one press shows it (END-5, #2215)', async ({ page, org, addMember }) => {
+  await noEmail(page, 'git.token_expiring')
+  const other = await signedInRequestContext('owner@acme.test')
+  const hex = randomBytes(4).toString('hex')
+  const made = (await platformClient(other.request).call('orgs.create', { body: { name: `E2E inbox second ${hex}`, slug: `e2e-inbox-second-${hex}` } })).org
+  const second: TestOrg = { id: made.id, slug: made.slug, name: made.name, owner: { email: other.user.email, userId: other.user.id } }
+  recordOrg(second)
+  const line = (count: number) => en('web.notifications.elsewhere', { unread: count })
+  const dot = page.locator('[data-notification-elsewhere-dot]')
+  try {
+    await addMember(second, org.owner.email, 'editor')
+    await openAgents(page, org)
+    await expect(bell(page)).toHaveAttribute('data-unread', '0')
+    await expect(dot).toHaveCount(0)
+    for (const label of ['First of the other', 'Second of the other']) await devNotify(second, org.owner.email, 'git.token_expiring', { label })
+
+    // it comes without a reload; the number stays that of the organisation whose page is open
+    await expect(bell(page)).toHaveAccessibleName(`${en('web.notifications.bell.label', { unread: 0 })}. ${line(2)}`)
+    await expect(bell(page)).toHaveAttribute('data-unread', '0')
+    await expect(dot).toBeVisible()
+    await bell(page).click()
+    const menu = page.locator('[data-notification-menu]')
+    await expect(menu).toContainText(en('web.notifications.emptyHere'))
+    await expect(menu).not.toContainText(en('web.notifications.empty'))
+    await expectNoSeriousViolations(page)
+    await shot(page, 'bell-elsewhere')
+    await menu.locator('[data-notification-elsewhere]').click()
+    await expect(page).toHaveURL(/\/inbox\?all$/)
+    await expect(inboxItems(page)).toHaveCount(2)
+    await expect(inboxItems(page).first()).toContainText(second.name)
+
+    // the inbox of this one says so too
+    await page.goto('/inbox')
+    const elsewhere = page.locator('[data-inbox-elsewhere]')
+    await expect(elsewhere).toContainText(line(2))
+    await expect(page.locator('[data-inbox-empty]')).toContainText(en('web.notifications.emptyHere'))
+    await expectNoSeriousViolations(page)
+    await shot(page, 'inbox-elsewhere')
+    await elsewhere.getByRole('button').click()
+    await expect(inboxItems(page)).toHaveCount(2)
+    await expect(elsewhere).toHaveCount(0)
+    await page.locator('[data-inbox-mark-all]').click()
+    await openAgents(page, org)
+    await expect(dot).toHaveCount(0)
+    await expect(bell(page)).toHaveAccessibleName(en('web.notifications.bell.label', { unread: 0 }))
+  } finally {
+    await deleteOrg(second).catch(() => {})
+    await other.request.dispose()
+  }
+})
+
 test('a toast from an organisation that the person came into while the page was open names it, and View leads there', async ({ page, org, addMember }) => {
   await openAgents(page, org)
   const other = await signedInRequestContext('owner@acme.test')

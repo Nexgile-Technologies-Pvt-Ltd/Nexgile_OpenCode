@@ -32,6 +32,7 @@
 import { createClient, type PlatformClient, type Routes } from '@nexgile/platform-client'
 import { waitingClient } from './before-call'
 import { rememberRequestId } from './last-request-id'
+import { rememberingClient } from './catching-up'
 import { noteAnswer, noteDone, noteRefused } from './refused-request'
 import { safeReturnTo } from './return-to'
 import { SHELL_API_ROUTES } from './api-routes'
@@ -250,7 +251,7 @@ export function setSamePersonHandler(handler: (me: unknown) => boolean): void {
 /** Whether that answer of `GET /api/v1/me` is still that of the person whose page this is, for a client of the tab's own. */
 export const isSamePerson = (me: unknown): boolean => samePersonHandler(me)
 
-const tabClient = waitingClient(askingClient(noticingClient(createWebPlatformClient({
+const tabClient = rememberingClient(waitingClient(askingClient(noticingClient(createWebPlatformClient({
   onUnauthorized: url => unauthorizedHandler(url),
   onOrgSuspended: () => orgSuspendedHandler(),
   onSsoRequired: url => ssoRequiredHandler(url),
@@ -258,7 +259,7 @@ const tabClient = waitingClient(askingClient(noticingClient(createWebPlatformCli
   onAddressRefused: (details, url) => addressRefusedHandler(details, url),
   onOwnKeyRefused: (details, url) => ownKeyRefusedHandler(details, url),
   isSamePerson,
-}))))
+})))))
 let tabToken: string | null = null
 
 /** The tab's client. It asks the person before a text that rests on restricted sources goes on (TRC-9), and before a setting that is kept in code is changed by hand (CLI-10), wherever that is. */

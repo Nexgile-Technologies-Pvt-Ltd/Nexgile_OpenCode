@@ -38,6 +38,7 @@ TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:e2e 
 | Somebody types a 31 February, or a day without its year, and saves | Nothing is sent. The field says what it needs: for the browser such a day is an empty field, and a secret would never end (`installHalfDates` in `@nexgile/ui/half-dates`). What is saved without a form around the field asks `saysHalfDate` first |
 | **Sign out** gets no answer | A notice that it is not known whether the person is signed out, and not to leave the computer to others yet |
 | **Sign out**, with more than one tab open, and then the button Back | Every tab goes to the first page, and Back shows nothing of what was there. Only a tab in which something is not saved asks first. When the person stays there, it says within a minute that they are signed out |
+| Somebody else signs in at the same computer, after a sign-out or after a session that ended by itself | They begin anew: the names of files that were half sent, the last areas and what was typed into a search are gone, also behind the button Back. The language of the computer stays. Nothing that the Runtime answers about your work is written to the disk of the computer, pictures included |
 | Conversations stand open in many tabs, and the way to the Runtime speaks only HTTP/1.1 | Each tab opens. A browser has six lines to such a server, for all its tabs together, so a conversation in a tab that nobody sees gives its line back after three seconds. In front again, it shows at once what has come |
 | Something was done, or the page changes by itself, and the person does not see it | The screen reader reads out one sentence about it, once, after the place where the keyboard is then. It is not said again because time goes by or the language changes |
 | Another version of the Runtime answers | A notice with **Load again**. Nothing is loaded anew without a click. The answers of the Runtime to a signed-in caller have their build in the header `x-runtime-build` |
@@ -436,7 +437,7 @@ Each agent has a **level**. **Native**: it runs in this Runtime. **Governed**: a
 - After it the stop stands on the page with the person, the reason and how many runs wait. It also has the actions that were at work in that moment: how many are still running, and how the others ended.
 - When no answer comes, the dialog says that nobody knows whether it was stopped, and gives the [command for the server](stops.md) that does the same. As soon as the Runtime answers, the page looks for the stop in the list: either the dialog goes away as after an answer, or it says "Nothing was stopped".
 
-**Let it go on** takes one stop away, with a reason. Two operators who stop the same thing set two stops, and it goes on when both are gone. A stop of the whole Runtime can only be taken away on the server.
+**Let it go on** takes one stop away, with a reason. Two operators who stop the same thing set two stops, and it goes on when both are gone. When a newer version is active than the one with which waiting cases or open conversations began, the dialog asks with which one [they go on](stops.md#cases-that-wait). A stop of the whole Runtime can only be taken away on the server.
 
 Did cases that wait begin with an older version than new ones take? Then the dialog asks with which version they go on, and the version of today is chosen ([cases that wait](stops.md#cases-that-wait), `src/agents/pages/Lift.tsx`). It reads that before it opens its button, so nobody presses past it.
 
@@ -497,10 +498,10 @@ The page **Problems** (`areas/<area>/problems`), for the same people, is the one
 | Runs that failed in the last 24 hours | Those that failed or became overdue in this time, the last one first, also when they began weeks ago, without those that were [tried again](tries.md) or [repeated](repeat.md) since, and those that will be tried again by themselves: 20 of them, the way to all, and the way to [many at once](#many-failed-runs-at-once) | Opens the run, where an operator can [try its step again](#trying-a-failed-step-again) |
 | Results that nobody knows | How many | [Looks at the business system](#a-result-that-nobody-knows) |
 | Agents | Those that nobody answers for, without access or model, or near a limit | Opens the agent, which says it in full |
-| What the Runtime has noticed | A connection that fails, a key that is refused, an [access key](runtime.md#access-keys) or a [release key](releases.md#when-the-time-of-a-key-ends) that ends soon, a release that was taken back, and all else that the Runtime writes down for operators, in its own English words below a title | Repairs it, on the page that a link leads to when the person may open it, and an operator presses **I have seen it**. When it happens again, it is new again. What happened again while somebody read stays |
+| What the Runtime has noticed | A connection that fails, a key that is refused, an [access key](runtime.md#access-keys) or a [release key](releases.md#when-the-time-of-a-key-ends) that ends soon, a release that was taken back, and all else that the Runtime writes down for operators, in its own English words below a title | Repairs it, on the page that a link leads to when the person may open it, and an operator presses **I have seen it**. When it happens again, it is new again. What happened again while somebody read stays. Most entries go away by themselves as soon as the matter is over: [which do, and when](problems.md) |
 | Changed tools, changed sources | How many entries of packages are not as they were approved | [Their pages](#changed-tools) |
 
-A new code of `addTrouble` needs its title in `src/agents/troubles.ts` and in each language, else the page shows the code.
+A new code of `addTrouble` needs its title in `src/agents/troubles.ts` and in each language, else the page shows the code, and its row in [problems.md](problems.md).
 
 ## Inbox
 
@@ -510,11 +511,14 @@ The page **Inbox** (`areas/<area>/inbox`) lists what waits for the person, the n
 
 An email links to `inbox/<id>`, an approval or a question.
 
+Builders, operators, auditors and administrators have a link **Which rules ask people most** below the list (`inbox/asked-often`): [approvals.md](approvals.md#a-rule-that-asks-too-often).
+
 ### An approval
 
 | In this order | From |
 | --- | --- |
 | What happens after a yes, whether it can be undone, the amount, and what the limits have left now and after a yes | The action in the package, and the ledger |
+| How far it is above the ones before that got a yes, when it is: a notice that the buttons wait for, and a mark in the list | [approvals.md](approvals.md#far-above-the-ones-before) |
 | The values of the action, [the files with which the run began](files.md#who-can-open-a-file), and the data behind them with their source and time | What the run asked for, and its receipts |
 | What is different in that data now | The business system, which is asked while the page is open: [observations.md](observations.md#while-an-approval-waits) |
 | What is different from the last request for the same step, with the old value beside the new one. At most 50 values, and the page says when there are more | The request before |
@@ -604,6 +608,7 @@ The page **Starts** (`areas/<area>/starts`) lists what starts runs in the area, 
 - When the case has a run already, nothing new is started, and the page has the way to that run. Whoever sees only their own runs reads that the case was started before, when that run is not theirs.
 - When no answer came, the button can be pressed again: the same values start no second run, also when each start is a case of its own.
 - When another release became active meanwhile, the page says so and shows the new fields. What was written stays.
+- When the workflow or one of its agents is [stopped](stops.md#who-hears-of-it-before), the page says it above the form, with the time until when.
 - A field of the format `file` takes files where the area has the part [`files`](files.md); without it, the field is a text.
 - The run of an operator or a builder acts as the agents do, and not in the name of the person, unless the workflow needs somebody: it uses a system with [the account of a person](person-access.md), or an action with a limit for each person. Then the page says so, names the systems and the actions, and starts the run in the name of whoever presses the button. For everybody else who may use the start, it always works in their name, and the page says that too.
 
@@ -754,7 +759,7 @@ here with its days and one kind (`?from=2026-10-01&to=2026-12-31&kind=approvals`
 
 ## People and keys
 
-The page **People and keys** (`areas/<area>/access`) is for administrators and auditors. It lists who has which role, since when, who gave it and why, when they were here for the last time, and the [access keys](runtime.md#access-keys) of programs: what each one may do, who made it, until when it is valid, and when it was used for the last time.
+The page **People and keys** (`areas/<area>/access`) is for administrators and auditors. It lists who has which role, since when, who gave it and why, when they were here for the last time (only the day, where the area [does not say what one person has used](single-people.md)), and the [access keys](runtime.md#access-keys) of programs: what each one may do, who made it, until when it is valid, and when it was used for the last time.
 
 When somebody else signs in with the address of a person who was not here since then, the page says so beside that person, and since when: their account gets no emails any more, because they would reach the other one ([what else goes with an address](runtime.md#when-somebody-leaves)). Press **Has left** when they have.
 

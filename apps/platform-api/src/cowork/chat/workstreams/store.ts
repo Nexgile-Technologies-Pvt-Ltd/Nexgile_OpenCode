@@ -104,13 +104,18 @@ export async function noteHome(tx: OrgTx, id: string, set: { now?: HomeNow; work
 
 /** Why it says nothing in its channel now, and takes nothing from it; null: it does both. */
 export async function heldOf(tx: OrgTx, h: HomeRow): Promise<ChatHomeHeld | null> {
+  const held = heldAs(h, true)
+  return held !== null && held !== 'paused' ? held : heldAs(h, await mayWork(tx, h.workspaceId, h.ownerId!))
+}
+/** The same for a list, whose owners are looked at with one question. */
+export function heldAs(h: HomeRow, ownerMayWork: boolean): ChatHomeHeld | null {
   if (h.now?.isGone) return 'gone'
   if (h.now?.isArchived) return 'archived'
   if (!h.room.isThere || h.room.isArchived) return 'left'
   if (h.room.isShared) return 'shared'
   if (h.wasPrivate && !h.room.isPrivate) return 'public'
   // nobody works in an organisation that is halted
-  if (h.ownerId === null || h.isHalted || !(await mayWork(tx, h.workspaceId, h.ownerId))) return 'nobody'
+  if (h.ownerId === null || h.isHalted || !ownerMayWork) return 'nobody'
   return h.isPaused ? 'paused' : null
 }
 

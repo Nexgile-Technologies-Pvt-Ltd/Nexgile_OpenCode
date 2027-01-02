@@ -97,7 +97,7 @@ decides what more leaves the network, in the Console under **Studio**, **What St
   in the [record of the area](record.md).
 - **With `numbers`, Studio never gets a name**, nor anything else that tells two people apart. So the column People says "Not told": nobody can count a person once over several days without knowing who
   it is.
-- **With `people`**, only an Owner or an Admin sees the lines of single people, in the page, the file and the route. In some countries a works council has to agree before a company looks at what single people do. Ask it before you choose this.
+- **With `people`**, only an Owner or an Admin sees the lines of single people, in the page, the file and the route. In some countries a works council has to agree before a company looks at what single people do. Ask it before you choose this: [what the program shows of single people](single-people.md) is a page for that talk.
 - **One day of an area has room for 20,000 lines**, and a person who works with one agent takes five of them. Where about 4,000 people or more work with the agents of one
   area on a day, that day comes without their names: its numbers are whole, and no person stands beside them.
 - **No text leaves the Runtime**: no question, no answer, no title of a case. The messages have fields for ids, names, days, times and numbers, and Studio refuses all else.
@@ -145,6 +145,7 @@ About every five minutes, and only when something changed, a Runtime tells: for 
 models cost, and how many runs a judge scored with the sum of the scores; for each area, how many runs wait for people and since when, and what is left of its
 budget; and for each agent when it worked last. With `studio.tellsConsole: true` also the address of its Console, and [what programs can use](ready-code.md#in-studio) in each area. These are ids of areas, packages and agents, days, times and numbers. The messages have no field for a text, and
 Studio refuses a text in the place of an id.
+A case that [goes on as a new run](stops.md#cases-that-wait) after a repair began once and ends once.
 
 The administrator of a Runtime decides in its settings what stays there:
 

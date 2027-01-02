@@ -8,6 +8,7 @@ import {
 import { wasLastTellingNew } from '../../../audit/recorded.ts'
 import type { AuditSink } from '../../../audit/sink.ts'
 import { ApiError } from '../../../http/errors.ts'
+import { slugForFile } from '../../../modules/orgs/file-name.ts'
 import type { StudioActor } from '../../projects/service.ts'
 import type { KeyEnv } from '../keys.ts'
 import type { HostedConfig } from '../real/settings.ts'
@@ -215,7 +216,7 @@ export async function measurementsOf({ now: clock }: Pick<WatchServiceEnv, 'now'
     return known === 60 ? one : { ...one, results: one.results.slice(0, known) + NOTHING.slice(known), ms: one.ms.map((ms, m) => (m < known ? ms : 0)) }
   })
   const spans = (await readWindows(tx, tx.orgId, row.id, from)).map(spanOf).filter((one) => one.from < until)
-  return { file: monthFile({ from: row.readyAt.getTime(), until: row.endedAt?.getTime() ?? null, spans, rows }), name: `measurements-${month}.csv` }
+  return { file: monthFile({ from: row.readyAt.getTime(), until: row.endedAt?.getTime() ?? null, spans, rows }), name: `${await slugForFile(tx)}-measurements-${month}.csv` }
 }
 
 // ── the customer's own address ───────────────────────────────────────────────

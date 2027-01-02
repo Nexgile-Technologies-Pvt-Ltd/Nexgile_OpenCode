@@ -22,6 +22,7 @@ import type { TreeFile } from '../design-docs/tree-cache.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { READ_LIMITS, type DocumentToRead } from './read-parts.ts'
 import { toldOfFiles } from './sources.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 /** Files that are looked at to choose from. The tree says how many more there are. */
 export const FILES = 20_000
@@ -83,7 +84,7 @@ export async function knowledgeToRead(tx: OrgTx, userId: string, projectId: stri
   const open = await tx.readForModel(await modelOfJobs(tx), () => tx.readFilesAs({ userId }, () => tx.named('specs.recovery.knowledge')<KnowledgeFileToRead & { all: number }>`
     with looked_at as materialized (
       select f.id, f.org_id, f.name, f.project_id, f.source_id, f.valid_from, (count(*) over ())::int as "all" from knowledge_files f where ${counting} and ${isOpenToAll(tx)}
-      order by f.id = any(${uuidArray([...first])}::uuid[]) desc, f.id = any(${uuidArray([...leftOut])}::uuid[]), f.project_id is null, f.name, f.id limit ${FILES}
+      order by f.id = any(${uuidArray([...first])}::uuid[]) desc, f.id = any(${uuidArray([...leftOut])}::uuid[]), f.project_id is null, ${nameOrder(tx, tx.fragment`f.name`)}, f.id limit ${FILES}
     )
     select f.id, f.name as title, f.project_id is not null as "isOwn", coalesce(c.chars, 0)::int as chars, c.pages, r.seconds, f.valid_from::text as date, f."all",
       case when s.id is not null and ${standsApart(tx)} then jsonb_build_object('id', s.id, 'name', s.name, 'isTracker', s.kind = any(${`{${TRACKER_CONNECTION_KINDS.join(',')}}`}::text[])) end as source
@@ -92,16 +93,16 @@ export async function knowledgeToRead(tx: OrgTx, userId: string, projectId: stri
       left join lateral (select sum(length(c.text)) as chars, max(c.page) as pages from knowledge_chunks c
         where c.org_id = f.org_id and c.file_id = f.id and c.version = (select max(x.version) from knowledge_chunks x where x.org_id = f.org_id and x.file_id = f.id)) c on true
       left join lateral (select r.seconds from knowledge_recordings r where r.org_id = f.org_id and r.file_id = f.id order by r.version desc limit 1) r on true
-    order by f.project_id is null, f.name, f.id`))
+    order by f.project_id is null, ${nameOrder(tx, tx.fragment`f.name`)}, f.id`))
   const [all] = await tx.readForModel(null, () => tx.readFilesAs({ userId }, () => tx.named('specs.recovery.knowledge_count')<{ files: number }>`select count(*)::int as files from knowledge_files f where ${counting}`))
   // everybody of the project sees the tree, so it names none that only some may open
   const notReady = await tx.readForModel(await modelOfJobs(tx), () => tx.readFilesAs({ userId }, () => tx.named('specs.recovery.knowledge_not_ready')<Required<NotReadyFile>>`
     select id, title, why, "all" from (
-      select w.*, (count(*) over (partition by w.why))::int as "all", row_number() over (partition by w.why order by w.title, w.id) as place from (
+      select w.*, (count(*) over (partition by w.why))::int as "all", row_number() over (partition by w.why order by ${nameOrder(tx, tx.fragment`w.title`)}, w.id) as place from (
         select f.id, f.name as title, case when f.status = 'held' then 'held' when f.status in ('uploading', 'processing') then 'in_work' else 'failed' end as why
         from knowledge_files f where f.status in ('uploading', 'processing', 'held', 'failed', 'refused') and ${placed} and ${isOpenToAll(tx)}
       ) w
-    ) w where place <= ${NOT_READY_NAMED} order by title, id`))
+    ) w where place <= ${NOT_READY_NAMED} order by ${nameOrder(tx, tx.fragment`title`)}, id`))
   const counted = open[0]?.all ?? 0
   const told = await toldOfFiles(tx, open.map((f) => f.id))
   const files = open.flatMap(({ all: _, ...f }) => (standingOf(told.get(f.id)?.told ?? { kind: 'file' }) === 'set_aside' ? [] : [f]))

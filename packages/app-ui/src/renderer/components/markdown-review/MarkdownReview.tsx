@@ -9,6 +9,7 @@ import { AnnotatableMarkdownDocument } from '../../../../../../packages/ui/src/c
 import { PlanDocumentReview } from '../../../../../../packages/ui/src/components/chat/PlanExitChoices'
 import { focusedSessionIdAtom } from '@/atoms/panel-stack'
 import { useAppShellContext } from '@/context/AppShellContext'
+import { placed } from '@/lib/local-storage'
 import { reviewCommentStore } from '@/lib/markdown-review'
 import { cn } from '@/lib/utils'
 import { openFileInWorkbench } from '@/atoms/workbench'
@@ -67,7 +68,7 @@ export function MarkdownReview({ filePath, content, sessionId, onOpenUrl, onOpen
   const textRef = React.useRef(text)
   textRef.current = text
   React.useEffect(() => { setText(content); textRef.current = content }, [content])
-  const storageKey = 'nexgile:document-review:' + filePath
+  const storageKey = `nexgile:document-review:${placed(filePath)}`
   const [annotations, setAnnotationState] = React.useState<AnnotationV1[]>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null')

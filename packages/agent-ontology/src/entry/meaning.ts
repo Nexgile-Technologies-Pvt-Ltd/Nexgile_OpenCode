@@ -41,8 +41,8 @@ export function valueText(texts: readonly { kind: EntryKind; content: EntryConte
     if (kind !== 'object' || !isGroup(fields)) return { kind, rest: { ...rest, ...(fields !== undefined && { fields }), ...(questions !== undefined && { questions }) }, fields: null }
     return { kind, rest: { ...rest, ...(questions !== undefined && { questions: isGroup(questions) ? without(questions, new Set(['also'])) : questions }) }, fields }
   })
-  const currencies = read.flatMap(({ fields }) => Object.values(fields ?? {}).map((field) => (isGroup(field) ? field.currency_field : undefined)))
-  const named = new Set(JSON.stringify([read.map(({ rest }) => rest), currencies]).match(NAMES))
+  const holders = read.flatMap(({ fields }) => Object.values(fields ?? {}).flatMap((field) => (isGroup(field) ? [field.currency_field, field.unit_field] : [])))
+  const named = new Set(JSON.stringify([read.map(({ rest }) => rest), holders]).match(NAMES))
   return JSON.stringify(read.map(({ kind, rest, fields }) => [
     kind, rest, fields && Object.entries(fields).flatMap(([name, field]) => (named.has(name) ? [[name, isGroup(field) ? without(field, OF_RIGHTS) : field]] : [])),
   ]))

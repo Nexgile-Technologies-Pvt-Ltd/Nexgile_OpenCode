@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { isInOtherLanguage, languageOf, monthsIn, quarterIn, saidAsToday, thisOneIn, timeAsAsked, timeIn } from '../asked-in.ts'
+import { isInOtherLanguage, judgedIn, languageOf, monthsIn, quarterIn, saidAsToday, thisOneIn, timeAsAsked, timeIn } from '../asked-in.ts'
 import { asksForShare, asksHowMany, asksWhichIsMore, inventedIn, Known, shown, yearOverIn } from '../model-words.ts'
 
 describe('the language of a question', () => {
@@ -123,4 +123,16 @@ test('the quarter that a question is about, in figures and in words', () => {
     ['fatturato del primo trimestre', 'primo trimestre', 1], ['第4四半期の売上', '第4四半期', 4], ['第三季度的销售额', '第三季度', 3], ['2분기 매출', '2분기', 2],
   ] as const) expect([question, quarterIn(question)]).toEqual([question, { said, quarter }])
   for (const question of ['turnover by quarter', 'the last 4 quarters', 'nach Quartal', 'Q3 and Q4', 'first and fourth quarter against the second quarter', 'FAQ2', 'a quarter of the customers', 'EQ1x', '']) expect([question, quarterIn(question)]).toEqual([question, null])
+})
+
+test('a word by which a question judges is found in every language, and not where it judges nobody', () => {
+  const found: Array<[string, string]> = [
+    ['Who are our best customers?', 'best'], ['How many large customers do we have?', 'large'], ['How good was our quality?', 'good'], ['Our important suppliers?', 'important'], ['Wer sind unsere besten Kunden?', 'besten'],
+    ['Wie viele große Kunden haben wir?', 'große'], ['Combien de gros clients avons-nous ?', 'gros'], ['Qui sont nos meilleurs clients ?', 'meilleurs'], ['¿Cuántos clientes importantes tenemos?', 'importantes'], ['Chi sono i nostri migliori clienti?', 'migliori'],
+    ['Quem são os nossos melhores clientes?', 'melhores'], ['大口の顧客は何社ありますか？', '大口'], ['우리의 중요한 고객은 누구입니까?', '중요한'], ['我们有多少重要客户？', '重要'], ['हमारे कितने बड़े ग्राहक हैं?', 'बड़े'], ['من هم أفضل عملائنا؟', 'أفضل'],
+  ]
+  for (const [question, said] of found) expect([question, judgedIn(question)]).toEqual([question, said.normalize('NFC')])
+  for (const question of ['How large is our share of the market?', 'Who are our five largest customers?', 'What are our best sellers?', 'Who are our best customers by turnover?', 'Wer sind unsere besten Kunden nach Umsatz?', 'Wie groß ist unser Lager?', 'Welche Lampe verkauft sich am besten?',
+    'Quels sont nos plus gros clients ?', 'Combien de grands comptes avons-nous ?', 'Combien de bons de commande ?', 'Quelles sont les meilleures ventes ?', '¿Cuáles son los clientes más importantes?', 'हमारे सबसे बड़े ग्राहक कौन हैं?', 'How many goods came back?', ''])
+    expect([question, judgedIn(question)]).toEqual([question, null])
 })

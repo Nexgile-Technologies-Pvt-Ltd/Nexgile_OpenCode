@@ -29,6 +29,7 @@ import {
   type SpecProjectDetail,
 } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
+import { formatDateTime } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { nameProps } from '../../shell/display'
@@ -137,7 +138,7 @@ export function FindingView({ alone = false, orgSlug, projectKey, finding, me, p
             <dt className="text-foreground/70">{t('specs.security.field.kind')}</dt>
             <dd>{t(KIND_KEYS[finding.kind])}</dd>
             <dt className="text-foreground/70">{t('specs.security.field.reported')}</dt>
-            <dd><time dateTime={finding.createdAt} title={finding.createdAt}>{ago(finding.createdAt)}</time></dd>
+            <dd><time dateTime={finding.createdAt} title={formatDateTime(finding.createdAt)}>{ago(finding.createdAt)}</time></dd>
             {finding.reports > 1 && (
               <>
                 <dt className="text-foreground/70">{t('specs.security.field.reports')}</dt>

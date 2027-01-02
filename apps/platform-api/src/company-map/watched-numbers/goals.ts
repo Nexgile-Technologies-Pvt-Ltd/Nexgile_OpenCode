@@ -37,7 +37,7 @@ export async function goalStands(tx: OrgTx, { workspaceId, personId, at }: Where
     return true
   }
   const main = now.numbers.find(({ isMain }) => isMain)
-  // whoever set it can have left meanwhile. With another number, over other days or towards another side, the old values say nothing
+  // whoever set it can have left meanwhile. With another number, over other days or towards another side, the old values say nothing. The same after a person let another meaning count
   const [row] = await tx.named('company_map.goal_stands')<{ id: string }>`
     insert into company_map_number_goals as g (org_id, id, workspace_id, project_id, goal_id, version, workstream, slug, person_id, way, target, until, unit, is_paused, number_id, days, meaning, created_at, updated_at)
     values (${tx.orgId}, ${Bun.randomUUIDv7()}, ${workspaceId}, ${projectId}, ${goalId}, ${version}, ${now.workstream}, ${now.slug}, (select m.user_id from memberships m where m.org_id = ${tx.orgId} and m.user_id = ${personId}::uuid),
@@ -52,7 +52,8 @@ export async function goalStands(tx: OrgTx, { workspaceId, personId, at }: Where
   await reportUse(tx, { part: 'goal', id: row.id, entries: [...new Set(now.numbers.map(({ id }) => id))].map((id) => ({ kind: 'number', id })), version: null, at })
   return true
 }
-const IS_SAME = (tx: OrgTx) => tx.fragment`(g.number_id is not distinct from excluded.number_id and g.days is not distinct from excluded.days and g.way = excluded.way)`
+const IS_SAME = (tx: OrgTx) => tx.fragment`(g.number_id is not distinct from excluded.number_id and g.days is not distinct from excluded.days and g.way = excluded.way
+  and coalesce(excluded.meaning, g.meaning) is not distinct from coalesce(g.meaning, excluded.meaning))`
 
 /** What came of a measurement of the goal's own number. One that is over meanwhile stays over. */
 export async function goalMeasured(tx: OrgTx, { workspaceId, at }: Where, { goalId, version }: GoalTold, measured: Measured): Promise<void> {

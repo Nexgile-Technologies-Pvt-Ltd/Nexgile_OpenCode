@@ -542,10 +542,10 @@ export async function addTakenSteps(tx: AreaTx, { runId, from, steps, at }: { ru
     on conflict (area_id, run_id, key, attempt) do nothing`
 }
 
-/** Marks an open step as waiting (for a person, an event, a time) or as running again. `until`: the time for which it waits, when it waits for one. */
-export async function moveStep(tx: AreaTx, step: { runId: string; key: string; attempt?: number; to: 'running' | 'waiting'; until?: Date }): Promise<boolean> {
+/** Marks an open step as waiting (for a person, an event, a time) or as running again. `until`: the time for which it waits, when it waits for one. `because`: the code of the outcome after which it is tried again then. */
+export async function moveStep(tx: AreaTx, step: { runId: string; key: string; attempt?: number; to: 'running' | 'waiting'; until?: Date; because?: string }): Promise<boolean> {
   const rows = await sqlOf(tx)`
-    update run_steps set state = ${step.to}, waits_until = ${step.until ?? null}
+    update run_steps set state = ${step.to}, waits_until = ${step.until ?? null}, waits_because = ${step.because ?? null}
     where area_id = ${tx.area} and run_id = ${step.runId} and key = ${step.key} and attempt = ${step.attempt ?? 1} and ended_at is null returning key`
   return rows.length > 0
 }
@@ -560,7 +560,7 @@ export async function endStep(
   const rows = await sqlOf(tx)`
     with rests as (delete from budget_rests where area_id = ${tx.area} and run_id = ${step.runId} and starts_with(step, ${step.key} || '/'))
     update run_steps set state = ${step.state}, output = ${output.json}::text::jsonb, output_digest = ${output.digest}, output_size = ${output.size},
-      error = ${step.error ? JSON.stringify(step.error) : null}::text::jsonb, waits_until = null, ended_at = ${step.at}
+      error = ${step.error ? JSON.stringify(step.error) : null}::text::jsonb, waits_until = null, waits_because = null, ended_at = ${step.at}
     where area_id = ${tx.area} and run_id = ${step.runId} and key = ${step.key} and attempt = ${step.attempt ?? 1} and ended_at is null returning key`
   return rows.length > 0
 }

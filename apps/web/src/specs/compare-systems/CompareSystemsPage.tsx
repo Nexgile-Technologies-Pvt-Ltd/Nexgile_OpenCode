@@ -27,6 +27,7 @@ import { specsProblem } from '../specs-errors'
 import { Candidates } from './Candidates'
 import { keysOfSearch, titleOf } from './model'
 import { BADGE, LINK, useRead, useWhileAtWork } from './parts'
+import { compareNames } from '../by-name'
 
 const PLACES = ['specs.compareSystems.choose.first', 'specs.compareSystems.choose.second', 'specs.compareSystems.choose.third'] as const
 
@@ -91,7 +92,7 @@ export default function CompareSystemsPage({ client = platform }: { client?: Spe
   const { orgId, slug } = org
   useShellTitle('specs.compareSystems.title')
   const { snapshot, store } = useSpecsProjects(orgId, client)
-  const projects = useMemo(() => snapshot.items.filter((p) => p.kind !== 'programme').toSorted((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key)), [snapshot.items])
+  const projects = useMemo(() => snapshot.items.filter((p) => p.kind !== 'programme').toSorted((a, b) => compareNames(a.name, b.name) || a.key.localeCompare(b.key)), [snapshot.items])
   const keys = keysOfSearch(useShellSearch())
   const places = PLACES.map((_, i) => projects.find((p) => p.key === keys[i]) ?? null)
   const ids = places.flatMap((p) => (p ? [p.id] : []))

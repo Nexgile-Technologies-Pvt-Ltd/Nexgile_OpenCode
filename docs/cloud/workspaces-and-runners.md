@@ -95,6 +95,11 @@ credentials and sees the same chats. So:
   owner's AI connections; WEB-04 warns about that) or **`viewer`** (read-only; RUN-10's channel table decides which
   calls a viewer may make, and PLT-08 enforces it). A member whose organisation role is `viewer` is a workspace
   `viewer` at most (`effectiveRole` in `access.ts`).
+- Inside the workspace the app offers only what the role may do: a viewer finds no menu, button or empty page that asks
+  them to change something, and the controls of the workspace's settings are off. They read every chat and may take it
+  along, as Markdown, as HTML or as the path of its folder (`sessions:getCopy`). A new control asks `useRoleAllows` with
+  the channel that it calls (`packages/app-ui/src/renderer/host`); `apps/web/e2e/looks-only-in-a-workspace.e2e.ts`
+  looks through the pages as an owner and as a viewer.
 - The owner, editors and viewers get `workspace.connect`. The gateway puts the person's workspace role in the runner
   access token (`role` claim).
 - Organisation owners and admins get `workspace.manage` (see, stop, delete, transfer) but never `workspace.connect`

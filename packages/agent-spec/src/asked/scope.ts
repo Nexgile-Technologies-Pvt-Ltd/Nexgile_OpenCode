@@ -1,7 +1,7 @@
 /** The names of a query: which table, column or number each of them is. A name that is two things is a question back, and never a guess. */
 import { closest } from '../expr/problem.ts'
 import type { Expr, MathOp, Spot } from '../expr/tree.ts'
-import { isNever, mixedTax, rightsOf, type TaxOf, type TaxSaid, unsaidTax } from '../meanings/index.ts'
+import { isNever, isOpenUnit, mixedTax, mixedUnit, rightsOf, type TaxOf, type TaxSaid, type UnitOf, type UnitSide, unsaidTax, unsaidUnit } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import type { ColumnRight } from '../schema/questions.ts'
 import { sameWord } from '../schema/questions.ts'
@@ -12,6 +12,7 @@ import { TODAY } from './days.ts'
 import { namesElsewhere, sayNames } from './names.ts'
 import type { AskedTableName } from './parse.ts'
 import { QueryError } from './problem.ts'
+import { howToChoose } from './units.ts'
 import { whomItCounts } from './whom.ts'
 
 export interface UsedTable {
@@ -70,8 +71,10 @@ export class Scope {
   readonly askable: Askable
   /** Nobody reads the lines, and only how many there are is wanted: there a line may also stand for a number of a customer, which the map lets nobody group by because each has a line of its own. */
   isCounted = false
-  /** Of what was worked out of an amount with the tax or without it, and of one of which nobody has said it. */
-  readonly unsaidTax = new Set<string>()
+  /** Of what was worked out of two numbers, and only of one the map says whether the tax is in it, or in what it is counted. */
+  readonly unsaid = new Set<string>()
+  /** One number may be worked out of all lines, behind FROM. */
+  mayWorkOn = false
   /** So many tables of the query have a name already. */
   private readonly before: number
 
@@ -84,8 +87,16 @@ export class Scope {
   tax(op: MathOp | 'compare', a: TaxOf | null, b: TaxOf | null, spot: Spot, isRate = false): TaxOf | null {
     const { tax, wrong, unsaid } = mixedTax(op, a, b, isRate)
     if (wrong !== undefined) return fail('wrong_tax', `${wrong} ${this.sameTax(a!, b!)}`, spot)
-    if (unsaid) this.unsaidTax.add(unsaidTax(unsaid))
+    if (unsaid) this.unsaid.add(unsaidTax(unsaid))
     return tax
+  }
+  /** In what the result of two numbers is counted, or a sentence about kilograms and pieces. `isOneRow`: both stand in one row. */
+  unit(op: MathOp | 'compare', left: UnitSide, right: UnitSide, spot: Spot, isOneRow: boolean): UnitOf | null {
+    const { unit, wrong, unsaid } = mixedUnit(op, left, right)
+    const open = [left.unit, right.unit].find(isOpenUnit)
+    if (wrong !== undefined) return fail('wrong_unit', `${wrong} ${open ? howToChoose(this.used, open.holder, isOneRow) : 'Show both beside each other, each in a column of its own.'}`, spot)
+    if (unsaid) this.unsaid.add(unsaidUnit(unsaid))
+    return unit
   }
   /** What the map has of the other kind, in place of each of the two. */
   private sameTax(a: TaxOf, b: TaxOf): string {
@@ -225,7 +236,8 @@ export class Scope {
     const hit = this.columnIfAny(table, name, spot)
     if (hit) return hit
     const number = table === null ? (this.numberNamed(name) ?? this.acrossNamed(name)) : null
-    if (number) return fail('not_allowed', `"${number.name}" is a number of the company and no column: it is worked out over the rows already. Write it alone, as in SELECT ${number.name}${number.table === null ? '' : ` FROM ${queryName(number.table)}`}, and never inside of sum() or another function. It is worked out for each line of GROUP BY, as in GROUP BY name HAVING ${number.name} > 1000. A condition over it stands in HAVING.${this.whom(number)}`, spot)
+    const each = this.mayWorkOn && number ? outOfEach(this.askable, number.id, 'max') : ''
+    if (number) return fail('not_allowed', `"${number.name}" is a number of the company and no column: it is worked out over the rows already. Write it alone, as in SELECT ${number.name}${number.table === null ? '' : ` FROM ${queryName(number.table)}`}, and never inside of sum() or another function. It is worked out for each line of GROUP BY, as in GROUP BY name HAVING ${number.name} > 1000. A condition over it stands in HAVING.${each === '' ? '' : ` One number out of each of them: ${each}, with the WHERE inside.`}${this.whom(number)}`, spot)
     const tables = table === null ? this.named : [this.usedNamed(table, spot)]
     const near = closest(name, tables.flatMap((one) => openColumns(one.table)))
     const elsewhere = this.askable.tables.filter((one) => !tables.some((used) => used.table === one) && openColumns(one).some((column) => wordOf(column) === wordOf(name)))
@@ -261,7 +273,15 @@ export class Scope {
     const { name } = column
     const can = rights.map((one) => CAN[one]).join(' and ')
     const what = { show: `The single values of "${name}" may not be shown`, group: `Nothing may be grouped by "${name}"`, add_up: `"${name}" may not be added up: a sum of it means nothing`, join: `Tables may not be brought together by "${name}"` }[right]
-    return fail('not_allowed', `${what}. It may only ${can}.${right === 'group' ? this.insteadOf(column) : ''}`, spot)
+    return fail('not_allowed', `${what}. It may only ${can}.${right === 'group' ? this.insteadOf(column) : right === 'add_up' && hasAverage(this.askable, column.used.table, name) ? ` It has an average: avg(${name}).` : ''}${right === 'group' && this.mayWorkOn && rights.includes('show') ? ` For one number out of all of them it may: SELECT max(turnover) FROM (SELECT ${column.used.called}.${name}, turnover FROM … GROUP BY ${column.used.called}.${name}), also avg, median and count(*).` : ''}`, spot)
+  }
+
+  /** The average of a column: whoever may see each price may see the average price too, although a sum of prices means nothing (#2534). */
+  mayAverage(column: UsedColumn, spot: Spot): void {
+    if (hasAverage(this.askable, column.used.table, column.name)) return
+    const rights = rightsOf(column.field)
+    if (rights.includes('show') && !rights.includes('add_up')) fail('not_allowed', `There is no average of "${column.name}": it only says which row that is.`, spot)
+    this.may(column, 'add_up', spot)
   }
 
   /** A model that hears only that it may not group by the number of a customer gives up. The name of the customer stands beside that number, or in the table to which it leads. */
@@ -280,6 +300,21 @@ export class Scope {
     // the limit of a customer, beside what they owe: the same in all rows of a group
     return field.type === 'integer' || (field.type === 'string' && field.format === 'decimal') ? ` Leave it out of GROUP BY. When all rows of a group have the same one, write max(${used.called}.${name}), also in HAVING.` : ''
   }
+}
+
+/** Whether a column that may be shown has an average that means something. A number that says which row it is, or leads to another table, has none. */
+export function hasAverage({ links }: Pick<Askable, 'links'>, table: AskableTable, name: string): boolean {
+  const isOfLink = links.some(({ from, to }) => [from, to].some((side) => side.table === table.id && side.fields.includes(name)))
+  return rightsOf(table.fields[name]).includes('show') && !table.key.includes(name) && !isOfLink
+}
+
+/** One number out of each order, by the key of the table to which a number of the company belongs. Empty: the table has no key of one column, or nobody may see it. */
+export function outOfEach({ tables, overThings, numbers }: Askable, number: string, how: string): string {
+  const known = overThings?.numbers.find(({ id }) => id === number) ?? numbers.find(({ id }) => id === number)
+  const table = known && tables.find(({ id }) => id === known.table)
+  const key = table?.key.length === 1 ? table.key[0]! : null
+  if (!table || key === null || !['show', 'group'].some((right) => (rightsOf(table.fields[key]!) as readonly string[]).includes(right))) return ''
+  return `SELECT ${how}(${known.name}) FROM (SELECT ${key}, ${known.name} FROM ${table.name} GROUP BY ${key})`
 }
 
 const CAN: Readonly<Record<ColumnRight, string>> = { show: 'be shown', group: 'group the rows', add_up: 'be added up', join: 'join two tables' }

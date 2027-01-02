@@ -279,6 +279,14 @@ describe('an amount whose currency stands in another table', () => {
     // the amount goes with its own table, and nothing is said of it twice
     expect(lines(takeOut(map, ['object/parcel', 'object/order-line']))).not.toHaveProperty(['object/order-line'])
   })
+  test('and so is a quantity whose unit stood there', () => {
+    const { content } = COMPANY.get('object/order-line')!
+    const withPieces = (holder: string) => text('object', 'order-line', { ...content, fields: { ...(content.fields as object), pieces: { type: 'integer', unit_field: holder, agents_may: ['show', 'add_up'] } } })
+    const map = new Map([...COMPANY, ...mapOf(withPieces('parcel.currency'), number('boxes', { object: 'order-line' }, 'max(pieces)'))])
+    const plan = takeOut(map, ['object/parcel'])
+    expect(lines(plan)).toMatchObject({ 'object/order-line': 'changes, without_it, stays', 'number/boxes': 'out, needs_it, out' })
+    expect((contentIn(apply(map, [plan]), 'object/order-line')!.fields as Record<string, unknown>).pieces).toEqual({ type: 'integer', agents_may: ['show'] })
+  })
   test('follows a thing that is joined with another one, and the one that gets its part', () => {
     const map = new Map([...TWO_THINGS, ...mapOf(line('client.label'))])
     const both = into(map, 'thing/customer', 'thing/client')

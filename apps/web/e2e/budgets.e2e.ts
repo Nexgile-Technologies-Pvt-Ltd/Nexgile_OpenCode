@@ -139,7 +139,11 @@ test('the owner sets budgets, sees what is used of them, changes one and removes
   // a change: less than what is used ends it at once, and the dialog says so before
   await row(page, 'Mia Member').getByRole('button', { name: b('changeOf', { budget: 'Mia Member' }) }).click()
   await expect(dialog(page).locator('[data-budget-scope-field]')).toHaveCount(0)
-  await dialog(page).locator('[data-budget-amount-field]').fill('22.10')
+  // what can be a thousand or one and a half is asked again, and 22,10 is 22.10
+  await dialog(page).locator('[data-budget-amount-field]').fill('1.500')
+  await dialog(page).locator('[data-budget-save]').click()
+  await expect(dialog(page)).toContainText('“1.500” can be read in two ways. Write 1500 or 1.5.')
+  await dialog(page).locator('[data-budget-amount-field]').fill('22,10')
   await expect(dialog(page).locator('[data-budget-used-already]')).toHaveText(b('form.usedAlready', { used: '22.10', amount: '22.10' }))
   await dialog(page).locator('[data-budget-save]').click()
   await expect(dialog(page)).toHaveCount(0)

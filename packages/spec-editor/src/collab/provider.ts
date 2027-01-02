@@ -28,6 +28,7 @@
  */
 import * as decoding from 'lib0/decoding'
 import * as encoding from 'lib0/encoding'
+import { get, openDB, transact } from 'lib0/indexeddb'
 import { IndexeddbPersistence, PREFERRED_TRIM_SIZE, clearDocument, storeState } from 'y-indexeddb'
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
 import * as Y from 'yjs'
@@ -88,8 +89,11 @@ export interface CollabProviderOptions {
   getTicket: () => Promise<CollabTicket>
   /** The document's kind, for `unsentText()` (the Markdown of the local document). */
   kind?: SpecDocumentKind
-  /** The offline copy, per person and document; cleared on sign-out (`clearOfflineCopies`). */
-  offline?: { storage: 'indexeddb'; userId: string }
+  /**
+   * The offline copy, per person and document; cleared on sign-out (`clearOfflineCopies`). `orgId`: the organisation that the document
+   * is of, which the copy remembers, so that it goes when the person leaves that one (`clearOfflineCopiesOf`).
+   */
+  offline?: { storage: 'indexeddb'; userId: string; orgId?: string }
   onStatus?: (status: CollabStatus) => void
   /** The provider started again from the server's copy on a new document: bind the editor to it. */
   onDocReplaced?: (doc: Y.Doc) => void
@@ -140,6 +144,8 @@ const DAY_MS = 86_400_000
 const OLDEST_UNSENT = 'nexgile:oldestUnsentAt'
 /** Meta key of the offline copy: the first edit of each Yjs client that was not sent yet (`UnsentFrom`'s entries as JSON). */
 const UNSENT_FROM = 'nexgile:unsentFrom'
+/** Of which organisation the document is. */
+const COPY_ORG = 'nexgile:org'
 
 /** While the document keeps changing, its offline copy is merged into one record once it holds 500 (y-indexeddb's
  * PREFERRED_TRIM_SIZE), at most this often. */
@@ -186,12 +192,42 @@ Object.defineProperty(OfflineCopy.prototype, '_db', {
 
 /** Deletes every offline copy of a person (the web app calls this on sign-out). */
 export async function clearOfflineCopies(userId: string): Promise<number> {
-  const idb = (globalThis as { indexedDB?: Partial<DatabaseLister> }).indexedDB
-  if (!idb || typeof idb.databases !== 'function') return 0
-  const prefix = `nexgile-spec-${userId}-`
-  const names = (await idb.databases()).map((d) => d.name ?? '').filter((n) => n.startsWith(prefix))
+  const names = await offlineCopies(userId)
   for (const name of names) await clearDocument(name)
   return names.length
+}
+
+/** Deletes a person's offline copies of the documents of one organisation (the web app calls this when they do not belong to it any longer). */
+export async function clearOfflineCopiesOf(userId: string, orgId: string): Promise<number> {
+  let cleared = 0
+  for (const name of await offlineCopies(userId)) {
+    if (!(await isCopyOf(name, orgId))) continue
+    await clearDocument(name)
+    cleared++
+  }
+  return cleared
+}
+
+async function offlineCopies(userId: string): Promise<string[]> {
+  const idb = (globalThis as { indexedDB?: Partial<DatabaseLister> }).indexedDB
+  if (!idb || typeof idb.databases !== 'function') return []
+  return (await idb.databases()).map((d) => d.name ?? '').filter((n) => n.startsWith(`nexgile-spec-${userId}-`))
+}
+
+async function isCopyOf(name: string, orgId: string): Promise<boolean> {
+  const db = await openDB(name, () => undefined)
+  try {
+    // Deleted in another tab meanwhile: opening it made an empty one
+    if (!db.objectStoreNames.contains('custom')) return true
+    const [custom] = transact(db, ['custom'], 'readonly')
+    if (!custom) return true
+    const [org, unsentAt] = await Promise.all([get(custom, COPY_ORG), get(custom, OLDEST_UNSENT)])
+    // A copy from before they said whose document it is: it goes, unless it has words that the server never got. Another organisation's
+    // comes from the server again
+    return org === undefined ? unsentAt === undefined : org === orgId
+  } finally {
+    db.close()
+  }
 }
 
 function frame(write: (e: encoding.Encoder) => void): Uint8Array {
@@ -349,8 +385,10 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
     persistence = p
     isCopyKept = true
     isLoaded = false
-    const edits = Promise.all([p.get(OLDEST_UNSENT), p.get(UNSENT_FROM)]).then(([at, from]) => {
+    const orgId = opts.offline?.orgId
+    const edits = Promise.all([p.get(OLDEST_UNSENT), p.get(UNSENT_FROM), orgId && p.get(COPY_ORG)]).then(([at, from, org]) => {
       if (persistence !== p) return
+      if (orgId && org !== orgId) inCopy((copy) => copy.set(COPY_ORG, orgId))
       if (typeof at === 'number') {
         oldestUnsentAt = at
         pending = Math.max(pending, 1)

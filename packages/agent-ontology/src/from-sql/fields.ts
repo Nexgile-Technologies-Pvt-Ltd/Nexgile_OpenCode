@@ -9,7 +9,7 @@ import { looksPersonal } from './personal.ts'
 
 /** A field of an object as a draft has it: the shape, with where it lies. */
 export type FieldDraft = DataSchema & {
-  column?: string; written?: WrittenDay; tax?: Tax; personal?: boolean; ignore_changes?: boolean
+  column?: string; written?: WrittenDay; tax?: Tax; unit?: string; unit_field?: string; personal?: boolean; ignore_changes?: boolean
   // for questions in plain language (meanings.ts)
   agents_may?: ProposedRight; also?: string[]; examples?: (string | number)[]; value_words?: { word: string; values: (string | number)[] }[]
 }

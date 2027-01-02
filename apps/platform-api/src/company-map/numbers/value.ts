@@ -16,7 +16,7 @@ import { NumberSchema, ObjectSchema, type PackageNumber } from '@nexgile/agent-s
 import { DATA_LIMITS, type CompanyMapNoValue, type DataReason } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { whyNoAnswer } from '../../data-connections/answers.ts'
-import { ask } from '../../data-connections/ask.ts'
+import { ask, notReady } from '../../data-connections/ask.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
 import { clockOf } from '../../data-connections/place.ts'
 import { seesWhole } from '../../data-connections/rows-of-person.ts'
@@ -101,7 +101,7 @@ export interface NumberPlace {
 const CLOSED = 'You may not ask the source of this number. Whoever looks after the databases can open it for you.'
 
 /** Throws `NoNumber` where no way leads to the source for this person. */
-export async function placeOfNumber(env: NumberEnv, tx: OrgTx, reader: Reader, { lies }: ReadNumber): Promise<NumberPlace> {
+export async function placeOfNumber(env: Pick<NumberEnv, 'isDataOn' | 'now'>, tx: OrgTx, reader: Reader, { lies }: Pick<ReadNumber, 'lies'>): Promise<NumberPlace> {
   if (!env.isDataOn(tx.orgId)) throw new NoNumber('other', OFF)
   const found = await waysTo(env, tx, lies.source, reader)
   if (!found || found.ways.length === 0) throw new NoNumber('closed', CLOSED)
@@ -112,7 +112,7 @@ export async function placeOfNumber(env: NumberEnv, tx: OrgTx, reader: Reader, {
   const table = await tableOf(tx, row, lies)
   // the description has hidden columns too, so that the question is refused with the name of the column, and not with a fault of the map
   const described = table && describeTable({ ...table, hidden: {} }, row.system)
-  if (!described) throw new NoNumber('not_complete', NO_TABLE(row.name, lies.table))
+  if (!described) throw new NoNumber('not_complete', notReady(row) ?? NO_TABLE(row.name, lies.table))
   return { connection: row, table: described, isOwnRows: !seesWhole(row.rowRules, table, reader) }
 }
 
@@ -121,11 +121,11 @@ export interface WrittenNumber extends Pick<NumberQuery, 'read'> {
   statement: string
 }
 /** `today`: for a condition such as "older than 30 days", by the clock of the object. */
-export function numberStatement({ number, object, checked, timeZone }: ReadNumber, { connection, table }: NumberPlace, days: NumberDays | null, today: string): WrittenNumber {
+export function numberStatement({ number, object, checked, timeZone }: Pick<ReadNumber, 'object' | 'timeZone'> & { number?: Pick<PackageNumber, 'day'>; checked: Pick<CheckedNumber, 'formula' | 'where' | 'knownWhere'> }, { connection, table }: NumberPlace, days: NumberDays | null, today: string): WrittenNumber {
   const { system } = connection
   const over = { alias: 'f', fields: object.fields, table, clocks: { from: clockOf(connection) ?? 'UTC', to: timeZone } }
   try {
-    const { text, values, read } = writeNumber(CHECKED_SQL[system], over, checked, { today }, days === null ? {} : { days: { of: number.day!, ...days } })
+    const { text, values, read } = writeNumber(CHECKED_SQL[system], over, checked, { today }, days === null ? {} : { days: { of: number!.day!, ...days } })
     return { connection, statement: withValues(system, text, values), read }
   } catch (error) {
     if (error instanceof NotWritten) throw new NoNumber('not_complete', error.message)
@@ -144,12 +144,14 @@ export const whyNoValue = (reason: DataReason | null): CompanyMapNoValue => {
   return why === 'limit' || why === 'away' || why === 'closed' ? why : 'other'
 }
 
-/**
- * Asks it. The value as a text with all its digits, or null where no row counts. Throws `NoNumber` where the source gave no answer. `isLate`: whoever asks has only so much time, and it is over.
- */
-export async function askNumber(
-  env: DataEnv, reader: Reader, { connection, statement, read }: WrittenNumber, { title, signal, isLate = () => false, isForOthers = false }: { title: string; signal: AbortSignal; isLate?: () => boolean; isForOthers?: boolean },
-): Promise<string | null> {
+interface HowAsked { title: string; signal: AbortSignal; /** Whoever asks has only so much time, and it is over. */ isLate?: () => boolean; isForOthers?: boolean }
+/** Asks it. The value as a text with all its digits, or null where no row counts. Throws `NoNumber` where the source gave no answer. */
+export async function askNumber(env: DataEnv, reader: Reader, number: WrittenNumber, how: HowAsked): Promise<string | null> {
+  const value = number.read(await askRow(env, reader, number, how))
+  return value && written(value, DIGITS)
+}
+/** The one row that its statement gives: a value for each function of the formula, in their order. */
+export async function askRow(env: DataEnv, reader: Reader, { connection, statement }: Pick<WrittenNumber, 'connection' | 'statement'>, { title, signal, isLate = () => false, isForOthers = false }: HowAsked): Promise<Array<string | null>> {
   const asked = await ask(env, {
     ...reader, connectionId: connection.id, questionId: Bun.randomUUIDv7(), workspaceId: null, sessionId: null, title: title.slice(0, DATA_LIMITS.titleChars), statement, isForOthers, waitsForPlaceMs: PLACE_MS,
   }, signal).catch((error: unknown) => {
@@ -162,6 +164,5 @@ export async function askNumber(
   const { question: { reason, message }, answer } = asked
   const row = answer?.rows[0]
   if (!answer || !row) throw new NoNumber(whyNoValue(reason), message ?? 'The question was asked, and its answer was lost on the way. Ask once more.')
-  const value = read(row.map((one) => (one === null ? null : String(one))))
-  return value && written(value, DIGITS)
+  return row.map((one) => (one === null ? null : String(one)))
 }

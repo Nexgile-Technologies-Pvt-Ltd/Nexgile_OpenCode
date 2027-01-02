@@ -5,7 +5,7 @@
 import { tablesOf, type TableAt } from '@nexgile/agent-ontology/checks'
 import { ConnectionLost, SqlFailed, type DatabaseReader, type TableDescription } from '@nexgile/agent-ontology/from-sql'
 import { hiddenIn, type KnownReaches, NotWritten, pipelineText, QUESTION_SQL, reachesOf, saidOfReach, sayWithoutZone, writePipeline, writeQuestion, type KeyEngine, type QuestionTable, type WrittenPipeline } from '@nexgile/agent-ontology/questions'
-import { type CheckedQuestion, everyTableOf, saysHowLong } from '@nexgile/agent-spec/asked'
+import { type CheckedQuestion, everyTableOf, saysHowLong, TooManyLines } from '@nexgile/agent-spec/asked'
 import type { AskedDatabase, JsonObject } from '../../contracts/index.ts'
 import { questionAnswer } from '../question-answer.ts'
 import type { PipelineQuestion, Question, RawAnswer } from './driver.ts'
@@ -169,4 +169,10 @@ export function madeFor(asked: AskedOperation, described: ReadonlyMap<string, Ta
 export const mostBytesOf = (settings: SqlSettings): number | null => (SAYS_BEFORE.has(settings.system) ? bytesOf((settings as { most_megabytes?: number }).most_megabytes ?? MOST_MEGABYTES) : null)
 const SAYS_BEFORE: ReadonlySet<SqlSettings['system']> = new Set(['postgresql', 'mysql', 'mariadb', 'snowflake', 'bigquery', 'mongodb'])
 
-export const answerOf = ({ asks }: AskedOperation, { lines }: MadeQuestion, { rows, more }: Pick<RawAnswer, 'rows' | 'more'>): JsonObject => questionAnswer(asks, lines(rows), more)
+export function answerOf({ asks }: AskedOperation, { lines }: MadeQuestion, { rows, more }: Pick<RawAnswer, 'rows' | 'more'>): ReturnType<typeof questionAnswer> {
+  try {
+    return questionAnswer(asks, lines(rows), more)
+  } catch (error) {
+    throw error instanceof TooManyLines ? new SqlFailure('refused', 'too_many_rows', error.message) : error
+  }
+}

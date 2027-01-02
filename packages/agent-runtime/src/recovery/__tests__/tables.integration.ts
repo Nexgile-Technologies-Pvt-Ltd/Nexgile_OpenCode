@@ -31,7 +31,7 @@ const AFTER_A_RESTORE = {
     knowledge_changes knowledge_items knowledge_from_runs knowledge_rebuilds knowledge_rereads knowledge_drafting knowledge_measurements knowledge_group_measurements knowledge_sources knowledge_readings knowledge_source_pages
     knowledge_source_nodes knowledge_source_watches knowledge_source_channels knowledge_source_news knowledge_fact_readings knowledge_document_records knowledge_fact_documents knowledge_fact_compared unsent_events studio_days studio_agent_days studio_agents studio_use_areas studio_use_days proof_days guard_maps
     a2a_tasks a2a_contexts a2a_call_backs a2a_refusals alert_rounds alert_looks connection_tests connection_looks tool_looks source_looks workers worker_offers try_worlds model_states
-    model_tests run_files run_file_parts run_facts_left run_sums_left run_payers_left package_uses use_report_times chat_agents turns shared_paces workbench_parts workbench_repositories workbench_changes leaving_results outside_sessions outside_computers outside_computer_acts
+    model_tests model_versions run_files run_file_parts run_facts_left run_sums_left run_payers_left package_uses use_report_times chat_agents turns shared_paces workbench_parts workbench_repositories workbench_changes leaving_results outside_sessions outside_computers outside_computer_acts
     public_visitors public_talks public_proofs`),
   /** Somebody has set, allowed, taken away or deleted it, perhaps since the copy: then it is as before. docs/agents/restore.md names what people look at. */
   'is older': words(`

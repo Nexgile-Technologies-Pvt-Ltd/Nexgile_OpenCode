@@ -18,6 +18,7 @@ import { validityOn } from '../validity/switch.ts'
 import { careOn, endedAfter, endedAt, isReadAsThere, READABLE_AFTER_END_DAYS } from './access.ts'
 import { driveAddress } from './google-drives.ts'
 import type { ConnectionConfig, ConnectionCredential, StoredPlace } from './kinds.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 export const CREDENTIAL_LABEL = 'knowledge-connection'
 
@@ -154,7 +155,7 @@ export async function listConnections(tx: OrgTx, id: string | null = null): Prom
             where coalesce(c.valid_from_column, c.valid_to_column) is not null and s.org_id = c.org_id and s.connection_id = c.id and f.status <> 'deleted' and (f.valid_source_from is not null or f.valid_source_to is not null)) as "validFiles"
       ) v
     where c.org_id = ${tx.orgId} and (${id}::uuid is null or c.id = ${id}::uuid)
-    order by lower(c.name), c.id`)
+    order by ${nameOrder(tx, tx.fragment`c.name`)}, c.id`)
   const relays = rows.some((r) => r.kind === 'relay') ? await relaysOf(tx) : null
   const tools = rows.some((r) => r.kind === 'mcp') ? await toolRows(tx, id) : []
   return rows.map((row) => {

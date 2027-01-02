@@ -41,6 +41,7 @@ import { PRODUCT_STARTER_LINES } from '../where-to-begin.ts'
 import type { SeveralEnv } from './env.ts'
 import { bestParts, tellingWords } from './parts.ts'
 import type { KeptSource } from './store.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 /** Characters of each part, and of one text in it. The whole is about 35,000 tokens. */
 const ROOM = { pointed: 40_000, documents: 36_000, files: 30_000, code: 12_000, chat: 6_000 } as const
@@ -288,7 +289,7 @@ async function documentsFor(env: SeveralEnv, tx: OrgTx, { projectId, userId }: Q
   const [all] = await tx.named('specs.several_answers.documents_size')<{ n: number; chars: number }>`select count(*)::int as n, coalesce(sum(char_length(d.markdown)), 0)::float8 as chars ${live}`
   const rows = (only: readonly string[] | 'own' | null) => tx.named('specs.several_answers.documents')<DocumentRow>`
     select d.id, d.title, s.title as "specName", char_length(d.markdown) as chars, d.updated_at as at ${live} ${only === 'own' ? tx.fragment`and d.spec_id is null` : only ? tx.fragment`and d.id = any(${textArray(only)}::uuid[])` : tx.fragment``}
-    order by (d.spec_id is not null), s.title nulls first, d.kind, d.title, d.id limit 200`
+    order by (d.spec_id is not null), ${nameOrder(tx, tx.fragment`s.title`)} nulls first, d.kind, ${nameOrder(tx, tx.fragment`d.title`)}, d.id limit 200`
   if (all!.n === 0) return { found: [], leftOut: 0 }
   if (all!.chars <= ROOM.documents && all!.n <= 200) return { found: (await withText(tx, await rows(null), words, true)).found, leftOut: 0 }
   // more than fits: those that a search for the words of the question finds, the best first. Without the skills: every project has fifty of them, and
@@ -332,7 +333,7 @@ async function filesFor(env: SeveralEnv, tx: OrgTx, { projectId, userId }: Quest
     where f.org_id = ${tx.orgId} and f.status = 'ready' and f.withdrawn_at is null and ${inScopes(tx, scopes, projectId)} and ${isOpenTo(tx, userId)}
       and not exists (select 1 from knowledge_files w where w.org_id = f.org_id and w.id = f.superseded_by and w.status = 'ready' and ${countsInstead(tx)})
       and exists (select 1 from knowledge_chunks c where c.org_id = f.org_id and c.file_id = f.id and c.version = f.current_version and c.text <> '')
-    order by f.project_id is null, f.name, f.id`
+    order by f.project_id is null, ${nameOrder(tx, tx.fragment`f.name`)}, f.id`
   const everyone = await tx.readForModel(null, counting)
   const kept = new Set(await keptFrom(everyone.map((f) => f.id)))
   const open = everyone.filter((f) => !kept.has(f.id) && !there.has(f.id))

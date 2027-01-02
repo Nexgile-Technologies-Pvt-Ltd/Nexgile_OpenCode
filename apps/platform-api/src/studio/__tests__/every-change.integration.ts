@@ -123,6 +123,9 @@ const WITHOUT_AN_ENTRY = new Set([
 /** What an entry can be about that has a name of its own. */
 const NAMED = new Set(['org_group', 'org_unit', 'studio_project', 'studio_runtime', 'studio_text', 'studio_store_entry', 'studio_judge', 'studio_decision_table', 'studio_mail_design', 'studio_finding_chat', 'studio_given_project', 'user'])
 
+/** What somebody took back before anybody approved it was never there for others: the log says that it happened, and not what it was called (#2522). */
+const NO_NAME = ['studio.given.taken_back', 'studio.store.taken_back']
+
 const routeOf = (id: string) => (ROUTES as Record<string, AnyRouteDef>)[id]!
 const CHANGING = STUDIO_ROUTE_IDS.filter((id) => routeOf(id).method !== 'GET')
 /** The reason of a route that it writes an entry by itself: that it does is what this test looks at. Without an action and without a reason it owes one. */
@@ -216,6 +219,6 @@ describe('whatever a person changes in Studio', () => {
     }
     const about = called.flatMap(({ id, entries }) => entries.filter(({ type, target }) => NAMED.has(type ?? '') && UUID.test(target ?? '')).map((entry) => ({ route: id, ...entry, name: names.get(entry.id) })))
     expect(about.length).toBeGreaterThan(120)
-    expect(about.filter(({ name }) => !name).map(({ route, action, type }) => ({ route, action, type }))).toEqual([])
+    expect([...new Set(about.filter(({ name }) => !name).map(({ action }) => action))].toSorted()).toEqual(NO_NAME)
   })
 })

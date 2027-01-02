@@ -1324,6 +1324,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'memory.delete_entry': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/entries/1/delete`, body: { version: 1, reason: 'It is wrong.' } }) },
   'memory.delete': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/delete`, body: { reason: 'She asked for it.' } }) },
   'memory.delete_subject': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/delete-subject`, body: { reason: 'She asked for it.' } }) },
+  'memory.move': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/move`, body: { to: `C-${crypto.randomUUID()}`, reason: 'Two records of one customer.' } }) },
   'memory.hold': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/hold`, body: { reason: 'A case at court.' } }) },
   'memory.end_hold': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await heldMemory(program)}/hold/end`, body: { reason: 'The case is over.' } }) },
   'memory.kinds': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory-kinds') },
@@ -1537,6 +1538,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'tools.get_change': { who: 'any_role', status: 200, request: async (program) => ({ path: await changedTool(program) }) },
   // whoever is not the owner is refused by the route itself: here every role that calls is one
   'tools.confirm_change': { who: 'any_role', keys: false, status: 204, request: async (program, roles) => ({ path: `${await changedTool(program, { owner: roles[0] })}/confirm`, body: { digest: NEW_TOOL } }) },
+  'approvals.asked_often': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/asked-often?days=30') },
   'inbox.list': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/inbox?for=role&kind=approval&limit=10') },
   'inbox.count': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/inbox/count') },
   'approvals.get': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}` }) },

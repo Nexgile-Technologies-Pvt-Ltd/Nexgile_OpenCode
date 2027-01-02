@@ -527,7 +527,8 @@
       "case_key": [14,"string"],
       "subject": [15,"string"],
       "is_test": [16,"bool"],
-      "is_talk": [17,"bool"]
+      "is_talk": [17,"bool"],
+      "is_far_above": [18,"bool"]
     },
     "Inbox.Entry.Amount": {
       "value": [1,"string"],
@@ -815,7 +816,8 @@
       "real_system": [59,"string"],
       "clock": [60,"string"],
       "not_reached": [61,"list .Question.NotReached"],
-      "passed_on": [62,"bool"]
+      "passed_on": [62,"bool"],
+      "far_above": [63,"list .Approval.FarAbove"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1479,6 +1481,13 @@
       "name": [1,"string"],
       "is_you": [2,"bool"],
       "because": [3,"string"]
+    },
+    "Approval.FarAbove": {
+      "what": [1,"string"],
+      "before": [2,"int64"],
+      "highest": [3,"string"],
+      "half": [4,"string"],
+      "since": [5,"string"]
     }
   },
   "calls": {

@@ -2,6 +2,7 @@ import type { MessageUnderRules } from '@nexgile/core/types'
 import { MAP_ASK_LIMITS } from '@nexgile/platform-client'
 import type { CoworkCodeAsk, CoworkCodeDepth, CoworkCodeSaid, CoworkCodeStep, CoworkRulesKnown, CoworkRulesLine } from '@nexgile/platform-client'
 import { budgetEndWords } from '../../budgets/refusal'
+import { CHATS_DATABASE, CHATS_STORE } from '../../security/clear-browser-data'
 import { askOf, foundFor, keepDepth, readDepth, type Look } from './code-chat/code-chat'
 import { kindOf } from './chat-files'
 import type { ChatRepository } from './repository-search'
@@ -207,13 +208,13 @@ export async function receive(response: Response, update: Update) {
 /** Browser-local, per-member history. Each thread has its own key to avoid overwriting chats in another tab. */
 async function history(owner: string, write?: Thread): Promise<Thread[]> {
   return new Promise((resolve, reject) => {
-    const open = indexedDB.open('nexgile-cowork', 1)
-    open.onupgradeneeded = () => open.result.createObjectStore('threads')
+    const open = indexedDB.open(CHATS_DATABASE, 1)
+    open.onupgradeneeded = () => open.result.createObjectStore(CHATS_STORE)
     open.onerror = open.onblocked = () => reject(new Error('History unavailable'))
     open.onsuccess = () => {
       const db = open.result
-      const tx = db.transaction('threads', write ? 'readwrite' : 'readonly')
-      const store = tx.objectStore('threads')
+      const tx = db.transaction(CHATS_STORE, write ? 'readwrite' : 'readonly')
+      const store = tx.objectStore(CHATS_STORE)
       const read = write ? undefined : store.getAll(IDBKeyRange.bound([owner, ''], [owner, '\uffff']))
       if (write) store.put(write, [owner, write.id])
       tx.oncomplete = () => resolve(read?.result ?? [])

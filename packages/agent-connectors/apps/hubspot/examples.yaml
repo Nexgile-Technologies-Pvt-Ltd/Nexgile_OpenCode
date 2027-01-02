@@ -11321,6 +11321,60 @@ starts:
       values:
       - {field: email, value: neu@kunde.test}
       - {field: message, value: 'Was kosten zehn Drucker?'}
+  records-merged:
+  - input: {object: contacts}
+    event:
+      headers: {X-HubSpot-Request-Timestamp: '1806401400000'}
+      body:
+      - {eventId: 3816279480, subscriptionId: 22, portalId: 1234567, appId: 1160452, occurredAt: 1806401400000, subscriptionType: contact.merge, attemptNumber: 0, primaryObjectId: 807899772, mergedObjectIds: [595328760], newObjectId: 807899772, numberOfPropertiesMoved: 2}
+    ask:
+      request:
+        method: POST
+        path: /crm/objects/2026-09/contacts/search
+        body:
+          filterGroups:
+          - filters:
+            - {propertyName: lastmodifieddate, operator: GTE, value: '1806400680000'}
+            - {propertyName: hs_merged_object_ids, operator: HAS_PROPERTY}
+          properties: [firstname, lastname, email]
+          sorts:
+          - {propertyName: lastmodifieddate, direction: ASCENDING}
+          limit: 200
+      answer:
+        total: 1
+        results:
+        - id: '807899772'
+          properties: {hs_object_id: '807899772', createdate: '2027-03-01T09:00:00.000Z', lastmodifieddate: '2027-03-30T10:30:00.000Z', firstname: Una, lastname: O'Neill, email: una@oneill.test}
+          createdAt: '2027-03-01T09:00:00.000Z'
+          updatedAt: '2027-03-30T10:30:00.000Z'
+          archived: false
+      then:
+      - request:
+          method: POST
+          path: /crm/objects/2026-09/contacts/batch/read
+          body:
+            properties: []
+            propertiesWithHistory: [hs_merged_object_ids]
+            inputs:
+            - {id: '807899772'}
+        answer:
+          status: COMPLETE
+          results:
+          - id: '807899772'
+            properties: {hs_object_id: '807899772', createdate: '2027-03-01T09:00:00.000Z', lastmodifieddate: '2027-03-30T10:30:00.000Z'}
+            propertiesWithHistory:
+              hs_merged_object_ids:
+              - {value: '677846089;595328760', timestamp: '2027-03-30T10:30:00.000Z', sourceType: CRM_UI}
+              - {value: '677846089', timestamp: '2027-03-02T08:00:00.000Z', sourceType: CRM_UI}
+            createdAt: '2027-03-01T09:00:00.000Z'
+            updatedAt: '2027-03-30T10:30:00.000Z'
+            archived: false
+          startedAt: '2027-03-30T10:30:01.000Z'
+          completedAt: '2027-03-30T10:30:01.000Z'
+      nothing:
+        total: 0
+        results: []
+    output: {object: contacts, gone: '595328760', record: '807899772', name: Una O'Neill, mergedAt: '2027-03-30T10:30:00.000Z'}
 tasks:
 - {language: en, text: Look up the customer who has this mail address, finds: find-contacts}
 - {language: de, text: Suche den Kunden mit dieser Mailadresse, finds: find-contacts}
@@ -11502,3 +11556,5 @@ tasks:
 - {language: de, text: 'Starte, wenn ein Kontakt mit einem Deal verbunden wird', finds: records-joined}
 - {language: en, text: Start when somebody fills in our form, finds: form-sent-in}
 - {language: de, text: 'Starte, wenn jemand unser Formular ausfüllt', finds: form-sent-in}
+- {language: en, text: Start when duplicates are merged in HubSpot, finds: records-merged}
+- {language: de, text: 'Starte, wenn in HubSpot Dubletten zusammengeführt werden', finds: records-merged}

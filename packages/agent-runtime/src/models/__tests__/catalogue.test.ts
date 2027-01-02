@@ -109,6 +109,10 @@ describe('what an area knows', () => {
     const instead = { mine: facts({ connection: 'azure', model: 'our-one', instead: 'our-next' }) }
     expect(endFor(AZURE_CLAUDE, { connection: 'azure', model: 'our-one', knownAs: 'claude-opus-4-5' }, instead)).toEqual({ day: '2027-01-22', isFixed: true, instead: 'our-next', from: 'list' })
     expect(endFor(HOUSE, { connection: 'house', model: 'large' }, FACTS)).toBeNull()
+    // somebody has taken the name that stays in place of the one that moves on: it ends earlier, and a name without a day of its own ends with the other one
+    const openai = { ...HOUSE, kind: 'openai-compatible', address: 'https://api.openai.com/v1' } as typeof HOUSE
+    const ends = (model: string, knownAs?: string) => endFor(openai, { connection: 'openai', model, ...(knownAs && { knownAs }) }, {})?.day
+    expect([ends('gpt-4o'), ends('gpt-4o-2024-05-13', 'gpt-4o'), ends('gpt-4o-2024-11-20', 'gpt-4o'), ends('gpt-4o-2026-01-01', 'gpt-4o')]).toEqual(['2027-01-14', '2026-10-23', '2027-01-14', '2027-01-14'])
   })
 
   test('one entry for each model, and each says something', () => {

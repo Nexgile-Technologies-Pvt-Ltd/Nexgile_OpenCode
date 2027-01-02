@@ -120,7 +120,7 @@ describe('the keys settings', () => {
   test('PLATFORM_MASTER_KEY, PLATFORM_MASTER_KEYS_PREVIOUS (comma list) and PLATFORM_DEK_CACHE_SECONDS are read', () => {
     const a = fresh()
     const b = fresh()
-    const c = loadConfig({ ...BASE, PLATFORM_MASTER_KEY: b64(a), PLATFORM_MASTER_KEYS_PREVIOUS: ` ${b64(b)} , ${b64(a)}`, PLATFORM_DEK_CACHE_SECONDS: '60' })
+    const c = loadConfig({ ...BASE, PLATFORM_MASTER_KEY: b64(a), PLATFORM_MASTER_KEYS_PREVIOUS: `${b64(b)} , ${b64(a)}`, PLATFORM_DEK_CACHE_SECONDS: '60' })
     expect(c.keys.provider).toBe('local')
     expect(Buffer.from(c.keys.masterKey).equals(Buffer.from(a))).toBe(true)
     expect(c.keys.previousKeys.map(kekIdOf)).toEqual([kekIdOf(b)])

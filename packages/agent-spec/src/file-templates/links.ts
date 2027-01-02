@@ -63,7 +63,7 @@ export class LinkWriter {
     if (!pieces) return id
     // in a sheet a value can be missing, and then its cell is empty
     if (pieces.some((piece) => typeof piece !== 'string' && piece.is === 'value' && piece.isCell && isMissing(lookUp(piece.way, levels).value))) return null
-    const address = addressOf(writePieces(pieces, levels, this.writing, { value: asValue, free: (text) => asValue(plainLines(blocksOf(text))), ownNumber: () => 0, asInData: true }, this.room))
+    const address = addressOf(writePieces(pieces, levels, this.writing, { value: asValue, free: (text) => asValue(plainLines(blocksOf(text, { isFree: true }))), ownNumber: () => 0, asInData: true }, this.room))
     if (address === '') return null
     let own = this.ids.get(address)
     if (own === undefined) {

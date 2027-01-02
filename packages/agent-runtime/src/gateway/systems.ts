@@ -129,7 +129,7 @@ export interface AcrossWork {
 }
 
 /** What the call of an action needs beside what the package says. */
-type WriteCall = Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion' | 'memory' | 'agreed'>
+type WriteCall = Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion' | 'memory' | 'agreed' | 'aiWords'>
 /** `ToolConnector.shows` */
 interface ShownNow {
   kind: 'done'

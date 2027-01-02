@@ -41,7 +41,7 @@ input:
   required: [order]
 ```
 
-`GET /api/v1/areas/<area>/starts/<package>.<workflow>.<start>/form` gives what the form is made of: the titles, the description and the `input` as the active release has it, and in `needsPerson` why the run has to be in the name of a person (null: it need not). It also answers for a start of another kind, so a program can read what a start by an access key wants to know.
+`GET /api/v1/areas/<area>/starts/<package>.<workflow>.<start>/form` gives what the form is made of: the titles, the description and the `input` as the active release has it, and in `needsPerson` why the run has to be in the name of a person (null: it need not), and in `stopped` whether [its work waits at a stop](stops.md#who-hears-of-it-before). It also answers for a start of another kind, so a program can read what a start by an access key wants to know.
 
 ### For people who are no operators
 

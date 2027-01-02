@@ -118,6 +118,7 @@
     "./databases/asked-in": "./src/databases/asked-in.ts",
     "./databases/asks-numbers": "./src/databases/asks-numbers.ts",
     "./databases/given-numbers": "./src/databases/given-numbers.ts",
+    "./databases/left-out-words": "./src/databases/left-out-words.ts",
     "./databases/missing": "./src/databases/missing.ts",
     "./databases/model-words": "./src/databases/model-words.ts",
     "./databases/offered": "./src/databases/offered.ts",

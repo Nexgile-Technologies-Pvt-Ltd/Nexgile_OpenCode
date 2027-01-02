@@ -10,6 +10,7 @@
  * goes back and does a step once more, that is a step of its own: `book/back-1`. So is one that was done because of a failure, when a person
  * lets the failed step go again and it fails once more.
  */
+import { type AiWords, aiWordsIn, holdsAiText } from '@nexgile/agent-spec/ai-words'
 import { evaluate, evaluateCondition, evaluateTemplate, evaluateValue, type ExprCode, type ExprValues, type RunPerson, writeInto } from '@nexgile/agent-spec/expr'
 import { type AskStep, type DataSchema, type RememberStep, type Step, VALUE_LIMIT } from '@nexgile/agent-spec/schema'
 import { wordsForHarms } from '../content-checks/harm/held.ts'
@@ -890,6 +891,22 @@ export class WorkflowRun {
     const result = evaluateValue(part.checked, this.values(frame))
     if (!result.ok) return { problem: notReadable([field, ...result.problem.path], result.problem) }
     return { value: (into ? writeInto(result.value, into) : result.value) as JsonObject, rests: this.restsOf(part, frame) }
+  }
+
+  /**
+   * Whether words of a model stand in this value of the step, so that what goes out with it says so (docs/agents/written-by-ai.md). `field`: one of a
+   * `with` alone. A text that nobody can read yet is none: the step fails at it anyway.
+   */
+  holdsAiText(step: Step, frame: Frame, form: 'value' | 'expression', field: string, name?: string): boolean {
+    const part = this.checked.partOf(form, step, field)
+    if (!part) return false
+    this.aiWords ??= aiWordsIn(this.checked.workflow, this.checked.pkg.workflows, (input) => (input === undefined ? this.wordsAbove.length > 0 : this.wordsAbove.includes(input)))
+    const checked = name === undefined || !('kind' in part.checked) || part.checked.kind !== 'object' ? part.checked : part.checked.fields.find(([one]) => one === name)?.[1]
+    return checked !== undefined && holdsAiText(checked, this.values(frame), (text) => this.aiWords!.expression(step, text))
+  }
+  private aiWords: AiWords | null = null
+  private get wordsAbove(): readonly string[] {
+    return this.start.rests?.words ?? []
   }
 
   /** One value of a step that is no `with`, such as the new value of what is kept. Null: nothing is there. */

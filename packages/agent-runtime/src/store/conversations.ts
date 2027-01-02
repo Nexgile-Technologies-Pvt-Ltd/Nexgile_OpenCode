@@ -83,6 +83,8 @@ export interface ConversationRow {
   releaseVersion: string
   releaseState: ReleaseState
   releaseSince: Date
+  /** The active release answers the next message, however long it has had its own. */
+  movesOn: boolean
   title: Uint8Array | null
   titleBy: 'program' | 'person'
   /** `deleting`: nobody sees it any more. */
@@ -123,7 +125,7 @@ const toConversation = <Row extends RawConversation>({ title, keepMs, ...row }: 
 
 const conversationColumns = (tx: AreaTx) => partOf(tx)`
   c.id, c.person_id as "personId", c.package, c.agent, c.case_id as "caseId", c.first_run_id as "firstRunId", c.release_id as "releaseId", r.digest as "releaseDigest", r.version as "releaseVersion", r.state as "releaseState",
-  c.release_since as "releaseSince", c.title, c.title_by as "titleBy", c.state, c.turns, c.created_at as "createdAt", c.last_at as "lastAt", c.keep_ms::text as "keepMs", c.until, c.ended_at as "endedAt"`
+  c.release_since as "releaseSince", c.moves_on as "movesOn", c.title, c.title_by as "titleBy", c.state, c.turns, c.created_at as "createdAt", c.last_at as "lastAt", c.keep_ms::text as "keepMs", c.until, c.ended_at as "endedAt"`
 
 /** Also one that is being deleted: look at its `state`. */
 export async function getConversation(tx: AreaTx, id: string): Promise<ConversationRow | null> {
@@ -375,7 +377,7 @@ export async function addTurn(tx: AreaTx, turn: NewTurn, release?: { id: string;
     insert into conversation_turns (area_id, conversation_id, number, run_id, key, body, said, said_at, is_newer, channel, sign, language)
     values (${tx.area}, ${conversationId}, ${number}, ${runId}, ${key}, ${body}, ${said}, ${at}, ${isNewer}, ${channel}, ${sign},
       coalesce(${language}, (select language from conversation_turns where area_id = ${tx.area} and conversation_id = ${conversationId} and number < ${number} order by number desc limit 1)))`
-  if (release) await sql`update conversations set release_id = ${release.id}, release_since = ${at}, keep_ms = ${release.keepMs} where area_id = ${tx.area} and id = ${conversationId}`
+  if (release) await sql`update conversations set release_id = ${release.id}, release_since = ${at}, moves_on = false, keep_ms = ${release.keepMs} where area_id = ${tx.area} and id = ${conversationId}`
   await sql`
     update conversations set turns = ${number}, last_at = greatest(last_at, ${at}), until = greatest(last_at, ${at}) + keep_ms * interval '1 millisecond' where area_id = ${tx.area} and id = ${conversationId}`
 }

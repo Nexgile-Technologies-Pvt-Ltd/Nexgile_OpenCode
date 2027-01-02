@@ -12,7 +12,7 @@ import { settingsAt } from '@nexgile/agent-runtime/connectors'
 import type { GitSettings } from '@nexgile/agent-runtime/connectors/git'
 import type { FollowTimes } from '@nexgile/agent-runtime/connectors/a2a'
 import { ANSWERS_OF_THE_TEST, type Bench, CannotTest, givenKept, type GivenFiles, type Judge, type JudgingPrices, modelJudge, OtherAnswers, type OtherInTest, RECORDED_AS, recordedConnections, RecordedSystems, type ReleaseBench, type Room } from '@nexgile/agent-runtime/evals'
-import { connectionsIn, modelsOfLevels, pricesFor, reportValuesOf } from '@nexgile/agent-runtime/models'
+import { callInItsTurn, connectionsIn, modelsOfLevels, pricesFor, reportValuesOf } from '@nexgile/agent-runtime/models'
 import { type Functions, type InnerRuns, StepProblem } from '@nexgile/agent-runtime/interpreter'
 import { MadeUpPictures } from '@nexgile/agent-runtime/pictures'
 import { InboxClockwork, OPERATOR_ROLE } from '@nexgile/agent-runtime/people'
@@ -601,10 +601,11 @@ export class ProgramBench implements Bench {
       ...(client.takesPictures && { takesPictures: (request) => client.takesPictures!(request) }),
       ...(client.hasModel && { hasModel: (request) => client.hasModel!(request) }),
       ...(client.levelsFor && { levelsFor: (request) => client.levelsFor!(request) }),
-      call: async (request, signal, watch) => {
+      // a step of a test does not come back for its turn: the time of the test would be over before that of the vendor has gone on
+      call: async (request, signal, watch, inLine) => {
         // a run that is still open would hear so from its tools, and ask what to do now
         if (this.over.has(request.areaId)) return { kind: 'failed', code: 'bad_request', message: 'The test is over.', retryAfterMs: null, model: null, usage: null, costUsd: '0', tries: [] }
-        const answer = await client.call(request, signal, watch)
+        const answer = await callInItsTurn(client, [request, signal, watch, inLine])
         if (answer.kind === 'answer' && answer.model.version !== null) this.versions.set(request.level ? `${request.role} ${request.level}` : request.role, answer.model.version)
         return answer
       },

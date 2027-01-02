@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test'
 import { generateKeys, keySigner, packPackage, prepareRelease, REPORT_PATH, signRelease, unpackPackage, verifyRelease, withSignature } from '../../release/index.ts'
 import type { AgentPackage } from '../../schema/index.ts'
-import { checkReport, endedOf, makeReport, otherModels, passedWithReserve, readReport, type ReportQuestion, START_RULES, type TestReportFile, withException, writeReport } from '../index.ts'
+import { checkReport, endedOf, isOwnName, makeReport, otherModels, passedWithReserve, readReport, type ReportQuestion, START_RULES, testedVersions, type TestReportFile, withException, writeReport } from '../index.ts'
 import { DIGEST, FILES, good, lockedOf, NOW, PACKAGE, packageOf, reportOf } from './made-up.ts'
 
 const cases = good(5)
@@ -63,6 +63,32 @@ describe('a report proves only what it is about', () => {
     expect(others({ main: { name, values: { thinking: 'off', temperature: 0 } }, judge: 'another' })).toEqual([])
     expect(others({})).toEqual([])
     expect(otherModels({}, pkg, { main: name })).toEqual([{ role: 'main', here: name, there: null, values: [] }])
+  })
+
+  test('the model under the name that its maker gives to what has answered: the same one, for the release, for a reserve and for its values', async () => {
+    const tested = { main: { name: 'large', version: 'large-2026-08-01', values: { thinking: 'off', temperature: 0 } } } satisfies Parameters<typeof otherModels>[0]
+    const others = (name: string, temperature = 0) => otherModels(tested, pkg, { main: { name, values: { thinking: 'off', temperature } } })
+    expect(others('large-2026-08-01')).toEqual([])
+    expect(others('large-2026-09-01')).toEqual([{ role: 'main', here: 'large-2026-09-01', there: 'large', values: [] }])
+    // only its values are others, so nobody reads that it is another model
+    expect(others('large-2026-08-01', 0.7)).toEqual([{ role: 'main', here: 'large-2026-08-01', there: 'large-2026-08-01', values: [expect.stringContaining('0.7')] }])
+    const of = forged((it) => void (it.parts[0]!.models.main = { name: 'made-up-large-2', version: 'made-up-large-2-20260801' }))
+    expect(await ask(of, { models: { main: 'made-up-large-2-20260801' } })).toEqual(['ok'])
+    expect(await ask(of, { models: { main: 'made-up-large-2-20260901' } })).toEqual(['another_model'])
+    expect(passedWithReserve(of, 'main', 'made-up-large-2-20260801', pkg, true)).toBe(true)
+    expect(passedWithReserve(of, 'main', 'made-up-large-2-20260901', pkg, true)).toBe(false)
+    // without a version nothing is the same but the name
+    const without = forged((it) => void (it.parts[0]!.models.main = { name: 'made-up-large-2', version: null }))
+    expect(await ask(without, { models: { main: 'made-up-large-2-20260801' } })).toEqual(['another_model'])
+  })
+
+  test('a version is one only when it says more than the name that was asked for', () => {
+    for (const [name, version] of [['gpt-x', 'gpt-x'], ['openai/gpt-x', 'gpt-x'], ['models/gemini-x', 'Gemini-X'], ['claude-x@20260101', 'claude-x-20260101']]) expect([name, version, isOwnName(name!, version!)]).toEqual([name, version, true])
+    for (const [name, version] of [['gpt-x', 'gpt-x-2026-01-01'], ['production', 'gpt-x'], ['x-latest', 'x-2']]) expect([name, version, isOwnName(name!, version!)]).toEqual([name, version, false])
+    const of = forged((it) => void (it.parts[0]!.models = { main: { name: 'large', version: 'large-2' }, small: { name: 'small', version: null }, judge: { name: 'judge', version: 'judge' } }))
+    // of a part with a reserve only the model that stepped in counts: the others are those of the first part
+    const both = { ...of, parts: [of.parts[0]!, { ...of.parts[0]!, reserve_for: 'small', models: { main: { name: 'large', version: 'large-3' }, small: { name: 'tiny', version: 'tiny-1' } } }] }
+    expect(testedVersions(both)).toEqual([{ role: 'main', name: 'large', version: 'large-2' }, { role: 'small', name: 'tiny', version: 'tiny-1' }])
   })
 
   test('another test set: a word in a case, one more, one less', async () => {

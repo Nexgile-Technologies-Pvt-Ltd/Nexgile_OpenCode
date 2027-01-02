@@ -3,6 +3,7 @@
  * fill. The model says what stands in a file, and a program makes the file. It belongs to the case and changes nothing outside, so like a rule it does not
  * go through the gateway; the stops, the switch of the area, the checks of the content and the record hold for it here.
  */
+import { holdsText } from '@nexgile/agent-spec/ai-words'
 import { startOf } from '@nexgile/agent-spec/cut'
 import { type ExprType, parseDay } from '@nexgile/agent-spec/expr'
 import type { HtmlRules, JsonHow } from '@nexgile/agent-spec/file-templates'
@@ -98,7 +99,7 @@ export function writeTool(kinds: readonly OwnWords[]): { description: string; in
         ...(texts.length > 0 && {
           text: {
             type: 'string', minLength: 1, maxLength: MOST_TEXT, pattern: '\\S',
-            description: `All that stands in the file, as Markdown: headings, paragraphs, lists, tables, bold text.${texts.includes('pptx') ? ' For PowerPoint, each heading begins a slide.' : ''}${texts.includes('html') ? ' For HTML, begin with one heading for the page. Tags of HTML stay signs of the text, and links are left out.' : ''} Pictures are left out.${only(texts, tables)}`,
+            description: `All that stands in the file, as Markdown: headings, paragraphs, lists, tables, bold text.${texts.includes('pptx') ? ' For PowerPoint, each heading begins a slide.' : ''}${texts.includes('html') ? ' For HTML, begin with one heading for the page, and write no tags.' : ''} A new line stays one. The address of a link stands behind its words, and pictures are left out.${only(texts, tables)}`,
           },
         }),
         ...(tables.length > 0 && {
@@ -369,7 +370,7 @@ async function once(call: WriteCall, isAgain: boolean, signal: AbortSignal): Pro
   const opened = markOf({ words: checked.words, data: wanted.data } as Json)
   const name = (checked as { name: string }).name
   const order: FileToWrite = {
-    name, as: ownKind(wanted), template: wanted.template, ...(opened && { opened }),
+    name, as: ownKind(wanted), template: wanted.template, ...(opened && { opened }), ...(holdsText(words) && { words: wanted.template === null && Object.keys(data).length === 0 ? 'all' : 'part' }),
     order: { ...wanted.order(name, words, data), type: wanted.type, ...(language !== undefined && { language }), timeZone },
   }
   try {

@@ -65,7 +65,8 @@ function everyRowOf(expr: AskedExpr): AskedExpr | null {
   return found
 }
 
-export function misreadIn(text: string, { items, groupBy }: AskedQuery, { numbers, overThings }: Pick<Askable, 'numbers' | 'overThings'>): QueryProblem[] {
+/** `mayWorkOn`: the question may also ask for what comes out of its lines (over-lines.ts). */
+export function misreadIn(text: string, { items, groupBy }: AskedQuery, { numbers, overThings }: Pick<Askable, 'numbers' | 'overThings'>, mayWorkOn = false): QueryProblem[] {
   const all: Named[] = [...numbers, ...(overThings?.numbers ?? [])]
   const written = ({ from, to }: { from: number; to: number }): string => text.slice(from, to).replace(/\s+/g, ' ')
   // without GROUP BY the query groups by each column that stands beside its sums
@@ -79,9 +80,9 @@ export function misreadIn(text: string, { items, groupBy }: AskedQuery, { number
     const called = as === null ? null : calledAfter(as, expr, all)
     if (called) return [{ code: 'two_meanings', message: `"${as}" is the name of another number of the company, and this column shows ${called.shown.name}. Write ${called.other.name} when that is meant: where it cannot be counted in this way, nobody has it so. Else give the column the name of what it shows.`, from, to }]
     const every = everyRowOf(expr)
-    if (every) return [{ code: 'not_allowed', message: 'FILTER (WHERE TRUE) takes every row, so it changes nothing, and a share that is worked out with it is 100 in every line. Say which rows count. For the share of each one in the whole, give each of them a column of its own in one line, such as 100 * count(*) FILTER (WHERE channel = \'web\') / count(*) AS web, and group by nothing.', from, to }]
+    if (every) return [{ code: 'not_allowed', message: `FILTER (WHERE TRUE) takes every row, so it changes nothing, and a share that is worked out with it is 100 in every line. Say which rows count. For the share of each one in the whole, ${mayWorkOn ? 'write 100 * turnover / sum(turnover) OVER () beside GROUP BY.' : 'give each of them a column of its own in one line, such as 100 * count(*) FILTER (WHERE channel = \'web\') / count(*) AS web, and group by nothing.'}`, from, to }]
     const one = oneLineOf(expr, groups)
-    if (one) return [{ code: 'not_allowed', message: `Each line has one ${written(one.by)} already, so FILTER (WHERE ${written(one.filter)}) gives everything in one line and nothing in the others. For a line each, leave FILTER out. For each of them out of the whole, take ${written(one.by)} out of SELECT and of GROUP BY: then they stand in one line, each in a column of its own.`, from, to }]
+    if (one) return [{ code: 'not_allowed', message: `Each line has one ${written(one.by)} already, so FILTER (WHERE ${written(one.filter)}) gives everything in one line and nothing in the others. For a line each, leave FILTER out. For each of them out of the whole, ${mayWorkOn ? 'divide by the sum of all lines: 100 * turnover / sum(turnover) OVER ().' : `take ${written(one.by)} out of SELECT and of GROUP BY: then they stand in one line, each in a column of its own.`}`, from, to }]
   }
   return []
 }

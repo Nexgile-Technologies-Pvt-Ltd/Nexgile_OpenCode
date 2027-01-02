@@ -29,6 +29,7 @@ import { documentAccess } from '../authz.ts'
 import { shippedSkillOf } from '../builtin-skills.ts'
 import { recordAnswerUses } from '../skill-uses/record.ts'
 import type { ContextReader } from './context.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 /** Characters of a skill's text read for its front matter (SSK-1 edits front matter of at most 16 KB; larger is not read). */
 const FRONT_MATTER_READ_CHARS = 20_000
@@ -85,7 +86,7 @@ export async function skillFactsOf(tx: OrgTx, projectId: string): Promise<SkillF
     where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'skill' and deleted_at is null`
   return rows
     .map(factsOf)
-    .sort((a, b) => CATEGORY_ORDER.get(a.category)! - CATEGORY_ORDER.get(b.category)! || a.title.localeCompare(b.title, 'en') || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    .sort((a, b) => CATEGORY_ORDER.get(a.category)! - CATEGORY_ORDER.get(b.category)! || compareNames(a.title, b.title) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
 }
 
 /** The skills of the turn's prompt list. */

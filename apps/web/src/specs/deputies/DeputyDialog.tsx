@@ -17,6 +17,7 @@ import { useSpecsProjects, type SpecsClient } from '../hooks/useSpecsProject'
 import { useOpened, writtenMeanwhile } from '../../shell/opened'
 import { folded, holdsWords } from '../../shell/find-words'
 import { changeBodyOf, dayWords, deputyProblem, draftOf, faultsOf, FILTER_FROM, seenOf, setBodyOf, type DeputyDraft, type DeputyFaults, type DeputyPerson, type DeputyProblem, type DeputyScope, type DeputySeen } from './model'
+import { compareNames } from '../by-name'
 
 const FIELD = 'h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
@@ -194,7 +195,7 @@ function ProjectChoice({ client, orgId, draft, busy, error, onChange }: { client
   const { snapshot } = useSpecsProjects(orgId, client)
   const [filter, setFilter] = useState('')
   const needle = folded(filter.trim())
-  const all = [...snapshot.items].sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key))
+  const all = [...snapshot.items].sort((a, b) => compareNames(a.name, b.name) || a.key.localeCompare(b.key))
   const shown = all.filter((p) => holdsWords(needle, p.name, p.key))
   const toggle = (projectId: string, on: boolean) => onChange({ projects: on ? [...draft.projects, projectId] : draft.projects.filter((p) => p !== projectId) })
   return (

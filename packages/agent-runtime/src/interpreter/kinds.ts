@@ -130,7 +130,7 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
       const request: ActionRequest = {
         scope: run.scope, requestKey: name.key, tool, input: value, agentId: null, forPerson: run.start.forPerson, observationIds: [...rests], ...run.seen(rests), ...(approval && { approvalId: approval.waiting }), ...pinnedReads(run.start),
         ...(run.ctx.retries > 0 && { retries: run.ctx.retries }), ...(nth > 1 && { nth }),
-        ...(isAction && { waitsUntil: frame.deadline?.toISOString() ?? null }),
+        ...(isAction && { waitsUntil: frame.deadline?.toISOString() ?? null, ...(run.holdsAiText(step, frame, 'value', 'with') && { aiWords: true as const }) }),
       }
       const result = await run.within(timeoutMs, signal, tooLong, inTime => gateway.act(request, inTime))
       switch (result.kind) {
@@ -160,7 +160,7 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
         case 'failed':
           // That a system takes no more calls for now says nothing about this case. It waits, and that is no failed attempt
           if (isBusy(result.code) && busyMs < longestBusyMs(result.code)) {
-            await journal.stepWaits(run.scope, name, earlier(frame.deadline, later(run.services.clock.now(), pauseAfter(result.code))))
+            await journal.stepWaits(run.scope, name, earlier(frame.deadline, later(run.services.clock.now(), pauseAfter(result.code))), result.code)
             return { busy: result.code }
           }
           throw new StepProblem(result.code, result.message, true)
@@ -350,7 +350,7 @@ async function writeFile(run: WorkflowRun, work: Work<WriteFileStep>): Promise<D
     const type = from === 'rows' ? run.checked.partOf('expression', step, 'rows')!.checked.type : run.checked.partOf('value', step, from)?.type
     const by = { scope, by: { kind: 'workflow', id: start.workflow }, step: key } as const
     const own = await writtenFiles.write(by, {
-      name: title, as: as === 'pdf' ? printedFrom(step) : as, template: step.template ?? null, ...withMark(value),
+      name: title, as: as === 'pdf' ? printedFrom(step) : as, template: step.template ?? null, ...withMark(value), ...(run.holdsAiText(step, frame, from === 'rows' ? 'expression' : 'value', from) && { words: 'part' }),
       order: { source: sourceOf(step, pkg, title, start.trial !== undefined), data: known, type: type ?? { kind: 'object', fields: {} }, ...(step.language !== undefined && { language: step.language }), timeZone },
     }, signal)
     let file = await written(own, signal)
@@ -521,7 +521,8 @@ async function workflow(run: WorkflowRun, work: Work<WorkflowStep>): Promise<Don
     const parent = { ...start, budgets }
     // Its failure has an answer here, which must not come hours later
     if (run.checked.answersFailureOf(step)) delete parent.waitsForModels
-    const asked = { key: name.key, workflow: step.workflow, ...(step.connections && { connections: step.connections }), rests: { input: [...restsOf(input)], because: [...frame.because], ...run.seen(together(restsOf(input), frame.because)) } }
+    const words = Object.keys(step.with ?? {}).filter((field) => run.holdsAiText(step, frame, 'value', 'with', field))
+    const asked = { key: name.key, workflow: step.workflow, ...(step.connections && { connections: step.connections }), rests: { input: [...restsOf(input)], because: [...frame.because], ...run.seen(together(restsOf(input), frame.because)), ...(words.length > 0 && { words }) } }
     let runId: string
     if (isOther(step)) {
       const { pkg, ...other } = await otherFor(run, { ...step, kind: 'workflow', id: step.workflow })

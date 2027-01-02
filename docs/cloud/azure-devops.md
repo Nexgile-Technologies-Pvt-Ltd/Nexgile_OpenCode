@@ -176,6 +176,8 @@ policy that blocks, also when this person could pass by it: a pull request is th
   submodules whose address is one for SSH are read as well, when their repository is in this connection too.
 - **Your team's template.** The description of a pull request that Nexgile opens follows your team's template: `pull_request_template.md` in `.azuredevops`, `.vsts`, `docs` or the root of the repository, or the one for the
   target branch in `pull_request_template/branches`.
+- **Later work.** When the thread pushes again and reports, for example after a comment of a colleague, Nexgile adds the summary of that report to the description of the
+  pull request. A description that people wrote anew stays as it is.
 - **Why a job failed.** The card of a pull request names the failed jobs of its newest builds in Azure Pipelines, with a link to
   each, and **Show log** opens the lines around the failure. **Fix CI** gives the agent the same lines, and the agent can ask for more
   of a log. A job that may fail (`continueOnError`) is left out. Passwords, tokens and keys that Nexgile knows by their form are

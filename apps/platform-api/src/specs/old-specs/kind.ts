@@ -33,6 +33,7 @@ import { sentenceKeys, sha256 } from './differences.ts'
 import type { OldSpecsEnv } from './env.ts'
 import { deleteFindings, findingsOf, insertFindings, planOfJob, readFiles, writeFiles, type CodePlace, type FileRow, type FindingRow, type PlanRow } from './store.ts'
 import { Passages, textToCompare } from './texts.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 export const COMPARE_OLD_SPECS_KIND = 'compare_old_specs'
 const L = OLD_SPEC_LIMITS
@@ -70,7 +71,7 @@ async function todaysDocuments(tx: OrgTx, projectId: string): Promise<{ document
     from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and d.kind in ('feature', 'product', 'steering', 'system_design', 'requirements', 'bugfix', 'design')
       and s.deleted_at is null
-    order by array_position(array['feature', 'product', 'system_design', 'steering', 'requirements', 'bugfix', 'design'], d.kind), lower(d.title), d.id limit ${OLD_SPECS_DOCUMENTS}`
+    order by array_position(array['feature', 'product', 'system_design', 'steering', 'requirements', 'bugfix', 'design'], d.kind), ${nameOrder(tx, tx.fragment`d.title`)}, d.id limit ${OLD_SPECS_DOCUMENTS}`
   return { documents: rows.map(({ id, kind, title }) => ({ id, kind, title })), more: Math.max(0, (rows[0]?.total ?? 0) - rows.length) }
 }
 

@@ -1,0 +1,17 @@
+#!/bin/sh
+# The `nohup` of a workspace on a company's own Mac (MCH-11), first on PATH. The one of macOS takes the program out of the console of whoever signed in, and where nobody
+# did, as in a service of the system, it ends with "can't detach from console" and starts nothing. Agents and people start with it what has to go on in the background.
+[ "${1-}" = -- ] && shift
+if [ $# -eq 0 ]; then
+  echo 'usage: nohup [--] utility [arguments]' >&2
+  exit 127
+fi
+trap '' HUP
+if [ -t 1 ]; then
+  out=nohup.out
+  (: >> "$out") 2> /dev/null || out="$HOME/nohup.out"
+  echo "appending output to $out" >&2
+  exec >> "$out"
+fi
+[ -t 2 ] && exec 2>&1
+exec "$@"

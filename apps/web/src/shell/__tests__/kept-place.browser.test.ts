@@ -179,6 +179,55 @@ describe.skipIf(fixture.isMissing)('the place of a page', () => {
     })
   }, 60_000)
 
+  test('a reload before the list was there again, and one without a connection: the next one still finds what was open', async () => {
+    await fixture.open(async (page) => {
+      await page.evaluate((to) => (window as unknown as { go(path: string): void }).go(to), '/o/acme/specs/SHOP/grows')
+      const line = page.getByRole('button', { name: 'Late line' })
+      const isOpen = () => line.getAttribute('aria-expanded')
+      await line.click()
+      await page.getByRole('button', { name: 'More of most' }).click()
+      expect(await isOpen()).toBe('true')
+
+      // the answer with the list does not come, and the person reloads again
+      await page.evaluate(() => sessionStorage.setItem('hold', ''))
+      await page.reload()
+      await page.locator('#part li').first().waitFor()
+      expect(await line.count()).toBe(0)
+      await page.evaluate(() => sessionStorage.removeItem('hold'))
+      await page.reload()
+      await line.waitFor()
+      expect(await isOpen()).toBe('true')
+      expect(await page.locator('#most li').count()).toBe(40)
+
+      // no connection: the browser shows a page of its own, and the entry of its history has lost its name
+      await page.context().setOffline(true)
+      await page.reload().catch(() => {})
+      await page.context().setOffline(false)
+      await page.reload()
+      await line.waitFor()
+      expect(await isOpen()).toBe('true')
+      expect(await page.locator('#most li').count()).toBe(40)
+
+      // what the person closed stays closed
+      await line.click()
+      await page.reload()
+      await line.waitFor()
+      expect(await isOpen()).toBe('false')
+
+      // a visit by a link begins anew
+      await line.click()
+      await page.evaluate((to) => (window as unknown as { go(path: string): void }).go(to), LIST)
+      await page.evaluate((to) => (window as unknown as { go(path: string): void }).go(to), '/o/acme/specs/SHOP/grows')
+      await line.waitFor()
+      expect(await isOpen()).toBe('false')
+      const address = page.url()
+      await page.goto('about:blank')
+      await page.goto(address)
+      await line.waitFor()
+      expect(await isOpen()).toBe('false')
+    })
+  }, 60_000)
+
   test('places that another version of the app has kept in another form: the page begins anew, and does not stop', async () => {
     for (const values of [null, 7, { most: 'many', groups: 7, part: {} }, { groups: [7, null, [1]] }]) {
       await fixture.open(async (page) => {

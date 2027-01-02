@@ -20,6 +20,7 @@ import { databricksBytes } from '../stated.ts'
 import type { SimpleKind } from '../values.ts'
 import type { Words } from '../words.ts'
 import { afterSending, beforeAsking, endLater, keptFor, labelParts, looked, wokenUp } from './asked.ts'
+import { shapeOf, strangeAnswer, tooManyRows } from './shape.ts'
 import { Caller, LostAnswer, type Said } from './caller.ts'
 import { baseOf, byOAuth, trusting } from './service.ts'
 import { SaidNo, type Answer, type Sending, type TableAt, type Warehouse, WarehouseSession } from './session.ts'
@@ -361,18 +362,22 @@ export class Databricks implements Warehouse {
 
   /** Every row of the answer, with none missing. */
   private async taken(id: string, { manifest, result }: Statement, limit: number, into: RowsInto | undefined, signal: AbortSignal): Promise<Omit<Answer, 'used'>> {
-    const { schema, truncated, total_row_count: count = 0 } = manifest!
+    const { schema, truncated, total_row_count: count = 0 } = manifest ?? {}
+    if (!manifest || !schema) throw strangeAnswer(TITLE)
+    const columns = (schema.columns ?? []).map(columnOf)
+    const shaped = shapeOf(TITLE, columns)
     // an answer without a row can be said to have one part, in which nothing stands
-    const parts = count === 0 && !result?.data_array?.length ? 0 : (manifest!.total_chunk_count ?? 1)
+    const parts = count === 0 && !result?.data_array?.length ? 0 : (manifest.total_chunk_count ?? 1)
     // a limit cut it that was not the one of the rows
     if (truncated && count <= limit) throw tooLarge(into && MOST_BYTES)
     const rows = new Rows(limit, into)
     take: for (let at = 0; at < parts; at++) {
-      for (const row of await this.part(id, at, at === 0 ? result : undefined, signal)) if (!rows.add(row)) break take
+      for (const row of await this.part(id, at, at === 0 ? result : undefined, signal)) if (!rows.add(shaped(row))) break take
       await rows.room
     }
+    if (manifest.total_row_count !== undefined && rows.count > count) throw tooManyRows(TITLE, count)
     if (rows.count < Math.min(count, limit + 1)) throw lostPart()
-    return { columns: (schema.columns ?? []).map(columnOf), ...rows.answer }
+    return { columns, ...rows.answer }
   }
 
   private async part(id: string, at: number, first: Part | undefined, signal: AbortSignal): Promise<Row[]> {

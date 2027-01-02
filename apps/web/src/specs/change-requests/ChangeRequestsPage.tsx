@@ -218,7 +218,7 @@ function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProje
                 className={`min-h-8 py-1 px-3 text-label-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${filter.state === s ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
                 data-change-filter={s}
               >
-                {value ? t('specs.openPoints.filter.count', { state: t(FILTER_KEYS[s]), n: countOf(value.counts, s) }) : t(FILTER_KEYS[s])}
+                {value ? t('specs.openPoints.filter.count', { state: t(FILTER_KEYS[s]), n: formatNumber(countOf(value.counts, s)) }) : t(FILTER_KEYS[s])}
               </button>
             ))}
           </div>}

@@ -86,7 +86,7 @@ export class RemoteBrowsers {
     // nothing of the Runtime is in its environment
     const child = Bun.spawn([process.execPath, DRIVER], {
       cwd: dirname(DRIVER), stdin: 'pipe', stdout: 'pipe', stderr: 'ignore',
-      env: { PATH: process.env.PATH, HOME: home, TMPDIR: home, LANG: 'C.UTF-8', TZ: 'UTC', BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0', NEXGILE_BROWSER_LINE: wall.line, NEXGILE_BROWSER_FOLDER: home },
+      env: { PATH: process.env.PATH, HOME: home, TMPDIR: home, LANG: 'C.UTF-8', TZ: 'UTC', BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0', ...(process.env.SystemRoot && { SystemRoot: process.env.SystemRoot }), NEXGILE_BROWSER_LINE: wall.line, NEXGILE_BROWSER_FOLDER: home },
     })
     void wall.over.then(() => child.kill(9))
     void child.stdin.write(`${program}\n`)

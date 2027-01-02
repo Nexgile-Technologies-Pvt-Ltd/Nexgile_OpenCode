@@ -15,6 +15,7 @@ import { MAX_FEATURES_PER_PROJECT } from '@nexgile/spec-model/features'
 import { wordsStandIn } from '../../text-search/looked-for.ts'
 import { columnAt, differenceOf, rowKeyOf, type TableContent, type TableDifference } from './compare.ts'
 import { importsOf, type SameSince, type TableRow, textArray } from './store.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 const L = CONFIG_TABLE_LIMITS
 const DAY_MS = 24 * 3_600_000
@@ -142,7 +143,7 @@ export async function rulesNaming(tx: OrgTx, projectId: string, tableId: string,
       select d.id, d.title, d.name, d.markdown from spec_documents d
       where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'feature' and d.spec_id is null and d.deleted_at is null and d.retired_at is null
         and (d.id = any(${`{${ids.join(',')}}`}::uuid[]) or exists (select 1 from unnest(${textArray(names)}::text[]) n where position(n in d.markdown) > 0))
-      order by lower(d.title), d.id limit ${DOCUMENTS_AT_ONCE} offset ${offset}`
+      order by ${nameOrder(tx, tx.fragment`d.title`)}, d.id limit ${DOCUMENTS_AT_ONCE} offset ${offset}`
     for (const { markdown, ...document } of documents) {
       const rests = new Map([...Map.groupBy(resting.filter((r) => r.documentId === document.id), (r) => r.anchor)].map(([anchor, all]) => [anchor, all.map((r) => r.flag)]))
       for (const rule of rulesOfFlags(markdown, names, rests)) {

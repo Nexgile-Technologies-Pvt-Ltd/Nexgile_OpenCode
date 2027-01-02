@@ -67,10 +67,12 @@ export const DataAnswerLook = z.strictObject({
 export type DataAnswerLook = z.infer<typeof DataAnswerLook>
 
 const NumberText = z.string().max(1_000)
+/** The labels, or the names of the series, are the numbers of these: 1 is Monday, or January. A page writes the names, in the language of whoever reads. */
+const LineCycle = z.enum(['weekday', 'month_of_year', 'quarter_of_year'])
 export const DataAnswerCard = z.strictObject({
   version: z.literal(1), kind: z.enum(['number', 'rows', 'nothing']), question: Text, connection: z.string().max(200), value: NumberText.nullable(), unit: Text.nullable(), period: Text.nullable(), dataUntil: Text.nullable(), askedAt: Timestamp.nullable(),
   change: z.strictObject({ percent: z.number().nullable(), value: NumberText, label: Text }).nullable(),
-  points: z.strictObject({ labels: z.array(Text).max(DATA_PAGE_LIMITS.points), series: z.array(z.strictObject({ name: Text, values: z.array(NumberText.nullable()).max(DATA_PAGE_LIMITS.points) })).max(8), isCut: z.boolean() }).nullable(),
+  points: z.strictObject({ of: LineCycle.optional(), seriesOf: LineCycle.optional(), labels: z.array(Text).max(DATA_PAGE_LIMITS.points), series: z.array(z.strictObject({ name: Text, values: z.array(NumberText.nullable()).max(DATA_PAGE_LIMITS.points) })).max(8), isCut: z.boolean() }).nullable(),
   why: Text.nullable(), statement: z.string().max(DATA_LIMITS.statementChars).nullable(), tables: z.array(z.string().max(600)).max(200), bytes: z.number().min(0).nullable(), usd: z.number().min(0).nullable(),
   check: z.strictObject({ state: z.enum(['same', 'differs', 'none']), statement: z.string().max(DATA_LIMITS.statementChars).nullable(), value: NumberText.nullable(), how: Text.nullable(), because: Text.nullable(), /** The second way asked these, and the first one did not. */ sources: z.array(z.string().max(300)).max(20).optional() }),
   notes: z.array(z.strictObject({ id: Id.optional(), about: Text, note: Text, by: z.string().max(200).nullable(), entry: z.string().max(200).optional() })).max(20), asked: Id.nullable(), checked: Id.nullable(), look: DataAnswerLook.nullable(),

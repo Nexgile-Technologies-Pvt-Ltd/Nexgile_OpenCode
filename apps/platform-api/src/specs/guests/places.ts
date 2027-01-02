@@ -11,6 +11,7 @@ import { GUEST_LIMITS, type GuestDocumentDetail, type GuestPlace } from '@nexgil
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import type { SpecDocKind, SpecType } from '@nexgile/spec-model/types'
 import { isStarterText } from '../starter-text.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 export interface Placed {
   id: string
@@ -69,7 +70,7 @@ async function isWritten(tx: OrgTx, row: PlacedRow): Promise<boolean> {
 }
 
 /** Of rows with an order key, as the project's tree shows them; by name where two have the same. */
-const byPosition = (a: PlacedRow, b: PlacedRow): number => (a.position ?? '') < (b.position ?? '') ? -1 : (a.position ?? '') > (b.position ?? '') ? 1 : a.title.localeCompare(b.title) || a.id.localeCompare(b.id)
+const byPosition = (a: PlacedRow, b: PlacedRow): number => (a.position ?? '') < (b.position ?? '') ? -1 : (a.position ?? '') > (b.position ?? '') ? 1 : compareNames(a.title, b.title) || a.id.localeCompare(b.id)
 
 /**
  * The documents in the order of the project: each feature, the specs that change it, then the features under it; after them what stands
@@ -94,13 +95,13 @@ export function placed(rows: readonly PlacedRow[], changes: ReadonlyMap<string, 
   const specsIn = (order: ReadonlyArray<[string, PlacedRow[]]>, underId: string | null) => {
     for (const [specId, documents] of order) {
       specs.delete(specId)
-      for (const row of documents.toSorted((a, b) => readingOrder(a.kind) - readingOrder(b.kind) || a.title.localeCompare(b.title))) out.push({ row, underId })
+      for (const row of documents.toSorted((a, b) => readingOrder(a.kind) - readingOrder(b.kind) || compareNames(a.title, b.title))) out.push({ row, underId })
     }
   }
   const walk = (parent: string | null) => {
     for (const row of (under.get(parent) ?? []).toSorted(byPosition)) {
       out.push({ row, underId: parent })
-      specsIn([...specs].filter(([specId]) => changes.get(specId)?.includes(row.id)).toSorted(([, a], [, b]) => a[0]!.specTitle!.localeCompare(b[0]!.specTitle!)), row.id)
+      specsIn([...specs].filter(([specId]) => changes.get(specId)?.includes(row.id)).toSorted(([, a], [, b]) => compareNames(a[0].specTitle, b[0].specTitle)), row.id)
       walk(row.id)
     }
   }

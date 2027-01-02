@@ -32,6 +32,7 @@ import { mappingOf } from '../../trackers/mappings.ts'
 import { trackersOf } from '../../trackers/store.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { writtenDay } from './source-words.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 /** Files of a project that are looked at; the newest of more are left to the search. */
 const FILES_LOOKED_AT = 5_000
@@ -146,7 +147,7 @@ export async function filesOf(tx: OrgTx, who: { userId: string; projectId: strin
           told: { ...marks(r.id), date: day },
         }
       })
-      .sort((a, b) => compareSources(a.told, b.told) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+      .sort((a, b) => compareSources(a.told, b.told) || compareNames(a.name, b.name))
   })
 }
 

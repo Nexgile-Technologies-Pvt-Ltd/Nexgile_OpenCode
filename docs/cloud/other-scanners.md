@@ -7,7 +7,7 @@ The switch is `cloud.findings`, off by default ([kill-switches.md](../runbooks/k
 
 ## Connect a scanner
 
-An Owner or an Admin opens **Security** in Cowork, then **Scanners**, and presses **Connect a scanner**.
+An Owner or an Admin opens **Cowork**, **Overviews**, **Security**, then **Scanners**, and presses **Connect a scanner**.
 
 | Scanner | What it asks for | What is read |
 | --- | --- | --- |

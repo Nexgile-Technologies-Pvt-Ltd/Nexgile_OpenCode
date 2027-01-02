@@ -8,15 +8,16 @@ import { getArea, MOST_RUN_FILES, ROWS_BY, RUN_FILE_STATES, type RunFileOwner, t
 import { CSV_LANGUAGES, CSV_SEPARATORS } from '@nexgile/agent-runtime/usage'
 import { z } from 'zod'
 import { actorOf, type Caller } from '../http/caller.ts'
-import { download } from '../http/downloads.ts'
+import { download, downloadAhead } from '../http/downloads.ts'
 import { HttpError } from '../http/errors.ts'
 import { Id, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { type AskedFile, askedFile } from '../run-files-part.ts'
 import { checkColumns, checkSort, type Column, COLUMN_IDS, ORDERS, SORTS } from '../runs/columns.ts'
-import { FILE_FORMATS, fileColumns } from '../runs/file-lines.ts'
+import { FILE_FORMATS, fileColumns, OF_PEOPLE } from '../runs/file-lines.ts'
 import { FINDER, SentFilter } from '../runs/finder.ts'
 import { drawnRecords } from '../runs/drawn-records.ts'
+import { checkNotOfOne, isCountedByPerson } from '../runs/of-one-person.ts'
 import type { Runtime } from '../runtime.ts'
 import { asking } from './find-runs.ts'
 import { type RowReader, rowReaderOf, rowsOf, RunRow, wordsFor } from './run-rows.ts'
@@ -66,6 +67,8 @@ async function readyFile(runtime: Runtime, area: string, caller: Caller, file: s
   if (!found) throw noSuchFile()
   if (found.state !== 'done') throw new HttpError('conflict', found.state === 'failed' ? 'This file could not be made. Ask for it again.' : 'This file is not ready yet.', { reason: found.state === 'failed' ? 'failed' : 'not_ready' })
   const asked = askedFile(found.asked)
+  // somebody can have switched it off since then
+  if (asked.namesPeople && asked.form.columns.some((column) => OF_PEOPLE.includes(column)) && !isCountedByPerson(runtime, area)) throw new HttpError('forbidden', 'This file says who started the runs, and the area does not say any more what one person has used. Make it again: then it names nobody.', { reason: 'people' })
   if (!maySee(rowReaderOf(caller, area), asked.reader)) throw new HttpError('forbidden', 'You see less of this area now than when you asked for this file. Make it again.', { reason: 'rights_changed' })
   return { found, asked }
 }
@@ -130,10 +133,12 @@ export const runFileRoutes = [
     async handle({ runtime, area, caller, body: { filter, rows: by, sort, order, columns, format, language, separator, lot: wanted } }) {
       checkSort(caller, area, sort)
       checkColumns(caller, area, by, columns.map((id) => ({ id })), 'columns')
-      const { finder, timeZone, now } = await runtime.store.inArea(area, (tx) => asking(tx, { runtime, caller, area, query: z.object(FINDER).parse(filter) }), 'run_files.asking')
+      const query = z.object(FINDER).parse(filter)
+      checkNotOfOne(runtime, area, caller, query, 'file')
+      const { finder, timeZone, now } = await runtime.store.inArea(area, (tx) => asking(tx, { runtime, caller, area, query }), 'run_files.asking')
       const asked: AskedFile = {
         rows: { by, sort, isRising: order === 'asc', finder, until: now }, reader: rowReaderOf(caller, area),
-        form: { columns: columns as Column[], format, language: format === 'csv' ? language : null, separator: format === 'csv' ? separator : null, timeZone }, name: `${wanted ? 'drawn-' : ''}${nameOf(by, format, now, timeZone)}`, filter,
+        form: { columns: columns as Column[], format, language: format === 'csv' ? language : null, separator: format === 'csv' ? separator : null, timeZone }, name: `${wanted ? 'drawn-' : ''}${nameOf(by, format, now, timeZone)}`, filter, namesPeople: isCountedByPerson(runtime, area),
       }
       const lot = wanted ? { count: wanted.count, word: wanted.word ?? wordForLot() } : undefined
       // what somebody has typed into the search can be the name of a person, and nothing goes out of the record again
@@ -228,7 +233,7 @@ export const runFileRoutes = [
         area: { id: area, name }, by: asked.rows.by, filter: asked.filter ?? null, timeZone: asked.form.timeZone, lot, drawn: rows.length, askedAt: found.askedAt, at: runtime.clock.now(), person: caller.kind === 'person' ? caller.name : null, language, separator, rows,
         list: { name: asked.name, texts: () => runtime.runFiles.bytesOf(area, found) }, recordOf: (run) => recordOf({ runtime, requestId, area, caller }, run, 'run_files.records'), nameOf: fileOfRun,
       })
-      return new Response(download(archive), { headers: { 'content-type': 'application/zip', 'content-disposition': `attachment; filename="${asked.name.replace(/\.\w+$/, '')}-records.zip"` } })
+      return new Response(await downloadAhead(archive), { headers: { 'content-type': 'application/zip', 'content-disposition': `attachment; filename="${asked.name.replace(/\.\w+$/, '')}-records.zip"` } })
     },
   }),
   route({

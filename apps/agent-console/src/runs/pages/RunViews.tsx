@@ -11,6 +11,7 @@ import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Menu } from '../../ui/Menu.tsx'
 import { Notice } from '../../ui/Notice.tsx'
+import { useOpensLater } from '../../ui/opens-later.ts'
 import { visible } from '../../ui/outside.ts'
 import { Asking, ReasonDialog, type Failure } from '../../ui/ReasonDialog.tsx'
 import { useSaw } from '../../ui/use-saw.ts'
@@ -61,11 +62,12 @@ export function RunViews({ area, views, chosen, isChanged: isArranged, filter, l
       {!view.owner.isMe && ` (${visible(view.owner.name)})`}
     </option>
   )
+  const opens = useOpensLater<void>(() => setKeeping(true))
   /** From the menu, which closes: the focus stands on its button, and comes back to it when what it opens is closed. */
   const save = (what: 'view' | WantedFile, close: () => void) => ({ currentTarget }: MouseEvent<HTMLElement>): void => {
     close()
     currentTarget.closest('details')?.querySelector('summary')?.focus()
-    if (what === 'view') setKeeping(true)
+    if (what === 'view') opens.press()
     else onFile(what)
   }
   return (

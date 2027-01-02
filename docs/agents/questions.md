@@ -44,9 +44,9 @@ fields:
 
 | `agents_may` | An answer may |
 | --- | --- |
-| `show` | show its values |
+| `show` | show its values, and give the average of a number: a list price has one |
 | `group` | have one line for each of its values: "by region" |
-| `add_up` | add its values up, and give their average. Only for numbers, and only when a sum means something: a list price has none |
+| `add_up` | add its values up. Only for numbers, and only when a sum means something: a list price has none. Without `show` beside it there are a sum and an average, and nobody sees a single value |
 | `join` | bring this table and another one together by it, along a [link](package-format.md#links) of the map |
 | `never` | nothing. No question ever touches it, in no form and under no other name |
 
@@ -111,6 +111,7 @@ fields:
 | `sum(paid) - sum(net_amount)`, both of the same table | the tax |
 | `sum(paid) + sum(net_amount)`, and `+`, `-`, `/` or a comparison of two such amounts of different tables | nothing. It is refused, and the sentence says which one has the tax in it, which one has not, and what there is of one kind |
 | `sum(paid) + sum(shipping)`, when nobody has said it of `shipping` | the sum, and the answer says that it can be wrong by the tax |
+| `100 * sum(paid) / sum(net_amount) over ()` | nothing, for the same reason. The average of the months, a sum that grows and the middle one are what their amounts are |
 | `sum(net_amount) * 1.19` | the product. Nobody knows here whether 1.19 is a tax, so nothing is said about it. A number of the company says it with a `tax` of its own |
 
 - Every answer says below its numbers which of them are without the tax and which have it in them. An agent reads it beside each column and each number before it writes a query.
@@ -163,7 +164,7 @@ known: { from: 2025-01-01, to: 2025-12-31, is: "4812330.10" }
 | Function | It gives |
 | --- | --- |
 | `sum(net_amount)` | all values added up. The column needs `add_up`. Of no row it is 0 |
-| `average(net_amount)` | the sum divided by the number of rows that have a value. The column needs `add_up` |
+| `average(net_amount)` | the sum divided by the number of rows that have a value. The column needs `show` or `add_up`: a list price has no sum, and it has an average. A key has neither |
 | `min(…)`, `max(…)` | the smallest and the largest number |
 | `count()` | how many rows there are |
 | `count(shipped_day <= promised_day)` | how many rows fit the condition |
@@ -294,7 +295,9 @@ FROM customer GROUP BY region
 - **A customer number is not a customer.** Where the map says that one customer can have two numbers, `count(DISTINCT order.customer_no)` counts such a customer twice, and the answer says "Counted by" that field. Join the thing and count its own key: `count(DISTINCT customer.account_no)`.
 - **Amounts of one currency are not all amounts.** `sum(net_amount)` with `WHERE currency = 'EUR'` leaves out every order in dollars, and the answer says "Only amounts in EUR count here". When a number of the company adds the same amounts up and changes them (`rates`), the sentence names it: take that one.
 - **Names of another system for the same ones.** The CRM calls its regions "North" and "South", the list of sales offices calls them "Nord" and "Süd". An answer grouped by one of the two says where its names come from, and which column has others for the same ones. Take the column whose names the question uses.
-- **A code that nobody explained.** `LOEKZ` is `X` for customers who were deleted, and the map does not say so. An answer that counts customers and looks at no such column says "Nobody has explained" it, with its title. Look at its values, and leave out what certainly does not belong to the question. Say it in the `description` of the column, such as "X: the customer was deleted", and no answer mentions it any more. It is said of the rows inside of `EXISTS` too: whoever has an open job is found by a cancelled one as well.
+- **A code that nobody explained.** `LOEKZ` is `X` for customers who were deleted, and the map does not say so. An answer that counts customers and looks at no such column says "Nobody has explained" it, with its title. Look at its values, and leave out what certainly does not belong to the question. Say it in the `description` of the column, such as "X: the customer was deleted", and every answer knows it. It is said of the rows inside of `EXISTS` too: whoever has an open job is found by a cancelled one as well.
+- **An explanation that nobody looked at.** The map says of `state`: "void: entered by mistake, it does not count", and `count(*)` takes the void ones too, or a number of the company does that somebody approved before. The answer repeats what the map says and adds "Nothing here looks at that, and every row counts", with how many of these rows have each value. Write `WHERE state <> 'void'`, or put it into the `where` of the number. When all rows are meant, say so in the `description` of the number with the name of the column, such as "All jobs, whatever their state is". An explanation that takes no row away, such as "10: web, 20: shop", is never repeated, and neither is one of which most numbers of the table say it already.
+- **A value that the question forgets.** The map says of `status`: "AN: an offer, no contract yet. ST: cancelled, the machine never went out", and `WHERE status <> 'AN'` keeps the cancelled ones. The answer repeats what the map says of `ST` and adds "Such rows count here too", with how many they are. Write `WHERE status NOT IN ('AN', 'ST')`. The other way round, `WHERE kind = 'R'` leaves out the credit notes, of which the map says "its amount is taken off": a sum then stands there with "Such rows are left out here, and nothing is taken off for them". Take them off, as in `sum(net) FILTER (WHERE kind = 'R') - sum(net) FILTER (WHERE kind = 'G')`. This is read from descriptions that name each value with a colon, a dash or an equals sign, or with "is" or "means", and it is silent about a value that the question names itself.
 - **A day that says what is over.** The map explains that `disposed_on` is the day on which a machine was sold, and `count(*)` takes the sold ones too. An answer that names no time and does not look there says that this day "says which ones are gone or over, and they count here too". Write `WHERE disposed_on IS NULL` when those that are still there are meant.
 - **An amount without a currency, beside a column that has one.** A system that keeps whole cents writes `12900` in `net_ct` and `CHF` in `currency`. A whole number has no currency in the map, so `sum(net_ct)` adds francs to euros. The answer says that the amount "is added up as it stands, whatever currency" that column names. The lines of an invoice have the currency of their invoice, and an answer that adds up lines says it of them too. Look which currencies there are, and change each amount with its rate inside of the sum, as in `sum(net_ct * rate)`, or take one currency. An answer that looks at the currency, or that takes an exchange rate, says nothing. Neither does one whose amounts are all in the same currency: the source is asked for that beside the question, and only when it gives no answer does the sentence stay.
 - **A kind that the question names.** "How many repairs?" counted over all jobs is wrong when a job can be an inspection too. In the map stands only a column "Kind". In Ask the source itself is asked what stands there ([Ask](../cloud/company-map-ask.md)). Say it in the map, with `value_words` or in the `description`, and every answer knows it.
@@ -426,12 +429,12 @@ group by 1 order by 1
 | In a query | What it does |
 | --- | --- |
 | `turnover` | a number of the map with its formula and its condition. The query can only take fewer of its rows |
-| `sum`, `avg`, `min`, `max`, `count`, `count(distinct …)` | over the rows. `sum` and `avg` need `add_up` |
+| `sum`, `avg`, `min`, `max`, `count`, `count(distinct …)` | over the rows. `sum` needs `add_up`, and `avg` needs `show` or `add_up` |
 | `region = 'DACH'` | the values that this word stands for. A word that the column can never have is refused, and those that it can have are named |
 | `during('last month')`, `during(shipped_day, 'this year', 'last year')` | the days that the program works out from today, in the time zone of the table. One or several times |
 | `during(shipped_day, 'last 90 days')`, `during(shipped_day, 'last 90 days to date')` | the 90 whole days that end yesterday, and the 90 days that end with today |
 | `date_trunc('month', order_day)`, also with day, week, quarter and year | a group for each month. A week begins on Monday |
-| `year(…)`, `quarter(…)`, `month(…)`, `day(…)`, `weekday(…)` | a group for each of these numbers: every January together |
+| `weekday(…)`, `month(…)`, `quarter(…)`, `day(…)`, `year(…)` | a group for each of these numbers: all Mondays together, every January together. See [days of the week](#days-of-the-week-and-months-of-every-year) |
 | `days_between(opened, closed)` | whole days |
 | `hours_between(opened, closed)`, `minutes_between(opened, closed)` | of two columns with a time. An hour and a half is 1.5 |
 | `case when … then 'small' else 'large' end` | groups of your own, with fixed texts |
@@ -444,7 +447,7 @@ What always holds is put in by the program, and nobody can take it out: the rows
 
 What is refused, each time with a sentence that says what to write instead:
 
-- everything but one `SELECT`: two of them, one inside of another, `with`, `union`, a function over a window, and every word that changes something;
+- everything but one `SELECT`: two of them, `union`, one inside of another but for [what is worked out of its lines](#out-of-the-lines-of-an-answer), and every word that changes something;
 - a table, a column or a function that is not in the map, and a column that is `never`, also in a condition, in an order, through `*`, or under another name;
 - a join that is no link of the map, and one by which a row would count several times in a sum. A price of the other table
   beside a value of the row, `sum(line.pieces * part.price)`, belongs to that row and is worked out, and so do the days between the two,
@@ -453,6 +456,53 @@ What is refused, each time with a sentence that says what to write instead:
 - a sum of a column without `add_up`, and a sum over several currencies;
 - a table of which the person sees no row;
 - a number, a group or a condition of a value that the [database hides from the connection](databases.md#what-the-database-hides-from-the-login). Its sum would be a plain 0, and nobody would notice.
+
+### Out of the lines of an answer
+
+Some numbers are made of the lines of an answer, and not of the rows of a table: the share that each region has of everything, a sum that grows from month to month, the average month. The databases are
+asked for the lines as for every other question, and a program works out the rest with exact numbers. So it is the same over one table, over several systems, and in every kind of database.
+
+```sql
+select region, turnover, 100 * turnover / sum(turnover) over () as share from order group by region
+select date_trunc('month', order_day) as month, sum(turnover) over (order by month) as so_far from order group by 1
+select avg(turnover) from (select date_trunc('month', order_day) as month, turnover from order group by 1)
+select sum(share) from (select customer, 100 * turnover / sum(turnover) over () as share from order group by customer order by share desc limit 10)
+select median(net_amount) from order
+select max(turnover) from (select order_no, turnover from order group by order_no)
+```
+
+| In a query | What it does |
+| --- | --- |
+| `sum(x) over ()`, also `avg`, `min`, `max`, `count` and `median` | beside each line what comes out of all of them |
+| `… over (partition by region)` | out of the lines with the same region alone |
+| `… over (order by month)` | out of the lines up to this one. Lines with the same month count together |
+| `select avg(x) from (select …)`, or `with lines as (select …) select avg(x) from lines` | one number out of all lines. A `limit` inside takes the first ones of its order |
+| `median(x)`, `percentile_cont(0.5) within group (order by x)` | the middle one, or the average of the two in the middle. Alone it goes over the rows |
+
+- **All lines, or none.** When there are more lines than the read lets through, there is no number: an average of a part would be a wrong one. The answer then says to take a shorter time or larger groups.
+- **What may not be added up is not added up here either**: averages, the customers of two months, amounts in several currencies. Shares of all lines may be: together they are 100 %.
+- **A month without an order has no line**, so it is in no average. The answer names the months that are missing.
+- The answer says what its number is made of: "Worked out of 12 lines, one for each "month"."
+- **The largest order** is one number out of all orders, so the key of the order may stand inside also where it may only be shown. `select turnover from order order by turnover desc limit 1` would be the turnover of all orders
+  together, so it is refused with the way to write it. In the cloud product one number can come out of up to 50,000 lines, in an agent out of as many as its read lets through.
+- Other functions over a window, such as `row_number`, `rank` and `lag`, are refused. For the first ones, sort and take `limit`. For a change, ask for both times in one line: `turnover filter (where during('this year'))`.
+
+### Days of the week, and months of every year
+
+"On which day of the week do we sell the most?" puts all Mondays together, and "which month is the strongest, over all years?" every December:
+
+```sql
+select weekday(order_day), turnover from order group by 1 order by 1
+select month(order_day), sum(net_amount) from order group by 1
+select turnover from order where weekday(order_day) in (6, 7)
+select weekday(), turnover where during('2026') group by 1
+```
+
+- **Monday is 1 and Sunday is 7**, in every kind of database. They count differently among themselves: in one of them Sunday is 0, in another one 1. So `dow` and `dayofweek` are refused in a condition, with the number to write.
+- **People read names**: a list, a chart and a sentence say "Monday" and "January" in the language of the reader, and a program gets the number.
+- **A number of the company** has days of its own, so the function stands without a column: `weekday()`, `month()`, `quarter()`, `day()`.
+- A comparison with the time before, such as growth against the month before, has no meaning for all Januaries together and is refused.
+- `to_char(order_day, 'Day')`, `dayname(order_day)` and `monthname(order_day)` are understood as the same groups.
 
 ### A year that does not begin in January
 

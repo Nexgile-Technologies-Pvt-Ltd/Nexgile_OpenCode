@@ -40,6 +40,7 @@ Every guide for the cloud product — platform-api and the web app — in one pl
 - [Talk with the agent](talk-with-the-agent.md)
 - [Share one chat, to read or to work in](share-a-chat.md)
 - [Move a chat between the computer and the cloud](move-a-chat.md)
+- [Let a chat in the cloud use a folder of your own computer](../desktop/share-a-folder.md)
 - [Look back at a chat](look-back.md)
 - [Tidy the memory](tidy-memory.md)
 - [Dictation](dictation.md)

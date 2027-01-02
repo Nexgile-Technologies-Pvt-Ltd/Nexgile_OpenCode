@@ -43,6 +43,25 @@ describe('what a message says', () => {
     }
   })
 
+  test('whoever works for several organisations reads which one it is, of one thing and of many, and never where no name may stand', () => {
+    const several = { ...ctx, hasSeveralPlaces: true }
+    for (const type of withKind) {
+      const one: PushItem = { type, kind: notificationTypeSpec(type).push!, payload: SAMPLE_PAYLOADS[type] }
+      for (const [group, items] of [['x', [one]], ['x', [one, one, one]], [QUIET_GROUP, [one, one]]] as const) {
+        const line = pushWords(group, items, 'line', several)
+        expect(`${type} ${items.length} ${group}: ${line.title} | ${line.body}`).toContain('Acme GmbH')
+        expect(pushWords(group, items, 'waits', several)).toEqual(pushWords(group, items, 'waits', ctx))
+        expect(pushWords(group, items, 'line', { ...several, personal: true })).toEqual(pushWords(group, items, 'line', { ...ctx, personal: true }))
+      }
+    }
+    const asked = (orgName: string, title: string) => pushWords(waitGroup(WS, 't-1'), [item('thread.needs_you', { title })], 'line', { ...several, orgName }, { id: 'w', isQuestion: true, text: 'Which port?', suggestions: [] })
+    expect(asked('Acme GmbH', 'Prices of Miller')).toMatchObject({ title: 'Which port?', body: 'Prices of Miller · Acme GmbH' })
+    // two long names: both are still there
+    const long = asked('B'.repeat(200), 'a'.repeat(200)).body
+    expect([...long].length).toBeLessThanOrEqual(240)
+    expect(long).toMatch(/^a{150,}… · B{50,}…$/)
+  })
+
   test('a question: its first words without the marks of the text, cut at a whole letter', () => {
     const say = (text: string) => pushWords(waitGroup(WS, 't-1'), [item('thread.needs_you')], 'line', ctx, { id: 'w', isQuestion: true, text, suggestions: ['No', 'Yes'] })
     expect(say('## **Which** `port`?\n\nTell me.')).toMatchObject({ title: 'Which port? Tell me.', body: 'Prices of Miller', answers: ['No', 'Yes'] })

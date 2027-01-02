@@ -14,6 +14,7 @@ import type { FinishItemStatus } from '@nexgile/spec-model/spec-finish'
 import { compareRuleChanges, RULE_CHANGE_VERDICTS, worstVerdict, type RuleChangeVerdict } from '@nexgile/spec-model/spec-overlaps'
 import { uuidArray } from '../work-items/rules.ts'
 import { ofToday } from '../past-work/today.ts'
+import { compareNames, nameOrder } from '../../text-search/name-order.ts'
 
 const NAMED = OVERLAP_LIMITS.named
 
@@ -91,7 +92,7 @@ async function sharedRules(tx: OrgTx, specId: string, otherId: string | null): P
     join change c on c.rule_id = pair.rule_id and c.spec_id in (pair.other_id, ${specId})
     join feature_rules r on r.org_id = ${tx.orgId} and r.id = pair.rule_id
     join spec_documents d on d.org_id = r.org_id and d.id = r.document_id and d.deleted_at is null
-    order by lower(d.title), r.position, r.id, c.created_at, c.id`
+    order by ${nameOrder(tx, tx.fragment`d.title`)}, r.position, r.id, c.created_at, c.id`
 }
 
 /** Which wordings of the shared rules an agreement is for: ids, actions and words, whatever their order, spaces and case. */
@@ -116,7 +117,7 @@ export async function sharedWith(tx: OrgTx, specId: string, otherId: string | nu
   const rules = Map.groupBy(await sharedRules(tx, specId, otherId), (r) => r.otherId)
   const features = await tx.named('specs.overlaps.features')<{ otherId: string; count: number; named: Array<{ name: string; title: string }> }>`
     select o.spec_id as "otherId", count(*)::int as count,
-           jsonb_agg(jsonb_build_object('name', d.name, 'title', d.title) order by lower(d.title), d.id) as named
+           jsonb_agg(jsonb_build_object('name', d.name, 'title', d.title) order by ${nameOrder(tx, tx.fragment`d.title`)}, d.id) as named
     from spec_feature_links m
     join spec_feature_links o on o.org_id = m.org_id and o.document_id = m.document_id and o.spec_id <> m.spec_id
     join spec_documents d on d.org_id = m.org_id and d.id = m.document_id and d.deleted_at is null and d.kind = 'feature'
@@ -233,5 +234,5 @@ export async function overlapsOf(tx: OrgTx, spec: { id: string; projectId: strin
         },
       ]
     })
-    .sort((a, b) => rank(a) - rank(b) || (a.other?.title ?? '').localeCompare(b.other?.title ?? '') || a.id.localeCompare(b.id))
+    .sort((a, b) => rank(a) - rank(b) || compareNames(a.other?.title, b.other?.title) || a.id.localeCompare(b.id))
 }

@@ -13,7 +13,7 @@ import type { AccountReport, Around } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import type { Said } from '../warehouse/caller.ts'
 import { SaidNo } from '../warehouse/session.ts'
-import { ALWAYS, type App, type AppField, type AppObject, type AppTable, type Cell, type Comparison, hasForm, NEVER, strangeCell, type Sums, type Test, toldOf, type Wanted, wordedBy } from './app.ts'
+import { ALWAYS, type App, type AppField, type AppObject, type AppTable, type Cell, type Comparison, eachOnce, givenIn, hasForm, NEVER, strangeCell, type Sums, type Test, toldOf, type Wanted, wordedBy } from './app.ts'
 import { Client, type ClientOptions, queryOf } from './client.ts'
 import { MOST_FIELDS, type ODataField, type ODataService, type ODataSet, readMetadata, TooManyFields } from './odata-metadata.ts'
 import { isService, serviceName } from './service-path.ts'
@@ -189,7 +189,7 @@ export class Sap implements App {
       const filter = behind === null ? where : where === null ? behind : `${where} and ${behind}`
       const { body } = await this.client.get(this.address(`${path}/${set.name}`, { $filter: filter ?? undefined, $select: wanted.map(({ name }) => name).join(','), $orderby: order || undefined, ...(set.canPage && { $top: asked, $skip: !isSeeking && given > 0 ? given : undefined }) }), signal, { accept: accepted(isNew), ...(isNew && { prefer: `odata.maxpagesize=${PAGE}` }) })
       const { rows, hasMore } = answerOf(body, isNew, set.name)
-      const cells = rows.map((row) => wanted.map((field) => cellOf(field, toldOf(row, field.name), isNew)))
+      const cells = rows.map((row) => wanted.map((field) => cellOf(field, givenIn(TITLE, set.name, row, field.name), isNew)))
       if (isSorted && cells.length > 0) {
         const key = JSON.stringify(keys.map((field) => cells[0]![wanted.indexOf(field)] ?? null))
         // the same page again and again would never end
@@ -220,7 +220,8 @@ export class Sap implements App {
     const { rows, hasMore } = answerOf(body, true, set.name)
     if (hasMore) return null
     if (rows.some((row) => !of.every((_, at) => Object.hasOwn(row, `nx${at}`)))) throw refused('bad_answer', `SAP gave groups of "${set.name}" without the sums that it was asked for.`)
-    return rows.map((row) => [...by.map((field) => cellOf(field as SapField, toldOf(row, field.name), true)), ...of.map((one, at) => ('field' in one && one.how !== 'filled' ? cellOf(one.field as SapField, toldOf(row, `nx${at}`), true) : String(toldOf(row, `nx${at}`))))])
+    eachOnce(TITLE, set.name, rows, names)
+    return rows.map((row) => [...by.map((field) => cellOf(field as SapField, givenIn(TITLE, set.name, row, field.name), true)), ...of.map((one, at) => ('field' in one && one.how !== 'filled' ? cellOf(one.field as SapField, toldOf(row, `nx${at}`), true) : String(toldOf(row, `nx${at}`))))])
   }
 
   private address(path: string, query: Record<string, string | number | undefined>): string {

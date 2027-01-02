@@ -124,14 +124,14 @@ describe('/api/v1/openapi.json', () => {
     expect(unknown).toBeInstanceOf(HttpError)
     expect({ code: unknown.code, reason: unknown.more.reason }).toEqual({ code: 'bad_request', reason: 'no_such_group' })
     expect(unknown.message).toStartWith('There is no group "rums". These are there: a2a, ')
-    expect((await wrong('version=2.0&groups=approvals')).message).toBe('"approvals": for these routes a person signs in in a browser, so they are not in this file.')
+    expect((await wrong('version=2.0&groups=questions')).message).toBe('"questions": for these routes a person signs in in a browser, so they are not in this file.')
     expect((await wrong(`groups=${Array.from({ length: 400 }, (_, at) => `g${at}`).join()}`)).message.length).toBeLessThan(2_500)
     for (const search of ['version=3.2', 'version=3', 'for=me', 'words=all', `groups=${'a'.repeat(2_001)}`]) expect(ROUTE.query!.safeParse(Object.fromEntries(new URLSearchParams(search))).success).toBe(false)
   })
 
   test('costs much once, and little after that', async () => {
-    // in 2.0 nobody asks for the approvals: only a person decides them
-    const wanted: Array<[ApiFileVersion, string]> = [['3.1', 'runs,files,approvals'], ['3.0', 'runs,conversations'], ['2.0', 'runs,files']]
+    // in 2.0 nobody asks for the questions: only a person answers them
+    const wanted: Array<[ApiFileVersion, string]> = [['3.1', 'runs,files,questions'], ['3.0', 'runs,conversations'], ['2.0', 'runs,files']]
     for (const [version] of wanted) await asked(`version=${version}`)
     const from = performance.now()
     for (let round = 0; round < 50; round++) await asked(`version=${wanted[round % 3]![0]}&groups=${wanted[round % 3]![1]}`)

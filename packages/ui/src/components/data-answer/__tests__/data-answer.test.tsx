@@ -73,6 +73,11 @@ describe('the chart', () => {
 
 describe('the card', () => {
   const html = (card: AnswerCard, more: object = {}) => renderToStaticMarkup(<DataAnswerCard card={card} {...more} />)
+  it('calls a day of the week by its name', () => {
+    // the chart is drawn only where it has a width; the time of the card stands there at once
+    const card: AnswerCard = { ...made(), period: '1', points: points(['1', '7'], ['3180', '12']) }
+    expect([card, { ...card, points: { ...card.points!, of: 'weekday' as const } }].map((one) => /data-answer-time="">(\w+)/.exec(html(one))![1])).toEqual(['1', 'Monday'])
+  })
   it('marks the day on which a number began to mean something else, in each kind of chart, with the sentence below it and at its number', () => {
     // without a browser nothing is as wide as a chart: the sentence stands there all the same
     const text = 'The number changed on 1 January'

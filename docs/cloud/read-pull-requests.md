@@ -8,7 +8,7 @@ The switch is `cloud.pull_request_page`, off by default ([kill-switches.md](../r
 
 ## The list
 
-It stands under **Cowork**, **Pull requests**. It holds every open pull request of the connected repositories, with its repository, who opened it, its checks, its review and its size.
+It stands under **Cowork**, **Overviews**, **Pull requests**. It holds every open pull request of the connected repositories, with its repository, who opened it, its checks, its review and its size.
 
 | View | What it shows |
 | --- | --- |

@@ -31,7 +31,8 @@ describe('checked out by somebody else', () => {
     const [library, file] = [await contracts(), await lies('Loan.txt')]
     await w.notShown('undo-check-out', { library, file }, /Nobody has "Loan\.txt" checked out/)
     await w.tell('check_out', { in: 'Finance/Contracts', path: 'Loan.txt', by: 'adam' })
-    for (const action of ['check-out-file', 'check-in-file', 'undo-check-out']) await w.refused(action, { library, file }, new RegExp(`checked out by ${ADAM}`))
+    // it can be checked out again once they are done, and then there is nothing of ours to check in
+    for (const [action, code] of [['check-out-file', 'in_use'], ['check-in-file', 'bad_input'], ['undo-check-out', 'bad_input']] as const) await w.refused(action, { library, file }, new RegExp(`checked out by ${ADAM}`), code)
   })
 })
 

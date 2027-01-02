@@ -3,6 +3,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { readMark } from '@nexgile/agent-spec/ai-mark'
 import { documentTree, parseSpecMarkdown, type TreeBlock } from '@nexgile/spec-editor'
 import type { DesignBlock } from '@nexgile/spec-model/design-blocks'
 import type { DocFileJob } from '../content.ts'
@@ -59,6 +60,22 @@ describe('the process', () => {
       expect((await pdfFile(await Bun.file(join(folder, 'out')).bytes())).text).toContain('world')
       await write('# Hello\n\nสวัสดี')
       expect(await runMaker<unknown>(folder, 'make')).toEqual({ refused: 'no_font' })
+    }))
+
+  test('a file with words of an agent says so in its properties, which change nothing of what a person reads; any other says nothing', () =>
+    inMakerFolder(async (folder) => {
+      await Bun.write(join(folder, 'd0.json'), JSON.stringify({ text: { markdown: '# Hello\n\nworld' }, changes: null, comments: [], pictures: {}, links: {}, videos: [] }))
+      for (const format of ['docx', 'pdf'] as const) {
+        const texts: unknown[] = []
+        for (const hasAiWords of [false, true]) {
+          await Bun.write(join(folder, 'job.json'), JSON.stringify({ ...job(), format, head: { ...job().head, ...(hasAiWords && { hasAiWords }) } }))
+          expect(await runMaker<unknown>(folder, 'make')).toEqual({ ok: { headings: 1, comments: 0 } })
+          const bytes = await Bun.file(join(folder, 'out')).bytes()
+          expect([format, readMark(bytes)]).toEqual([format, hasAiWords ? { share: 'part', file: null } : null])
+          texts.push(format === 'pdf' ? (await pdfFile(bytes)).text : wordFile(bytes).text)
+        }
+        expect(texts[1]).toEqual(texts[0])
+      }
     }))
 
   test('takes the first of the shorter files that is one page, and the last where none is', () =>

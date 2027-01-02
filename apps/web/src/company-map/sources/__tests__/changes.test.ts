@@ -47,6 +47,11 @@ describe('what happened', () => {
     expect(fell({ partners: null })).toBe('Fewer keys in dbo.KNA1.KUNNR find a partner in another source than before')
     expect([fell({ state: 'back' }), fell({ state: 'back', partners: null })]).toEqual(Array(2).fill('The keys in dbo.KNA1.KUNNR find their partners again'))
   })
+  test('a word by which numbers choose their rows, with what it can mean and without a guess at the new one', () => {
+    const gone = (more: Partial<CompanyMapSourceChange> = {}) => change({ code: 'word', column: 'STATE', was: 'open', is: null, fits: [], isLikely: false, state: 'asked', answers: ['right'], ...more })
+    expect([says(gone()), says(gone({ state: 'back' }))]).toEqual(['No row has open in dbo.KNA1.STATE any more', 'Rows have open in dbo.KNA1.STATE again'])
+    expect(t(whyFits(gone())!)).toBe('The source may write it in another way now. Then the numbers need the new word.')
+  })
   test('the new name alone while it stays in its table', () => {
     expect([fitText(change(), fit('COUNTRY')), fitText(change(), fit('COUNTRY', { table: { schema: 'dbo', name: 'ADRC' } })), placeText(KNA1, null)]).toEqual(['COUNTRY', 'dbo.ADRC.COUNTRY', 'dbo.KNA1'])
   })

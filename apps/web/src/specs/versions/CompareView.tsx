@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { VersionCompare, VersionCompareHunk } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ChangedWords } from '../components/ChangedWords'
@@ -130,7 +131,7 @@ export function CompareBody({ compare, onBack, initialMode = 'rendered', names, 
           </div>
           <SecondaryButton onClick={() => go(-1)} disabled={count === 0 || current === 0} data-compare-previous="">{t('specs.versions.compare.previous')}</SecondaryButton>
           <SecondaryButton onClick={() => go(1)} disabled={count === 0 || current === count - 1} data-compare-next="">{t('specs.versions.compare.next')}</SecondaryButton>
-          {count > 0 && current >= 0 && <span className="text-label-sm text-foreground/70" data-compare-position="">{t('specs.versions.compare.position', { n: current + 1, count })}</span>}
+          {count > 0 && current >= 0 && <span className="text-label-sm text-foreground/70" data-compare-position="">{t('specs.versions.compare.position', { n: formatNumber(current + 1), count })}</span>}
         </div>
       </div>
       {compare.hunks.map((hunk, i) => (
@@ -140,7 +141,7 @@ export function CompareBody({ compare, onBack, initialMode = 'rendered', names, 
             hunks.current[i] = el
           }}
           tabIndex={-1}
-          aria-label={t('specs.versions.compare.change', { n: i + 1, count })}
+          aria-label={t('specs.versions.compare.change', { n: formatNumber(i + 1), count })}
           className={`rounded-md border p-2 outline-none focus-visible:ring-2 focus-visible:ring-accent ${i === current ? 'border-accent' : 'border-border'}`}
           data-compare-hunk={i}
         >

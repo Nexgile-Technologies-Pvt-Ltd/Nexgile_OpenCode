@@ -123,6 +123,19 @@ describe('sending', () => {
     expect(headOf(got, 'Bcc')).toBeUndefined()
     expect(got.payload.parts[1].filename).toBe('a.pdf" Bcc: gina@globex.test x: ".pdf')
   })
+  test('a mail whose words a model wrote says so in its head, where a program reads it and no person', async () => {
+    const first = await mailTo({ from: 'eddie', subject: 'Order 4711', text: 'When?' })
+    for (const isOfModel of [true, false]) {
+      const [more, says] = isOfModel ? ([{ aiWords: true }, 'mode=ai-originated'] as const) : [{}, undefined]
+      await w.out('send-mail', { to: [EDDIE], subject: `New ${isOfModel}`, text: `New ${isOfModel}` }, more)
+      await w.out('answer-mail', { mail: first.id, to: [EDDIE], text: `Answer ${isOfModel}` }, more)
+      for (const words of [`New ${isOfModel}`, `Answer ${isOfModel}`]) {
+        const [got] = await mailbox(EDDIE, words)
+        expect(headOf(got, 'AI-Disclosure')).toBe(says)
+        expect(JSON.stringify(got.snippet)).not.toContain('ai-originated')
+      }
+    }
+  })
   test('an answer stands in the conversation of both, and also of one that was read in another mailbox', async () => {
     const first = await mailTo({ from: 'eddie', subject: 'Re: Order 4711', text: 'When?' })
     const { conversation } = await w.out('answer-mail', { mail: first.id, to: [EDDIE], text: 'Tomorrow.' })

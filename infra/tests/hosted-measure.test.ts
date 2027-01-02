@@ -279,7 +279,8 @@ describe('the program', () => {
       await Bun.sleep(700)
       expect(await start('health').exited).toBe(1)
       run.kill('SIGTERM')
-      expect([await run.exited, JSON.parse(await new Response(run.stdout).text())]).toEqual([0, expect.objectContaining({ event: 'measure_started' })])
+      // Windows has no such signal, and the program is simply over there. It runs in a container with Linux
+      expect([await run.exited, JSON.parse(await new Response(run.stdout).text())]).toEqual([process.platform === 'win32' ? 143 : 0, expect.objectContaining({ event: 'measure_started' })])
     } finally {
       server.stop(true)
     }

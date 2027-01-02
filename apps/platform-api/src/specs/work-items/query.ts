@@ -41,6 +41,7 @@ import { itemJson, linkJson, readItemsByIds, type LinkRow } from './records.ts'
 import { isUuid, uuidArray } from './rules.ts'
 import { customStatuses } from './statuses.ts'
 import { holdsWords } from '../../text-search/looked-for.ts'
+import { compareNames, nameOrder } from '../../text-search/name-order.ts'
 
 /** Whose items a query reads: one project, or every project the viewer can view ("My work"). */
 export interface QueryScope {
@@ -226,7 +227,7 @@ function partsOf(tx: OrgTx, key: WorkItemSortKey, desc: boolean, oneProject: boo
         { expr: () => tx.fragment`w.number`, text: () => tx.fragment`w.number::text`, bind: int, nullable: false, desc },
       ]
     case 'title':
-      return [{ expr: () => tx.fragment`(lower(w.title) collate "C")`, text: () => tx.fragment`lower(w.title)`, bind: text, nullable: false, desc }]
+      return [{ expr: () => nameOrder(tx, tx.fragment`w.title`), text: () => tx.fragment`w.title`, bind: text, nullable: false, desc }]
     case 'status': {
       // WI-4: by category, then the status's place in its project's list (a project without its own statuses: 0)
       const rank = () =>
@@ -236,7 +237,7 @@ function partsOf(tx: OrgTx, key: WorkItemSortKey, desc: boolean, oneProject: boo
     case 'priority':
       return [{ expr: () => tx.fragment`array_position(${`{${WORK_ITEM_PRIORITIES.join(',')}}`}::text[], w.priority)`, text: () => tx.fragment`array_position(${`{${WORK_ITEM_PRIORITIES.join(',')}}`}::text[], w.priority)::text`, bind: int, nullable: false, desc }]
     case 'assignee':
-      return [{ expr: () => tx.fragment`(lower(ua.display_name) collate "C")`, text: () => tx.fragment`lower(ua.display_name)`, bind: text, nullable: true, desc }]
+      return [{ expr: () => nameOrder(tx, tx.fragment`ua.display_name`), text: () => tx.fragment`ua.display_name`, bind: text, nullable: true, desc }]
     case 'due_date':
       return [{ expr: () => tx.fragment`w.due_date`, text: () => tx.fragment`w.due_date::text`, bind: date, nullable: true, desc }]
     case 'start_date':
@@ -488,7 +489,7 @@ export async function queryGroups(tx: OrgTx, scope: QueryScope, filters: WorkIte
         select l.name as value, l.name as name, count(distinct w.id)::int as count
         from ${from} left join work_item_label_links ll on ll.org_id = w.org_id and ll.item_id = w.id
         left join work_item_labels l on l.id = ll.label_id and l.org_id = ll.org_id
-        where ${where} group by l.name order by count(distinct w.id) desc, l.name limit ${MAX_GROUPS + 1}`
+        where ${where} group by l.name order by count(distinct w.id) desc, ${nameOrder(tx, tx.fragment`l.name`)}, l.name limit ${MAX_GROUPS + 1}`
       return named(groupBy, total, rows)
     }
   }
@@ -498,7 +499,7 @@ export async function queryGroups(tx: OrgTx, scope: QueryScope, filters: WorkIte
 function named<T extends { value: string | null; name: string | null; count: number }>(groupBy: WorkItemGroupField, total: number, rows: T[], order?: (a: T, b: T) => number): WorkItemGroups {
   const truncated = rows.length > MAX_GROUPS
   const kept = rows.slice(0, MAX_GROUPS)
-  const byName = (a: T, b: T) => (a.name ?? '').toLowerCase().localeCompare((b.name ?? '').toLowerCase()) || (a.value ?? '').localeCompare(b.value ?? '')
+  const byName = (a: T, b: T) => compareNames(a.name, b.name) || (a.value ?? '').localeCompare(b.value ?? '')
   kept.sort((a, b) => (a.value === null ? 1 : b.value === null ? -1 : (order?.(a, b) || byName(a, b))))
   return { groupBy, total, groups: kept.map((r) => ({ value: r.value, name: r.name ? r.name.slice(0, 200) : null, count: r.count })), truncated }
 }

@@ -36,6 +36,7 @@ import { retiringFeatures } from './retirement/store.ts'
 import { getProject, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
 import { uuidArray } from './work-items/rules.ts'
 import { ofToday } from './past-work/today.ts'
+import { compareNames } from '../text-search/name-order.ts'
 
 export { keysBetween, SPREAD_AFTER_CHARS }
 
@@ -78,9 +79,8 @@ export function compareSiblings(a: Pick<TreeFeatureRow, 'position' | 'title' | '
     if (b.position === null) return -1
     return a.position < b.position ? -1 : 1
   }
-  const ta = a.title.toLowerCase()
-  const tb = b.title.toLowerCase()
-  if (ta !== tb) return ta < tb ? -1 : 1
+  const byTitle = compareNames(a.title, b.title)
+  if (byTitle !== 0) return byTitle
   if (a.name !== b.name) return a.name < b.name ? -1 : 1
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0
 }

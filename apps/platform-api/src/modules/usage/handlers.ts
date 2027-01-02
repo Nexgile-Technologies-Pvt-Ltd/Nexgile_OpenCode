@@ -13,6 +13,7 @@ import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
+import { slugForFile } from '../orgs/file-name.ts'
 import { costMicroUsd } from '../runners/threads/machines.ts'
 import { isoDay, previousPeriod, type LimitKey, type Period } from './limits.ts'
 import { METER_NAMES, METERS, type Meter } from './meters.ts'
@@ -262,7 +263,8 @@ export function usageHandlers(deps: AppDeps): {
             ))
           },
         })
-        ctx.responseHeaders.set('Content-Disposition', `attachment; filename="usage-${query.from}-${query.to}.csv"`)
+        const slug = await deps.db.withOrg(params.orgId, slugForFile, { name: 'usage.export_name' })
+        ctx.responseHeaders.set('Content-Disposition', `attachment; filename="usage-${slug}-${query.from}-${query.to}.csv"`)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
         return { body, contentType: 'text/csv' }

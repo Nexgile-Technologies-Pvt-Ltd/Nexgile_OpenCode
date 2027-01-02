@@ -7,6 +7,7 @@ import { useConsole, useNow, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { useInTests } from '../../ui/ForTests.tsx'
 import { inQuotes } from '../../ui/in-quotes.ts'
+import { useOpensLater } from '../../ui/opens-later.ts'
 import { visible } from '../../ui/outside.ts'
 import { Asking } from '../../ui/ReasonDialog.tsx'
 import { changes } from '../call.ts'
@@ -49,6 +50,12 @@ export function ScheduleButtons({ area, schedule, only = null, at, refresh, onDo
   const title = nameOf(schedule)
   const params = { area, schedule: schedule.id }
   const isPaused = schedule.paused !== null
+  const opens = useOpensLater<'start' | 'pause' | 'go_on'>((what) => {
+    // what the page has heard since the press, such as that it is paused already
+    if (what !== 'start' && (what === 'go_on') !== isPaused) return
+    setAlsoMissed(false)
+    setAsks(what)
+  })
   const close = (): void => setAsks(null)
   const shared = {
     look: 'main', reasonLabel: null, refresh, at, close,
@@ -66,7 +73,7 @@ export function ScheduleButtons({ area, schedule, only = null, at, refresh, onDo
   return (
     <div className="flex flex-wrap gap-2">
       {isStart && (
-        <Button aria-haspopup="dialog" aria-label={t(isCall ? 'schedules.call.now.of' : 'schedules.start.of', { title })} onClick={() => setAsks('start')}>
+        <Button aria-haspopup="dialog" aria-label={t(isCall ? 'schedules.call.now.of' : 'schedules.start.of', { title })} onClick={() => opens.press('start')}>
           {t(isCall ? 'schedules.call.now' : 'schedules.start')}
         </Button>
       )}
@@ -74,10 +81,7 @@ export function ScheduleButtons({ area, schedule, only = null, at, refresh, onDo
         <Button
           aria-haspopup="dialog"
           aria-label={t(isPaused ? 'schedules.goOn.of' : 'schedules.pause.of', { title })}
-          onClick={() => {
-            setAlsoMissed(false)
-            setAsks(isPaused ? 'go_on' : 'pause')
-          }}
+          onClick={() => opens.press(isPaused ? 'go_on' : 'pause')}
         >
           {t(isPaused ? 'schedules.goOn' : 'schedules.pause')}
         </Button>

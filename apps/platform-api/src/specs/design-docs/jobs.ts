@@ -15,20 +15,13 @@
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { checkDocumentLinks, type LinkCheckEnv } from './link-check.ts'
-import { LINK_CHECK_JOB, LINK_CHECK_MAX_ATTEMPTS } from './link-job.ts'
+import { LINK_CHECK_JOB, LINK_CHECK_MAX_ATTEMPTS, LINK_CHECK_WINDOW_MS, linkCheckJob } from './link-job.ts'
 
-export { LINK_CHECK_JOB, LINK_CHECK_MAX_ATTEMPTS }
-/** A document's links are checked at most once in this window after its revisions. */
-export const LINK_CHECK_WINDOW_MS = 60_000
+export { LINK_CHECK_JOB, LINK_CHECK_MAX_ATTEMPTS, LINK_CHECK_WINDOW_MS }
 
 /** Queues a check of the document's links (see the file comment); part of `tx`. Returns the job's id. */
 export async function enqueueLinkCheck(db: Db, tx: OrgTx, documentId: string, now: number, reason: 'revision' | 'request'): Promise<string> {
-  const minute = Math.floor(now / LINK_CHECK_WINDOW_MS)
-  const runAt = reason === 'request' ? new Date(now) : new Date((minute + 1) * LINK_CHECK_WINDOW_MS)
-  return createJobQueue(db).enqueue(
-    { kind: LINK_CHECK_JOB, payload: { documentId }, dedupeKey: `specs-links:${documentId}:${reason === 'request' ? 'r' : 'm'}:${minute}`, runAt, maxAttempts: LINK_CHECK_MAX_ATTEMPTS, seesThis: true },
-    tx,
-  )
+  return createJobQueue(db).enqueue(linkCheckJob(documentId, now, reason), tx)
 }
 
 export interface LinkCheckJobDeps {

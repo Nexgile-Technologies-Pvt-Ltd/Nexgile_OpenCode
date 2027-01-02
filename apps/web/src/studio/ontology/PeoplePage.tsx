@@ -16,7 +16,8 @@ export function PeoplePage({ client, params, settings, mayDecide, onSettings }: 
   const { t } = useTranslation()
   const id = useId()
   const { orgId, projectId } = params
-  const [people, setPeople] = useState<StudioMapReviewers['people'] | null>(null)
+  const [known, setKnown] = useState<StudioMapReviewers | null>(null)
+  const people = known?.people
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -25,7 +26,7 @@ export function PeoplePage({ client, params, settings, mayDecide, onSettings }: 
   const read = useCallback(async () => {
     setError(null)
     try {
-      setPeople((await client.call('studio.map.reviewers', { params: { orgId, projectId } })).people)
+      setKnown(await client.call('studio.map.reviewers', { params: { orgId, projectId } }))
     } catch (caught) {
       setError(caught)
     }
@@ -46,18 +47,28 @@ export function PeoplePage({ client, params, settings, mayDecide, onSettings }: 
     }
     setBusy(false)
   }
+  const decisions = ({ approved, rejected, changed }: Pick<StudioMapReviewers['all'], 'approved' | 'rejected' | 'changed'>) =>
+    [t('studio.map.people.approved', { count: approved }), t('studio.map.people.rejected', { count: rejected }), t('studio.map.people.changed', { count: changed })].join(', ')
   return (
     <section aria-labelledby={`${id}-title`} className="flex min-w-0 max-w-2xl flex-col gap-4 p-4 text-label" data-map-people={people?.length ?? ''}>
       <h2 id={`${id}-title`} ref={heading} tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.map.people.title')}</h2>
       {error !== null && <Problem error={error} onRetry={people ? undefined : () => void read()} />}
       {!people && error === null && <LoadingRows label={t('studio.map.loading')} />}
-      {people?.length === 0 && <p>{t('studio.map.people.none')}</p>}
+      {known?.all.people === 0 && <p>{t('studio.map.people.none')}</p>}
+      {known && !known.shown && known.all.people > 0 && (
+        <div className="min-w-0" data-map-all={known.all.people}>
+          <p>{t('studio.map.people.off')}</p>
+          <p className="mt-2 font-semibold">{t('studio.map.people.all', { count: known.all.people })}</p>
+          <p>{decisions(known.all)}</p>
+          {known.all.fast > 0 && <p className="mt-1 flex min-w-0 items-start gap-1.5"><TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" /><span className="min-w-0 wrap-anywhere">{t('studio.map.people.allFast', { count: known.all.fast })}</span></p>}
+        </div>
+      )}
       {people && people.length > 0 && (
         <ul role="list" className="flex min-w-0 flex-col gap-3">
           {people.map(({ person, approved, rejected, changed, first, last, fast }, index) => (
             <li key={person?.id ?? index} className="min-w-0 rounded-lg border border-border p-3" data-map-person={person?.id}>
               <p dir="auto" className="font-semibold wrap-anywhere">{person?.name ?? t('studio.map.somebody')}</p>
-              <p>{[t('studio.map.people.approved', { count: approved }), t('studio.map.people.rejected', { count: rejected }), t('studio.map.people.changed', { count: changed })].join(', ')}</p>
+              <p>{decisions({ approved, rejected, changed })}</p>
               <p className="text-label-sm text-secondary">{formatDateTime(first) === formatDateTime(last) ? t('studio.map.people.once', { time: formatDateTime(first) }) : t('studio.map.people.between', { first: formatDateTime(first), last: formatDateTime(last) })}</p>
               {fast.map(({ from, count }) => (
                 <p key={from} className="mt-1 flex min-w-0 items-start gap-1.5" data-map-fast={count}><TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" /><span className="min-w-0 wrap-anywhere">{t('studio.map.people.fast', { count, time: formatDateTime(from) })}</span></p>

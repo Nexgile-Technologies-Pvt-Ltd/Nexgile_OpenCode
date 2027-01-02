@@ -36,6 +36,8 @@ describe('what the form keeps', () => {
     // what somebody wrote before they chose "all" is not kept
     expect(value({ isOnly: false, take: 'order.returned' })).not.toHaveProperty('take')
     expect(value({ perMinute: '60' })!.most).toEqual({ perMinute: 60 })
+    // it was one kilobyte once
+    for (const kilobytes of ['1.000', '1,000', '1 000']) expect(value({ kilobytes })!.most).toEqual({ kilobytes: 1000 })
   })
   test('values of the run: a place, another value when nothing is there, a fixed one, and none', () => {
     const fields = {

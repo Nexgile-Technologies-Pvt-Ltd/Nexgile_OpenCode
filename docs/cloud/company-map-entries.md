@@ -14,6 +14,8 @@ Below the field are the filters that most people need, with how many each of the
 
 When somebody has left the organisation or has no account any more, their entries go on as they are. Under **Who is responsible** all of these people are one line, *Somebody who is no longer here*: choose it, and give what it finds to somebody else. Until then whoever approved an entry last hears when its source changes, or else everybody who may approve.
 
+A link stands in every list with what it joins, such as *Contacts belongs to Customers*. When you may not see one of the two ends, the link keeps its own name alone.
+
 What can do the most harm comes first: numbers of money and guesses before the names of tables. Press **To decide** to see only what waits for a decision.
 
 You only find what you may see: what was approved, over the sources that you may ask. Whoever may write or approve sees the drafts too.
@@ -25,7 +27,7 @@ The page of an entry says, from the top:
 1. **What it means**, in the words of a person, and below it how it is counted, with the names that people use and not with those of the tables.
 2. Who is responsible, the area, the source with its table, and in how many places it is used.
 3. **What it builds on:** the other entries that it names. Each one opens with a press.
-4. **What is missing or wrong:** questions, guesses and warnings of whoever found it, and what the entry still needs. An approved number over a table that nobody has approved says so at the top, because nobody gets an answer out of it until then. A draft shows it under **What it builds on**, with the state of each. Programs hold an entry against the whole map too, and warn of three things: another entry has the same name and means something else; a thing or a link finds its rows by a column that may not bring tables together, so every question that goes this way would be refused; or a thing that came from a file has the same id as a table, and a question with this name means the table.
+4. **What is missing or wrong:** questions, guesses and warnings of whoever found it, and what the entry still needs. An approved number over a table that nobody has approved says so at the top, because nobody gets an answer out of it until then. When the description of a column says that some rows do not count, such as "void: entered by mistake", and a number looks at no such column, both pages say it: that of the number, and that of the table with the names of all these numbers. Leave the rows out in the condition of the number, or write into its description that all of them are meant and what the column is called. A draft shows it under **What it builds on**, with the state of each. Programs hold an entry against the whole map too, and warn of three things: another entry has the same name and means something else; a thing or a link finds its rows by a column that may not bring tables together, so every question that goes this way would be refused; or a thing that came from a file has the same id as a table, and a question with this name means the table.
 5. **Everything it says, field by field**, and where somebody proposed a change, what stood there before. **As a file** has the same as text, for people who want to copy it or put it in Git.
 6. **Where it comes from**, with the [notes and terms](company-map-notes.md#when-two-say-something-else) that people wrote about it and the number of those that say something else, what it was tried against and when (**Automatic checks**), **Who uses it**, and **What was decided**.
 

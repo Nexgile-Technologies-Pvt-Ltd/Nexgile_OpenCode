@@ -176,6 +176,16 @@ describe.each(PLACES)('the memory is kept in %s', (_name, where, options) => {
     expect([await reads('C-1'), await reads('C-2')]).toEqual([[], ['Pays at once.']])
   })
 
+  test('what is remembered about one number goes to another one, and the service has it there and no more at the old one', async () => {
+    const { memory } = await keep('C-1', 'Has moved.')
+    await keep('C-1', 'Was abroad.', { agent: 'other' })
+    await keep('C-2', 'Has a dog.')
+    expect(await one.desk.moveSubject('finance', memory, { to: 'C-2', reason: 'Two records of one customer.' }, OLGA)).toMatchObject({ memories: 2, entries: 2 })
+    await settled()
+    expect([await recalled('C-1'), await recalled('C-1', null, 'other')]).toEqual([[], []])
+    expect([(await recalled('C-2')).toSorted(), await recalled('C-2', null, 'other')]).toEqual([['Has a dog.', 'Has moved.'], ['Was abroad.']])
+  })
+
   test('"Forget this person" deletes what every agent has kept about them, and nothing about anybody else', async () => {
     const { memory } = await keep('C-1', 'Has moved.')
     await keep('C-1', 'Was abroad.', { agent: 'other' })

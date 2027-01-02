@@ -6,6 +6,7 @@ import { useId, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Copy, Send, Settings2 } from 'lucide-react'
 import type { FeedbackSender, FeedbackTest } from '@nexgile/platform-client'
+import { formatNumber } from '../../../format'
 import { Notice, SecondaryButton } from '../../../pages/page-parts'
 import type { FeedbackProblem } from '../model'
 import { FeedbackProblemNotice } from '../parts'
@@ -111,7 +112,7 @@ function TestList({ tests, sender, now, isNew }: { tests: readonly FeedbackTest[
               )
             })}
           </ul>
-          {mine.length > 3 && <p className="text-label-sm text-foreground/70">{t('specs.feedback.connect.test.more', { count: mine.length - 3, n: mine.length - 3 })}</p>}
+          {mine.length > 3 && <p className="text-label-sm text-foreground/70">{t('specs.feedback.connect.test.more', { count: mine.length - 3, n: formatNumber(mine.length - 3) })}</p>}
         </div>
       )}
     </>

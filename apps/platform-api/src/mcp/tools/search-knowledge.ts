@@ -37,7 +37,7 @@ import { noteKept } from '../kept-files.ts'
 import type { McpOrganisation } from '../store.ts'
 import { workProjectOf } from '../work-project.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
-import { findOne, findVisibleProject, inOrg, noteScope, organisationsOf, requireScope } from './lookup.ts'
+import { findOne, findVisibleProject, inOrg, leftOutOf, noteScope, OrgRefused, ofWhom, organisationsOf, requireScope } from './lookup.ts'
 
 const retrievers = new WeakMap<McpToolDeps['app'], KnowledgeRetriever>()
 
@@ -56,8 +56,8 @@ const flat = (s: string) => s.replace(/\s+/g, ' ').trim()
 type HitSaid = Omit<KnowledgeHit, 'readingReport' | 'score'> & { readingNotes?: string[] }
 
 /** A hit as an agent reads it: what counts for how sure it is, where it is, its words, and what is known of the file. */
-export const knowledgeHitLine = (h: HitSaid): string =>
-  `- ${h.trust ? `${knowledgeTrustLabel(h.trust)} ` : ''}**${flat(h.name)}**${h.folderPath.length > 0 ? ` (in ${flat(h.folderPath.join(' / '))})` : ''}${h.headingPath.length > 0 ? ` › ${flat(h.headingPath.join(' › '))}` : ''} (file ${h.fileId}${h.match === 'meaning' ? ', found by meaning' : ''}${h.private ? ', only the person who asks sees it' : ''}): ${flat(h.snippet)}${h.readingNotes ? ` _(Found while this file was read: ${flat(h.readingNotes.join(' '))})_` : ''}${originOfHit(h) ? ` ${knowledgeOriginLine(originOfHit(h))}` : ''}${h.replacedBy || !knowledgeStateLine(h.documentState) ? '' : ` ${knowledgeStateLine(h.documentState)}`}${h.replacedBy ? ` _(An older copy: ${flat(h.replacedBy.name)}, file ${h.replacedBy.id}, counts instead.)_` : ''}`
+export const knowledgeHitLine = (h: HitSaid, ofWhom = ''): string =>
+  `- ${h.trust ? `${knowledgeTrustLabel(h.trust)} ` : ''}**${flat(h.name)}**${ofWhom}${h.folderPath.length > 0 ? ` (in ${flat(h.folderPath.join(' / '))})` : ''}${h.headingPath.length > 0 ? ` › ${flat(h.headingPath.join(' › '))}` : ''} (file ${h.fileId}${h.match === 'meaning' ? ', found by meaning' : ''}${h.private ? ', only the person who asks sees it' : ''}): ${flat(h.snippet)}${h.readingNotes ? ` _(Found while this file was read: ${flat(h.readingNotes.join(' '))})_` : ''}${originOfHit(h) ? ` ${knowledgeOriginLine(originOfHit(h))}` : ''}${h.replacedBy || !knowledgeStateLine(h.documentState) ? '' : ` ${knowledgeStateLine(h.documentState)}`}${h.replacedBy ? ` _(An older copy: ${flat(h.replacedBy.name)}, file ${h.replacedBy.id}, counts instead.)_` : ''}`
 
 /** "10 more passages of Manual.pdf match, in 10 more sections: …", with the id of each section to read it by. */
 function moreText(name: string, { count, sections, sectionsLeftOut = 0 }: MoreHits): string {
@@ -98,9 +98,15 @@ export const searchKnowledgeTool = defineSpecsTool('search_knowledge', async (de
   const leftOut = { replaced: 0, withdrawn: 0 }
   const late = new Set<string>()
   let keptByLabel = 0
+  const refused: string[] = []
   for (const org of orgs) {
     if (!deps.app.flags.isEnabled('specs.knowledge', { orgId: org.id, userId: ctx.principal.userId })) continue
-    const found = await inOrg(deps, ctx, org, 'search_knowledge', (tx) => retriever.searchCounting(tx, { ...(projectId ? { projectId } : {}), viewerId: ctx.principal.userId, query: input.query, limit, include, more: true }))
+    const found = await inOrg(deps, ctx, org, 'search_knowledge', (tx) => retriever.searchCounting(tx, { ...(projectId ? { projectId } : {}), viewerId: ctx.principal.userId, query: input.query, limit, include, more: true })).catch((err: unknown) => {
+      if (!(err instanceof OrgRefused) || orgs.length === 1) throw err
+      refused.push(err.message)
+      return null
+    })
+    if (!found) continue
     leftOut.replaced += found.leftOut.replaced
     leftOut.withdrawn += found.leftOut.withdrawn
     for (const source of found.notChecked) late.add(source)
@@ -115,7 +121,7 @@ export const searchKnowledgeTool = defineSpecsTool('search_knowledge', async (de
     kept.length === 0
       ? `No knowledge file ${projectId ? '' : 'of the organisation itself '}matches. Try other words, or fewer of them${projectId ? '' : ', or name a project to search its files too'}.`
       : kept
-          .map(knowledgeHitLine)
+          .map((h) => knowledgeHitLine(h, ofWhom(orgs, h.organisation)))
           .join('\n') + (kept.some((h) => h.match === 'meaning') ? '\n\nA passage found by meaning may hold none of the words of the query and be about something else: read it with read_knowledge_file before you quote it.' : '')
   const { replaced, withdrawn } = leftOut
   const notChecked = [...late].slice(0, KNOWLEDGE_SEARCH_MAX_HITS)
@@ -128,6 +134,7 @@ export const searchKnowledgeTool = defineSpecsTool('search_knowledge', async (de
     ...(withdrawn === 0 ? [] : [`${withdrawn === 1 ? '1 withdrawn file left out: it does not say what holds now.' : `${withdrawn} withdrawn files left out: they do not say what holds now.`} Asked for what held before, search again with includeWithdrawn, and say that it was withdrawn and when.`]),
     ...(notChecked.length === 0 ? [] : [`Files of ${notChecked.map(flat).join(', ')} match and are left out: the source did not say in time who may open them. Say so in your answer, and search again later if it matters.`]),
     ...(keptByLabel === 0 ? [] : [`${keptSentence(keptByLabel)} Say so in your answer.`]),
+    ...leftOutOf(orgs, refused),
   ]
   return { result: { hits: kept, ...(replaced > 0 ? { replacedLeftOut: replaced } : {}), ...(withdrawn > 0 ? { withdrawnLeftOut: withdrawn } : {}), ...(notChecked.length > 0 ? { notChecked } : {}), ...(keptByLabel > 0 ? { keptByLabel } : {}) }, text: [text, ...notes].join('\n\n') }
 }, { files: (result) => result.hits.map((h) => h.fileId) })

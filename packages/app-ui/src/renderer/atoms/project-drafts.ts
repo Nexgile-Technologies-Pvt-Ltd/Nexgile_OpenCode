@@ -9,6 +9,7 @@
 import { atom } from 'jotai'
 import { atomWithStorage } from 'jotai/utils'
 import { parseProjectDraft, type ProjectDraft } from '@/components/projects/project-draft'
+import { placed } from '@/lib/local-storage'
 
 const STORAGE_KEY = 'nexgile-project-drafts'
 
@@ -19,5 +20,11 @@ export const newProjectRequestAtom = atom<{ resume: boolean; nonce: number } | n
 
 export function readDraft(drafts: Record<string, ProjectDraft>, workspaceId: string | null | undefined): ProjectDraft | null {
   if (!workspaceId) return null
-  return parseProjectDraft(drafts[workspaceId])
+  return parseProjectDraft(drafts[placed(workspaceId)])
+}
+
+/** The drafts with this workspace's as it is now; null: without it. */
+export function withDraft(drafts: Record<string, ProjectDraft>, workspaceId: string, draft: ProjectDraft | null): Record<string, ProjectDraft> {
+  const { [placed(workspaceId)]: _before, ...others } = drafts
+  return draft ? { ...others, [placed(workspaceId)]: draft } : others
 }

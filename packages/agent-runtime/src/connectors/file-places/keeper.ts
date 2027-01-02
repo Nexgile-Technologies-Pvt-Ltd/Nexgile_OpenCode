@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto'
 import type { SentFile } from '../../contracts/index.ts'
 import type { ComingBytes } from '../coming-files.ts'
+import { STILL_AT_WORK } from '../../contracts/index.ts'
 import { CallFailure } from '../failure.ts'
 import type { NameRules } from './names.ts'
 import type { Place } from './operation.ts'
@@ -21,7 +22,12 @@ export interface There {
   version: string | null
   /** What a person has to know about it, such as that nobody else sees it yet. */
   note?: string
+  /** Why it is not there as a whole, in words for a person. Without it, nothing speaks against that. */
+  unfinished?: string
 }
+
+/** Somebody over there still writes the file. The case asks again later. */
+export const stillWritten = (why: string): CallFailure => new CallFailure('refused', STILL_AT_WORK, why)
 
 /** Two names are the same for these systems when only small and capital letters differ. */
 export const isSameName = (a: string, b: string): boolean => a.normalize('NFC').toLowerCase() === b.normalize('NFC').toLowerCase()
@@ -76,7 +82,12 @@ export interface Keeper {
   called(place: Place, name: string): Promise<There[]>
   /** One file by its id or by its path. Null: it is not there, or not in `from`, or not below the folder of the settings. */
   one(file: string, from: Place | null): Promise<There | null>
-  /** Its bytes, while they come. */
+  /**
+   * For a system that shows a file before it is whole: looks at these once more, so that those that somebody still writes say so (`unfinished`). Without
+   * it, each file is whole when it can be seen.
+   */
+  lookAgain?(files: readonly There[]): Promise<There[]>
+  /** Its bytes, while they come. Rejects with `stillWritten` when it changes meanwhile. */
   open<T>(file: There, take: (coming: ComingBytes) => Promise<T>): Promise<T>
   /** Whether what is there has the bytes of `file`. It is asked only when that is possible by their sizes. */
   hasBytesOf(there: There, file: SentFile): Promise<boolean>
@@ -87,11 +98,14 @@ export interface Keeper {
    * unless the system allows twins. A folder that is not there is made.
    */
   send(place: Place, name: string, file: SentFile, inPlaceOf: There | null): Promise<There>
+  /** For a place where a second file says that the first one is whole: whether it is there, and puts it there. */
+  readonly sign?: { isThere(file: There): Promise<boolean>; put(file: There): Promise<void> }
   /** Null: it is not there. Rejects for a system without folders. */
   folder(folder: readonly string[]): Promise<There | null>
   /** `isNew` is false when it was there. Rejects for a system without folders. */
   makeFolder(folder: readonly string[]): Promise<{ folder: There; isNew: boolean }>
-  remove(file: There): Promise<void>
+  /** What a person has to know about it: that something else went with it. */
+  remove(file: There): Promise<string[]>
   /** What a person knows the place by: the number of a ticket, "INC0012". */
   labelOf(place: Place): Promise<string>
 }

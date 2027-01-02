@@ -7,6 +7,7 @@ import { NOTES_OF_LOW_RISK, sayNote, type Note } from '../../from-models/why.ts'
 import type { InMap } from '../../from-queries/index.ts'
 import { whereToday } from './back.ts'
 import type { CountingPlace } from './places.ts'
+import type { NoState } from './said.ts'
 
 /** The words of a person, or those of a model about it. */
 export interface NumberWords { title: string; description?: string; also?: string[] }
@@ -22,7 +23,7 @@ export interface NumberToPut extends NumberWords {
   /** When the places were read. */
   at: string
   /** Nobody counts it today: a model said how, out of a paper or out of the tables. */
-  by?: { model: string; prompt: string; /** Conditions that its table cannot take. */ leftOut: readonly string[]; /** What a person said where nobody had written it down, such as a limit. */ answers?: readonly { question: string; answer: string }[]; /** What was asked of a person, and nobody knew. */ unsaid?: readonly string[] }
+  by?: { model: string; prompt: string; /** Conditions that its table cannot take. */ leftOut: readonly string[]; /** States that it leaves out and that no row has. */ nowhere?: readonly NoState[]; /** What a person said where nobody had written it down, such as a limit. */ answers?: readonly { question: string; answer: string }[]; /** What was asked of a person, and nobody knew. */ unsaid?: readonly string[] }
 }
 /** Places that an entry names. */
 const MOST_PLACES = 5
@@ -48,6 +49,7 @@ export function numberToFind({ title, description, also, said, instead, notes, p
     ...(by?.answers ?? []).map(({ question, answer }): OpenPoint => ({ kind: 'warning', code: 'chosen_limit', field: 'formula', risk: 'low', text: `"${question}" A person answered: "${answer}".` })),
     ...(by?.unsaid ?? []).map((question): OpenPoint => ({ kind: 'question', code: 'open_rows', field: 'where', risk: 'middle', text: question })),
     ...(by?.leftOut ?? []).map((condition): OpenPoint => ({ kind: 'warning', code: 'left_condition', field: 'where', risk: 'middle', text: `"${condition}" is left out, because its table leads to nothing that says it. So rows of it are counted here.` })),
+    ...(by?.nowhere ?? []).map(({ value, column }): OpenPoint => ({ kind: 'warning', code: 'no_such_state', field: 'where', risk: 'middle', text: `No row has "${value}" as "${column}" today, so this number leaves nothing out for it. Look at how the source writes it.` })),
     ...(instead ? [{ kind: 'warning', code: 'other_column', field: 'formula', risk: 'low', text: `There ${instead.from} is added up, and here ${instead.to}: the map changes an amount only with the currency that stands beside it. In the try both gave the same.` } satisfies OpenPoint] : []),
     ...(waitsFor.length > 0 ? [{ kind: 'warning', code: 'waits_for_table', field: 'formula', risk: 'middle', text: `It can be worked out when the change that waits at ${listed(waitsFor.map((title) => `"${title}"`))} is taken: an amount may be added up, or has a currency, only when its table says so.` } satisfies OpenPoint] : []),
     { kind: 'question', code: 'known_answer', field: 'known', risk: 'low', text: `What was "${title}" in a time that is over? With an answer that somebody knows to be right, each check works the number out and compares.` },

@@ -125,6 +125,8 @@ export function moved({ models, values }: Draft, from: number, to: number): Draf
   return { values, models: rest.toSpliced(to, 0, models[from]!) }
 }
 export const withModel = ({ models, values }: Draft, at: number, one: OneModel): Draft => ({ values, models: at < models.length ? models.with(at, one) : [...models, one] })
+/** The same model under the name that always means it. What the list and the settings know of the other name still holds for it. */
+export const underName = <One extends OneLevel>(one: One, name: string): One => ({ ...one, model: name, knownAs: one.knownAs ?? one.model })
 export const withoutModel = ({ models, values }: Draft, at: number): Draft => ({ values, models: models.toSpliced(at, 1) })
 /** Undefined takes the value away: then the model's own holds. */
 export const withValue = <Name extends keyof Values>({ models, values }: Draft, name: Name, value: Values[Name] | undefined): Draft => ({ models, values: without({ ...values, [name]: value }, []) })

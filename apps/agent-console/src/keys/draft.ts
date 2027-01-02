@@ -2,6 +2,7 @@
 import type { Answer, CallInput } from '../api/client.ts'
 import { API_ROUTES } from '../api/routes.ts'
 import type { AreaOfMe } from '../pages/index.ts'
+import { wholeNumberOf } from '../ui/whole-number.ts'
 
 /** An approval is the decision of a person, so no program has this role. The order is that of the form. */
 export const KEY_ROLES = ['operator', 'builder', 'auditor', 'administrator', 'worker', 'agent', 'caller', 'costs', 'memory', 'guard'] as const
@@ -66,7 +67,7 @@ export function newKeyOf(draft: KeyDraft, choices: KeyChoices, now: Date): { bod
   const name = draft.name.trim()
   const functions = functionsOf(draft)
   const client = role === 'caller' && draft.comesWith === 'token' && choices.clients ? draft.clientId.trim() : null
-  const perMinute = draft.guard.perMinute.trim()
+  const perMinute = wholeNumberOf(draft.guard.perMinute)
   /** In the order in which the form has them, and none that the settings do not name any more. */
   const memory = (does: 'read' | 'write'): string[] => choices.memory?.owners.map(({ name: owner }) => owner).filter((owner) => draft.memory[does].includes(owner)) ?? []
   const agent = choices.agents.find((one) => nameOfAgent(one) === draft.agent)
@@ -80,7 +81,7 @@ export function newKeyOf(draft: KeyDraft, choices: KeyChoices, now: Date): { bod
     workflow: role === 'agent' && agent !== undefined && !agent.workflows.some(({ id }) => id === workflow),
     clientId: client !== null && !/^[\x21-\x7e]{1,300}$/.test(client),
     policies: role === 'guard' && draft.guard.policies?.length === 0,
-    perMinute: role === 'guard' && perMinute !== '' && !/^[1-9]\d{0,5}$/.test(perMinute),
+    perMinute: role === 'guard' && draft.guard.perMinute.trim() !== '' && (perMinute === null || perMinute < 1 || perMinute > 999_999),
     memory: role === 'memory' && memory('read').length + memory('write').length === 0,
     lastDay: !/^\d{4}-\d{2}-\d{2}$/.test(lastDay) || lastDay < least || lastDay > most,
   }
@@ -92,7 +93,7 @@ export function newKeyOf(draft: KeyDraft, choices: KeyChoices, now: Date): { bod
       ...(role === 'worker' && { worker: { connection, functions } }),
       ...(role === 'agent' && agent && { agent: { package: agent.package, agent: agent.agent, workflow } }),
       ...(client !== null && { client: { id: client } }),
-      ...(role === 'guard' && { guard: { policies: draft.guard.policies && [...draft.guard.policies], perMinute: perMinute === '' ? null : Number(perMinute) } }),
+      ...(role === 'guard' && { guard: { policies: draft.guard.policies && [...draft.guard.policies], perMinute } }),
       ...(role === 'memory' && { memory: { read: memory('read'), write: memory('write') } }),
     },
   }

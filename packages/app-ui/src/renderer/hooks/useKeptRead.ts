@@ -19,7 +19,7 @@ export function useKeptRead(
     const current = keepRead({
       read: (isCurrent) => read(workspaceId, isCurrent),
       onNothing,
-      onReconnected: window.electronAPI.onReconnected?.bind(window.electronAPI),
+      onReconnected: window.electronAPI?.onReconnected?.bind(window.electronAPI),
     })
     kept.current = current
     void current.refresh()

@@ -176,8 +176,8 @@ function One({ area, me, known, page, asked }: OneProps) {
                 <ul className="divide-y divide-subtle text-label">
                   {people.map(({ person, decided, holds }) => (
                     <li key={person.id} data-person={person.id} className="py-1.5">
-                      {decided > 0 ? <Link to={pathOf({ by: person.id, ...(open && { run: open }) })} className="underline underline-offset-2"><bdi>{nameIn(texts, person)}</bdi></Link> : <bdi>{nameIn(texts, person)}</bdi>}
-                      <span className="block text-secondary tabular-nums">{[...(decided > 0 ? [t('rechecks.people.done', { count: decided })] : []), ...(holds !== null ? [t('rechecks.people.holds')] : [])].join(' ')}</span>
+                      {decided !== 0 ? <Link to={pathOf({ by: person.id, ...(open && { run: open }) })} className="underline underline-offset-2"><bdi>{nameIn(texts, person)}</bdi></Link> : <bdi>{nameIn(texts, person)}</bdi>}
+                      <span className="block text-secondary tabular-nums">{[...(decided !== null && decided > 0 ? [t('rechecks.people.done', { count: decided })] : []), ...(holds !== null ? [t('rechecks.people.holds')] : [])].join(' ')}</span>
                     </li>
                   ))}
                 </ul>

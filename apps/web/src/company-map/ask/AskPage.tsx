@@ -10,7 +10,7 @@ import { NotRead } from '../../cloud/data/parts'
 import { dataSettingsPath } from '../../cloud/data/paths'
 import { CARD, LINK } from '../../cloud/looks'
 import { useAnswer } from '../../cloud/use-answer'
-import { formatList } from '../../format'
+import { activeLanguage, formatList } from '../../format'
 import { takeDraft } from '../../home/draft'
 import { Notice } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
@@ -32,7 +32,7 @@ import { AskedAnswer } from './AskedAnswer'
 import { AskedBefore } from './AskedBefore'
 import { AskLine } from './AskLine'
 import { askBookFor } from './ask-books'
-import { askedIn, askPath, exampleLabel, exampleQuestion, numberWords, wordsIn } from './ask-words'
+import { askedIn, askPath, exampleLabel, exampleQuestion, saidOf, wordsIn } from './ask-words'
 import { askInCowork, goOnInCowork } from './go-on'
 
 const REREAD_MS = 60_000
@@ -119,7 +119,7 @@ export default function AskPage({ rest }: MapTabProps) {
             {last?.state === 'done' && value.waits === null && <AskLine key={last.id} typed={{ in: book.typed, of: last.id }} label={t('companyMap.ask.after')} placeholder={t('companyMap.ask.afterPlaceholder')} onAsk={(question) => ask(question, last.id)} />}
           </div>
         )}
-        <p role="status" className="sr-only" data-answer-read="">{last?.state === 'done' ? saidOf(last.answer, t) : ''}</p>
+        <p role="status" className="sr-only" data-answer-read="">{last?.state === 'done' && last.answer ? saidOf(last.answer, t, activeLanguage()) : ''}</p>
       </div>
       {value.waits !== 'right' && (
         // not for paper: an answer goes to a meeting, and what somebody asked before is theirs alone
@@ -141,13 +141,6 @@ export default function AskPage({ rest }: MapTabProps) {
       )}
     </div>
   )
-}
-
-/** The answer in one sentence, for who does not see it come. */
-function saidOf(answer: NonNullable<ReturnType<ReturnType<typeof askBookFor>['chain']>[number]['answer']> | null, t: ReturnType<typeof useTranslation>['t']): string {
-  if (!answer) return ''
-  const number = answer.card ? numberWords(answer.card) : null
-  return number !== null ? t('companyMap.ask.said.number', { number }) : t(answer.card ? 'companyMap.ask.said.rows' : 'companyMap.ask.said.none')
 }
 
 /** Before the first question: whose rights count, and who reads what was asked. */

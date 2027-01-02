@@ -10,6 +10,7 @@ import { dateInTimeZone, type WorkItemListItem } from '@nexgile/platform-client'
 import { serverNow } from '../../../server-clock'
 import { viewerTimeZone, type Lanes, type Zoom } from './query-url'
 import { NONE } from './sections'
+import { compareNames } from '../../by-name'
 
 /** Pixels a day takes at each zoom. */
 export const DAY_PX: Readonly<Record<Zoom, number>> = { week: 40, month: 12, quarter: 3 }
@@ -223,7 +224,7 @@ export function layoutRoadmap(
     const place = new Map(opts.phases.map((p, i) => [p.id, i]))
     order.sort((a, b) => (place.get(a[0]) ?? 1e9) - (place.get(b[0]) ?? 1e9))
   } else {
-    order = order.sort((a, b) => (a[1].name ?? '').localeCompare(b[1].name ?? ''))
+    order = order.sort((a, b) => compareNames(a[1].name, b[1].name))
   }
   const none = groups.get(NONE)
   order.push([NONE, none ?? { value: null, name: null, items: [] }])

@@ -69,6 +69,7 @@ import { getSpecRow, limitReached, type SpecsChangeActor, type SpecsContext } fr
 import { movedTo, movedWords } from './word-changes/moved.ts'
 import { uuidArray } from './work-items/rules.ts'
 import { ofToday } from './past-work/today.ts'
+import { nameOrder } from '../text-search/name-order.ts'
 
 export const FEATURE_RULES_FLAG = 'specs.rule_states'
 export const FEATURE_RULES_HANDLER = 'features.rules'
@@ -893,7 +894,7 @@ export async function rulesForDrafting(tx: OrgTx, specId: string, at: Date, max:
   const documents = await tx.named('specs.rule_changes.features')<{ id: string; title: string }>`
     select d.id, d.title from spec_feature_links l
     join spec_documents d on d.org_id = l.org_id and d.id = l.document_id and d.deleted_at is null and d.retired_at is null and d.kind = 'feature'
-    where l.org_id = ${tx.orgId} and l.spec_id = ${specId} order by lower(d.title), d.id`
+    where l.org_id = ${tx.orgId} and l.spec_id = ${specId} order by ${nameOrder(tx, tx.fragment`d.title`)}, d.id`
   const out: PromptRule[] = []
   await syncRulesOf(tx, documents.map((d) => d.id), at)
   for (const d of documents) {

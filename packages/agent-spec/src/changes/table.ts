@@ -169,6 +169,8 @@ const OBJECT_FIELD: NamedShape = {
     written: value(unclear, { ...optional, types: ['string'] }),
     // with it, sums that nobody had refused before are refused, and the other way round
     tax: value(unclear, { ...optional, types: ['string'] }),
+    unit: value(unclear, { ...optional, types: ['string', 'integer'] }),
+    unit_field: value(unclear, { ...optional, types: ['string', 'integer'] }),
     also: { as: 'set', one: neutral, optional: true },
     agents_may: value(more(rights), { ...absent('never'), same: (a, b) => rights(a, b) === 0 }),
     examples: { as: 'set', one: neutral, optional: true, types: ['string', 'integer'] },

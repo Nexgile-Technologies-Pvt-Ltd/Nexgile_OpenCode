@@ -267,6 +267,11 @@ runner by its container name (`NEXGILE_EGRESS_RELAYS`, entries `<port>=<host>:<p
 lets Docker pick a free one; `workspaceEgressPorts()` reads the ports a running gateway publishes (null when it
 has none).
 
+On a connected machine the platform is such a relay too: its name (`platform.machine.internal`) is the gateway's on the workspace's network, and
+the relay leads to the socket of the machine's program. Without containers (Windows, macOS) no name can lead to the gateway, so the runner asks for
+the platform through it as its proxy, and `NEXGILE_EGRESS_PLATFORM` (`<host>.internal:<port>=<port of this computer>`) says where it is. No list and
+no limit is for it, as for a relay, and the decision log does not name it.
+
 **Wiring.** platform-api's `wireDockerEgress()` (`apps/platform-api/src/modules/runners/providers/
 docker-egress-wiring.ts`) registers these with PLT-07's provider (`registerDockerEgress`) at start, before the
 reconciler's first pass, when `RUNNER_PROVIDER` is `docker` and `NEXGILE_ENV` is `development`, and logs

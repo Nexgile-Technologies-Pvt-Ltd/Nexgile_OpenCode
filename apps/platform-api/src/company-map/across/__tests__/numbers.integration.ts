@@ -29,6 +29,10 @@ const ENTRIES: Record<string, Record<string, unknown>> = {
   'object/rate': { title: 'Rate', table: 'sales.rates', key: ['month', 'currency'], questions: inSource('erp'), rates: { currency: 'currency', since: 'month', rate: 'euros', into: 'EUR' }, fields: { month: { ...DATE, ...may('show', 'join') }, currency: TEXT, euros: { type: 'string', format: 'decimal', description: 'For one.', ...may('show') } } },
   'link/call-account': { title: 'was with', from: { object: 'call', fields: ['account_no'] }, to: { object: 'account', fields: ['account_no'] }, many: 'from' },
   'link/sale-debtor': { title: 'was to', from: { object: 'sale', fields: ['customer_no'] }, to: { object: 'debtor', fields: ['customer_no'] }, many: 'from' },
+  // the same rows once more, and their customer is the thing itself: nobody says in which of its lists the ERP has them
+  'object/export': { title: 'Export', table: 'sales.abroad', key: ['no'], questions: inSource('erp'), fields: { no: { type: 'integer', description: 'Its number.', ...may('show') }, customer_no: TEXT, sold_on: DATE } },
+  'link/export-customer': { title: 'went to', from: { object: 'export', fields: ['customer_no'], key_rule: { zeros: 'none' } }, to: { thing: 'customer' }, many: 'from' },
+  'number/exports': { title: 'Exports', thing: 'customer', formula: 'count_different(export.no)', unit: 'exports', day: 'export.sold_on' },
   'number/calls': { title: 'Calls', object: 'call', formula: 'count()', unit: 'calls', day: 'called_on' },
   'number/minutes': { title: 'Minutes', object: 'call', formula: 'sum(minutes)', unit: 'minutes', day: 'called_on' },
   // the region is in the CRM, and the invoices are in the ERP
@@ -118,6 +122,16 @@ describe('an answer', () => {
     const within = (region: string) => (n: number, month: number) => regionOf(n) === region && month >= 3 && month <= 6
     expect([asked.question.message, asked.answer?.rows]).toEqual([null, regions.map((region) => { const calls = callsOf(within(region)); return [region, String(calls), euros(centsOf(within(region))), perHundred(calls, invoicesOf(within(region)))] })])
   })
+  test('by the days of the week, the months and the quarters of every year, each number by its own day and with the rate of its own month', async () => {
+    const part = { weekday: (month: number) => new Date(`${day(month)}T00:00:00Z`).getUTCDay() || 7, month: (month: number) => month, quarter: (month: number) => Math.ceil(month / 3), day: () => 15 }
+    for (const [by, of] of Object.entries(part)) {
+      const asked = await a.ask(`SELECT ${by}() AS by_time, calls, turnover, abroad GROUP BY 1`)
+      // in ten-thousandths of a cent, so that nothing is rounded before the end
+      const abroad = (at: number) => SALES.filter(({ month }) => of(month) === at).reduce((sum, { cents, currency, month }) => sum + cents * (currency === 'USD' ? rateOf(month) : 10_000), 0)
+      const all = [...new Set(Array.from({ length: 12 }, (_, at) => of(at + 1)))].sort((one, other) => one - other)
+      expect([by, asked.question.message, asked.answer?.rows]).toEqual([by, null, all.map((at) => [String(at), String(callsOf((_, month) => of(month) === at)), euros(centsOf((_, month) => of(month) === at)), expect.stringMatching(new RegExp(`^${shown(abroad(at) / 1e6, 2).replace('.', '\\.')}0?$`))])])
+    }
+  })
   test('with a condition that only the other source knows, without a split', async () => {
     const north = (n: number) => regionOf(n) === 'North'
     const asked = await a.ask('SELECT turnover_north, north_per_call')
@@ -142,6 +156,21 @@ describe('an answer', () => {
     expect([dollars.size > 0, [...open].some((n) => dollars.has(n)), [...open].some(fits)]).toEqual([true, true, true])
     // it rests on what only chooses too
     expect(both.question.uses.map(({ kind, id }) => `${kind} ${id}`)).toEqual(expect.arrayContaining(['object complaint', 'object sale', 'link complaint-account', 'link sale-debtor', 'number turnover']))
+  })
+  test('with a customer whom a row names and the other source chooses, looks in the list of its own source who of them is missing', async () => {
+    const north = (n: number) => regionOf(n) === 'North'
+    const open = new Set(COMPLAINTS.filter(({ state }) => state === 'open').map(({ customer }) => customer))
+    const OF = 'SELECT 1 FROM customer c'
+    for (const [where, is] of [
+      [`EXISTS (${OF} WHERE c.account_no = export.customer_no AND c.region = 'North')`, north],
+      [`NOT EXISTS (${OF} WHERE c.account_no = export.customer_no AND c.region = 'North')`, (n: number) => !north(n)],
+      [`EXISTS (${OF} JOIN complaint t ON t.account_no = c.account_no WHERE c.account_no = export.customer_no AND t.state = 'open')`, (n: number) => open.has(n)],
+    ] as const) {
+      const asked = await a.ask(`SELECT exports FROM export WHERE ${where}`)
+      expect([where, asked.question.message, asked.answer?.rows]).toEqual([where, null, [[String(SALES.filter(({ customer }) => is(customer)).length)]]])
+      // the customers that are chosen in the CRM are looked for in the ERP's own list of them
+      expect([where, asked.question.parts.map(({ title }) => title)]).toEqual([where, expect.arrayContaining(['Debtor'])])
+    }
   })
   test('with amounts in two currencies asks once more when it knows them, and the record has these parts too', async () => {
     const asked = await a.ask('SELECT region, abroad FROM customer GROUP BY region ORDER BY region')

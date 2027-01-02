@@ -30,6 +30,7 @@ import { digestOf } from '../studio/ontology/store.ts'
 import { earliestToday } from '../studio/ontology/view.ts'
 import { EVERYTHING, mayApprove, mayWrite, openSources, seesDrafts, type OpenSources, type Viewer } from './access.ts'
 import { seenRows } from './counting.ts'
+import { endsOf } from './ends.ts'
 import { asksOfThings, asNodes, isGroup, keyOfName, leansOn, nameOf, namesIn, objectsFor, ownNeeds, partsBehind, type Node } from './needs.ts'
 import { wordsHidden } from './papers/hide.ts'
 import { withoutClosedParts } from './parts.ts'
@@ -113,7 +114,8 @@ export async function mapList(env: MapEnv, tx: OrgTx, viewer: Viewer, query: z.o
   const page = rows.slice(0, query.limit)
   const last = rows.length > query.limit ? page.at(-1) : undefined
   const digests = await digestsOfParts(tx, viewer, open, page)
-  const items = page.map((row) => itemJson({ ...row, digest: (row.kind === 'thing' ? digests.get(row.id) : undefined) ?? row.digest }, open, { isCut: row.kind === 'thing' && digests.has(row.id), isYours: (writers) => isYours(writers, viewer, people) }))
+  const ends = await endsOf(tx, viewer, open, page)
+  const items = page.map((row) => ({ ...itemJson({ ...row, digest: (row.kind === 'thing' ? digests.get(row.id) : undefined) ?? row.digest }, open, { isCut: row.kind === 'thing' && digests.has(row.id), isYours: (writers) => isYours(writers, viewer, people) }), ...ends.get(nameOf(row)) }))
   // what only the whole map says against one keeps it from being chosen with the others here too, as its own page says (view.ts)
   const free = items.filter(({ keeps }, at) => keeps === null && page[at]!.waits !== null)
   const against = await warnedAmong(tx, open, free.length === 0 ? [] : (await readEntries(tx, free, open)).flatMap(({ entry, removed }) => (entry.state === 'approved' || removed ? [] : [entry])), null)

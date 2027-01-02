@@ -4,7 +4,7 @@
  */
 import type { CheckedColumn, CheckedKey, CheckedQuestion } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
-import type { AcrossNumber } from '@nexgile/agent-spec/meanings'
+import { type AcrossNumber, isCycle } from '@nexgile/agent-spec/meanings'
 import { exactOf, minus, type Exact } from '../questions/exact.ts'
 import { numberRead } from '../questions/read.ts'
 import { NoNumber } from './ask.ts'
@@ -54,7 +54,8 @@ export function answerOf(question: AcrossQuestion, worked: Worked, titles: Title
     if (left === null || right === null) return left === right ? 0 : null
     const key = keys[at] as CheckedKey
     const kind = columns.find(({ from }) => 'key' in from && from.key === at)?.kind
-    if (key.kind === 'field' && (kind === 'number' || kind === 'whole')) return Number(minus(exactOf(left)!, exactOf(right)!).over > 0n) - Number(minus(exactOf(left)!, exactOf(right)!).over < 0n)
+    // October stands behind September, and not behind January
+    if ((key.kind === 'field' && (kind === 'number' || kind === 'whole')) || (key.kind === 'part' && isCycle(key.part))) return Number(minus(exactOf(left)!, exactOf(right)!).over > 0n) - Number(minus(exactOf(left)!, exactOf(right)!).over < 0n)
     return (kind === 'text' && collator?.compare(left, right)) || isBelow(left, right)
   }
   const ofValues = (formula: Expr) => (a: WorkedLine, b: WorkedLine): number | null => {

@@ -436,6 +436,7 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   { type: 'action.failed', v: 2, requestKey: 'pay', attemptId: null, problem: { code: 'no_answer', message: 'Ada Example cannot be reached.', by: null }, saw: null, allowedBy: [] },
   { type: 'action.unknown', v: 2, requestKey: 'pay', attemptId: 'attempt-1', problem: { code: 'timeout', message: 'No answer for 60 seconds.', by: null }, allowedBy: [] },
   { type: 'action.failed', v: 2, requestKey: 'read', attemptId: null, problem: { code: 'still_at_work', message: 'Run 7 of Ada Example is not over yet.', by: null }, saw: null, allowedBy: [] },
+  ...['read', 'pay'].map((requestKey): RunEvent => ({ type: 'action.failed', v: 2, requestKey, attemptId: null, problem: { code: 'in_use', message: 'Ada Example has this file open.', by: 'system' }, saw: null, allowedBy: [] })),
   { type: 'step.finished', v: 2, step: 'read-letter', result: 'failed', output: null, problem: { code: 'made_up', message: 'Ada Example asked twice.', by: null }, observationIds: [] },
   { type: 'run.finished', v: 2, result: 'failed', output: null, problem: { code: 'made_up', message: 'Ada Example asked twice.', by: null }, costUsd: '0.01' },
   { type: 'approval.asked', v: 2, approvalId: 'approval-1', requestKey: 'pay', title: 'Pay back 300 EUR to Ada Example', digest: 'c'.repeat(64), role: 'role:finance-lead', deadline, askedBy: 'refund-allowed' },
@@ -524,7 +525,7 @@ describe('every event has a sentence in every language', () => {
     // what a system of the company, a website and an answer of a model go wrong with most: a code in brackets tells nobody anything
     const ofSystems = [
       'answer_invalid', 'bad_answer', 'bad_connection', 'bad_operation', 'bad_secret', 'day_used_up', 'error_in_answer', 'expression',
-      'items_failed', 'no_connection', 'no_secret', 'not_found', 'overdue', 'person_needed', 'read_only', 'redirected',
+      'in_use', 'items_failed', 'merged_into', 'no_connection', 'no_secret', 'not_found', 'overdue', 'person_needed', 'read_only', 'redirected',
       'right_missing', 'server_refused', 'sign_in_not_possible', 'site_not_allowed', 'still_at_work', 'too_large', 'value_not_allowed', 'version_changed',
     ]
     // what a knowledge base says to a step that brings it a document

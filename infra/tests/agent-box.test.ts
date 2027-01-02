@@ -104,7 +104,7 @@ assert inside.PLACES == (("1.1.1.1", 443), ("169.254.169.254", 80))
 inside.CLOSED_SECONDS, inside.OPEN_SECONDS, inside.PLACES = 0.6, 2.5, (("127.0.0.1", ${other}),)
 began = time.monotonic()
 print(inside.network(), round((time.monotonic() - began) * 1000))`
-    const child = Bun.spawn(['python3', '-B', '-c', program], { env: { PATH: process.env.PATH, ...(port !== null && { KUBERNETES_SERVICE_HOST: '127.0.0.1', KUBERNETES_SERVICE_PORT: String(port) }) }, stderr: 'inherit' })
+    const child = Bun.spawn(['python3', '-B', '-c', program], { env: { PATH: process.env.PATH, SYSTEMROOT: process.env.SYSTEMROOT, ...(port !== null && { KUBERNETES_SERVICE_HOST: '127.0.0.1', KUBERNETES_SERVICE_PORT: String(port) }) }, stderr: 'inherit' })
     const [said = '', ms] = (await new Response(child.stdout).text()).trim().split(' ')
     return [said, Number(ms)]
   }

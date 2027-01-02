@@ -2,6 +2,7 @@
 import { startOf } from '@nexgile/agent-spec/cut'
 import { lookedFor } from '@nexgile/agent-spec/signs'
 import type { Answer } from '../api/client.ts'
+import { amountIn } from './price.ts'
 import { tokensIn } from './tokens.ts'
 
 export type Catalogue = Answer<'models.catalogue'>
@@ -53,12 +54,6 @@ export function pricesOf({ usedIn, price }: Pick<ModelOfCatalogue, 'usedIn' | 'p
   const [first, ...others] = groups.map((some) => ({ price: some.find(({ price: one }) => one?.changed)?.price ?? some[0]!.price, roles: [...new Set(some.map(({ role }) => role))] }))
   if (!first) return [{ price, roles: [] }]
   return others.length === 0 ? [{ ...first, roles: [] }] : [first, ...others]
-}
-
-/** `2.50`, `2,50` and `1.000`: what one million tokens may cost. Null: nothing stands there. NaN: that is no amount. */
-export function amountIn(text: string): number | null {
-  const said = text.trim().replace(',', '.')
-  return said === '' ? null : /^\d{1,9}(?:\.\d{1,9})?$/.test(said) ? Number(said) : NaN
 }
 
 /** `open`: somebody has to say or to test it first. */

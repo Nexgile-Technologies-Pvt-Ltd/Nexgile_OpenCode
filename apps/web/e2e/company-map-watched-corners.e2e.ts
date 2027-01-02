@@ -141,6 +141,30 @@ test('among 500 people a few are found by their names, and twenty are enough', a
   await inBothThemes(page)
 })
 
+test('the platform came back from a backup, so its watch has a lower number than the one in the open form: what was typed is saved with the second press', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 409/)
+  const { id } = await makeWatch(page, org, { numberId: 'deliveries' })
+  await platformClient(page.request).call('companyMapWatched.change', { params: { orgId: org.id, watchId: id }, body: { expectedVersion: 1, quietDays: 9 } })
+  // the page was opened before the backup came back, when the watch had been changed some times more
+  const list = /\/watched-numbers(\?|$)/
+  await page.route(list, async (route) => {
+    const answer = await route.fetch()
+    const { watches, ...rest } = await answer.json() as { watches: { version: number; quietDays: number }[] }
+    await route.fulfill({ response: answer, json: { ...rest, watches: watches.map((watch) => ({ ...watch, version: 7, quietDays: 3 })) } })
+  })
+  await openPage(page, org, 1)
+  await button(rows(page), 'change').click()
+  await limit(page).fill('91')
+  await page.unroute(list)
+  await button(page, 'save').click()
+  await expect(page.locator('[data-watch-refused="save"]')).toContainText(words('refused.changed'))
+  await expect(limit(page)).toHaveValue('91')
+  await expect(button(page, 'save')).toBeEnabled()
+  await button(page, 'save').click()
+  await expect(form(page)).toHaveCount(0)
+  expect(await watchesOf(page, org)).toMatchObject([{ rule: { limit: '91' }, quietDays: 9, version: 3 }])
+})
+
 test('answers that take five seconds, a page that cannot be read, a reload in the middle of a save, Back and Forward, and two tabs: one watch, and the same in both', async ({ page, org, context, consoleGuard }) => {
   consoleGuard.allow(/watched-numbers|status of 500|Failed to load resource|net::ERR/)
   const SLOW_MS = 5_000

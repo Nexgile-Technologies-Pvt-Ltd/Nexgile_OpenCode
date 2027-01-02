@@ -302,7 +302,11 @@ describe('an address that does not take a call', () => {
     expect(there.got).toHaveLength(1)
     expect(await rowOf(id)).toMatchObject({ offWhy: 'gone' })
     expect(await eventsOfArea('webhook.switched_off')).toMatchObject([{ actor: { kind: 'system' }, details: { webhook: id, why: 'gone', status: 410 } }])
-    expect((await inFinance((tx) => listTroubles(tx))).map(({ code, about }) => [code, about.webhook])).toEqual([['webhook.off', id]])
+    const told = async () => (await inFinance((tx) => listTroubles(tx))).map(({ code, about }) => [code, about.webhook])
+    expect(await told()).toEqual([['webhook.off', id]])
+    // whoever takes it away has read it
+    expect(await p.desk.remove('finance', id, BY)).toMatchObject({ kind: 'done' })
+    expect(await told()).toEqual([])
   })
 
   test('that says 410 for one run at an allowed host ends this run alone', async () => {
@@ -345,6 +349,7 @@ describe('an address that does not take a call', () => {
     await w.settle(p)
     there.says = 200
     expect(await p.desk.switch('finance', id, { on: true, seen: row.version, ...BY })).toMatchObject({ kind: 'done' })
+    expect(await inFinance((tx) => listTroubles(tx))).toEqual([])
     await w.settle(p)
     expect(there.got.slice(before).map(({ body }) => body.data.run)).toContain(late.runId)
     const states = new Map((await calls()).map((call) => [call.runId, call]))

@@ -6,7 +6,7 @@
  * restart and on a cancel. Change this folder only in a commit of its own that repairs every use, and say it in a comment on #1356.
  */
 export { isNoDeeperThan, notJson, type Decimal, type Json, type JsonObject, type Time } from './json.ts'
-export { type Actor, asHelper, asHelperOf, type AskedAsHelper, callersOf, type Problem, type RunScope, type SeenThrough, type ToolRef, type UsedTool } from './scope.ts'
+export { type Actor, asHelper, asHelperOf, type AskedAsHelper, callersOf, GOES_ON_AS_NEW, type Problem, type RunScope, type SeenThrough, type ToolRef, type UsedTool } from './scope.ts'
 export type { Clock } from './clock.ts'
 export type { AppEntry, AppStartWanted, DoneThere, ThingHere, AskedForStart, AskForStart, EventFound, NotProvenEvent, SentEvent, WaitingStart } from './app-starts.ts'
 export type { AccountNeed } from './accounts.ts'
@@ -31,7 +31,7 @@ export { approvalSignal, isUndoKey, isWaitedFor, pagesSignal, questionSignal, RE
 export type { BelowLeast, CheckedSentences, HeldPassage, HeldSentence, HeldSentences, HeldSource, HeldSourceKind, SentenceIs, SentenceShare, SentencesRule } from './sentences.ts'
 export type { FitRules, TextFits } from './fit.ts'
 export { LEFT_OUT, type ApprovedVersion, type DocumentApproval, type DocumentPart, type FoundDocument, type LeftOut, type SeenPage, type SourceDocument } from './documents.ts'
-export { type AnsweredBack, ASK_REASONS, type AskedBack, type AskReason, ASKS_BACK, AT_WORK, busyPauseMs, type CallMemory, type Turn, type CameAlong, type DocumentCall, type DocumentOutcome, type Exchange, EXCHANGE_MARKS, type ExchangeMark, type FoundWrite, type Heard, isBusy, isHeaderValue, type LeavesRecord, type NamedRecord, type RecordsAway, type NoRecordsHere, type RecordsOfCall, type WithinOfRecords, LEFT_OUT_BECAUSE, LONGEST_BUSY_MS, LONGEST_AT_WORK_MS, longestBusyMs, DAY_USED_UP, NOBODY_ANSWERED, placeOfFile, type PlacedFile, type PartsTaken, type ReadUse, type RowsInto, STILL_AT_WORK, SYSTEM_AWAY, TOO_MANY_CALLS, type SentFile, SHOWN_KINDS, type ShownBefore, type TakeFile, type ToolCall, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS, type WorkerNeed, isHiddenFromAgents, type OpenedMark } from './tools.ts'
+export { type AnsweredBack, ASK_REASONS, type AskedBack, type AskReason, ASKS_BACK, AT_WORK, busyPauseMs, type CallMemory, type Turn, type CameAlong, type DocumentCall, type DocumentOutcome, type Exchange, EXCHANGE_MARKS, type ExchangeMark, type FoundWrite, type Heard, IN_USE, isBusy, isHeaderValue, type LeavesRecord, type NamedRecord, type RecordsAway, type NoRecordsHere, type RecordsOfCall, type WithinOfRecords, LEFT_OUT_BECAUSE, LONGEST_BUSY_MS, LONGEST_AT_WORK_MS, longestBusyMs, DAY_USED_UP, NOBODY_ANSWERED, placeOfFile, type PlacedFile, type PartsTaken, type ReadUse, type RowsInto, STILL_AT_WORK, SYSTEM_AWAY, TOO_MANY_CALLS, type SentFile, SHOWN_KINDS, type ShownBefore, type TakeFile, type ToolCall, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS, type WorkerNeed, isHiddenFromAgents, type OpenedMark } from './tools.ts'
 export type { AskedDatabase } from './questions.ts'
 export { ATTEMPT_STATES, CannotLookYet, LedgerRefused, type Attempt, type AttemptState, type Claim, type ClaimResult, type Ledger, type LimitUse, type Settlement } from './ledger.ts'
 export type { PolicyAnswer, PolicyDecider, PolicyQuestion, Principal } from './policy.ts'
@@ -89,7 +89,8 @@ export {
   type PersonalWord,
   type RevealedValue,
 } from './content.ts'
-export type { LeftCall, LeftOutValue, ModelAnswer, ModelClient, ModelFailure, ModelMeasured, ModelMessage, ModelPicture, ModelName, ModelRequest, ModelTool, ModelToolCall, ModelTry, ModelUsage, ModelWatch, OfTexts, PassedOver, PassedOverReason, RequestLevel, WhyNotTo } from './model.ts'
+export { IN_LINE } from './model.ts'
+export type { LeftCall, LeftOutValue, ModelAnswer, ModelClient, ModelFailure, ModelMeasured, ModelMessage, ModelPicture, ModelName, ModelRequest, ModelTool, ModelToolCall, ModelTry, ModelUsage, ModelWatch, OfTexts, PassedOver, PassedOverReason, RequestLevel, TellsOfLine, WhyNotTo } from './model.ts'
 export { type CodeFile, WORKBENCH_DOES, WORKBENCH_ENDS, type WorkbenchDoes, type WorkbenchEnd, COMPUTER_DOES, COMPUTER_ENDS, type ComputerDoes, type ComputerEnd, type ComputerPicture, type JudgeSaid, type MapEntryUsed, neverEvent, NOT_ASKED, type NotAsked, type PartnersFound, PROBLEM_SAID_BY, type RecordedProblem, recordedProblem, RUN_EVENTS, type RunEvent, type RunEventType } from './events.ts'
 export type { KeptEvent, NewerEvent, RunRecord } from './record.ts'
 export { type LinkedBy, type LinkedFile, type LinkedFound, LinkedRefused, type LinkedSystems, type LinkedWhy } from './linked-files.ts'

@@ -21,12 +21,13 @@ import { SplashScreen } from '@/components/SplashScreen'
 import { TooltipProvider } from '@nexgile/ui'
 import { sendsOverReload, undelivered, type FailedSend } from '@/lib/failed-sends'
 import { fileErrorText, isConnectionLoss, isNeverSent } from '@/lib/file-error'
-import { gotNoAnswer } from '@/lib/kept-read'
+import { gotNoAnswer, keepReadUntilAnswered, type KeptReadOptions } from '@/lib/kept-read'
 import { FocusProvider } from '@/context/FocusContext'
 import { ModalProvider } from '@/context/ModalContext'
 import { ExtensionPrompts } from '@/components/extensions/ExtensionPrompts'
 import { DismissibleLayerProvider } from '@/context/DismissibleLayerContext'
 import { useInputSettings } from '@/hooks/useInputSettings'
+import { useKeptRead } from '@/hooks/useKeptRead'
 import { useWindowCloseHandler } from '@/hooks/useWindowCloseHandler'
 import { FolderDialogHost } from '@/components/ui/folder-dialog'
 import { useOnboarding } from '@/hooks/useOnboarding'
@@ -129,6 +130,7 @@ import {
 import { attachmentsNotSentText } from '@/lib/attachments-not-sent'
 import { askSetupNeeds, rememberAiSetupSkipped, stateAtStart } from '@/lib/ai-setup-skip'
 import { filesAreHere, showFileLabel } from '@/lib/file-place'
+import { placed } from '@/lib/local-storage'
 import { getFileManagerName } from '@/lib/platform'
 import { rendererLog } from '@/lib/logger'
 import { ActionRegistryProvider } from '@/actions'
@@ -625,7 +627,8 @@ export default function App() {
     }
   }, [clearStreamingState, replaceLoadedSession, syncSessionOptionsFromSession, reconcilePermissionModeState, store])
 
-  const loadSessionsFromServer = useCallback(async () => {
+  /** What went wrong, or null. */
+  const loadSessionsFromServer = useCallback(async (): Promise<unknown> => {
     setSessionLoadError(null)
 
     try {
@@ -668,12 +671,14 @@ export default function App() {
         console.error('[App] Treating session load failure as transport fallback:', transportState)
         setSessionsLoaded(true)
         setSessionLoadError(null)
-        return
+        return err
       }
 
       setSessionLoadError(formatSessionLoadFailure(err))
       setSessionsLoaded(true)
+      return err
     }
+    return null
   }, [initializeSessions, initialSessionId, reconcilePermissionModeStates, windowWorkspaceId])
 
   const refreshSessionListMetadataFromServer = useCallback(async (options: SessionListRefreshOptions = {}): Promise<Map<string, SessionMeta> | null> => {
@@ -754,17 +759,26 @@ export default function App() {
     return connections.find(c => c.isDefault)?.slug ?? connections[0]?.slug
   }, [])
 
-  // Refresh LLM connections from config (called on workspace change and after connection updates)
-  const refreshLlmConnections = useCallback(async () => {
+  // The AI connections, and which one the workspace starts with: read when the workspace changes, and tried again while
+  // the server does not answer. A connection that broke here left a chat without any model until the next reload.
+  const readLlmConnections = useCallback(async (workspaceId: string | null, isCurrent: () => boolean) => {
     const connections = await window.electronAPI.listLlmConnectionsWithStatus()
+    if (!isCurrent()) return
     setLlmConnections(connections)
     setDefaultLlmConnectionSlug(resolveDefaultConnectionSlug(connections))
-    // Also refresh workspace default
-    if (windowWorkspaceId) {
-      const settings = await window.electronAPI.getWorkspaceSettings(windowWorkspaceId)
-      setWorkspaceDefaultLlmConnection(settings?.defaultLlmConnection)
-    }
-  }, [resolveDefaultConnectionSlug, windowWorkspaceId])
+    if (!workspaceId) return
+    const settings = await window.electronAPI.getWorkspaceSettings(workspaceId)
+    if (isCurrent()) setWorkspaceDefaultLlmConnection(settings?.defaultLlmConnection)
+  }, [resolveDefaultConnectionSlug])
+  const llmConnectionsRefused = useCallback((error: unknown, willRetry: boolean) => {
+    if (!willRetry) console.error('[App] Failed to read the AI connections:', error)
+  }, [])
+  const refreshOfWorkspace = useKeptRead(windowWorkspaceId, readLlmConnections, llmConnectionsRefused)
+  // Called after connection updates too, also in the setup, before there is a workspace
+  const refreshLlmConnections = useCallback(
+    () => windowWorkspaceId ? refreshOfWorkspace() : readLlmConnections(null, () => true).catch(error => llmConnectionsRefused(error, false)),
+    [llmConnectionsRefused, readLlmConnections, refreshOfWorkspace, windowWorkspaceId],
+  )
 
   // Handle onboarding completion
   const handleOnboardingComplete = useCallback(async () => {
@@ -871,7 +885,22 @@ export default function App() {
   useEffect(() => {
     if (appState !== 'ready') return
 
-    window.electronAPI.getWorkspaces().then(setWorkspaces)
+    // The connection to a workspace in the cloud may break while the page opens: what got no answer is asked for again
+    const stops: Array<() => void> = []
+    const readAtStart = (what: string, read: KeptReadOptions['read']): Promise<void> => {
+      const kept = keepReadUntilAnswered({
+        read,
+        onNothing: (error, willRetry) => { if (!willRetry) console.error(`[App] Failed to read the ${what}:`, error) },
+        onReconnected: window.electronAPI.onReconnected?.bind(window.electronAPI),
+      })
+      stops.push(kept.stop)
+      return kept.refresh()
+    }
+
+    void readAtStart('workspaces', async (isCurrent) => {
+      const all = await window.electronAPI.getWorkspaces()
+      if (isCurrent()) setWorkspaces(all)
+    })
     window.electronAPI.getNotificationsEnabled().then(setNotificationsEnabled).catch(() => {})
 
     // Show actionable toast for missing system dependencies (Windows only)
@@ -887,16 +916,18 @@ export default function App() {
         })
       }
     }).catch(() => { /* non-fatal startup check */ })
-    const sessionsListed = loadSessionsFromServer()
-    // Load LLM connections with authentication status
-    window.electronAPI.listLlmConnectionsWithStatus().then((connections) => {
-      setLlmConnections(connections)
-      setDefaultLlmConnectionSlug(resolveDefaultConnectionSlug(connections))
+    const sessionsListed = readAtStart('chats', async () => {
+      const problem = await loadSessionsFromServer()
+      if (problem) throw problem
     })
+    // With a workspace they are read already (refreshOfWorkspace)
+    if (!windowWorkspaceId) void refreshLlmConnections()
     // Load persisted input drafts into ref (no re-render needed).
     // Attachment files are not read here — hydration happens lazily when the session
     // is opened so app startup isn't delayed by reading potentially large files.
-    window.electronAPI.getAllDrafts().then((drafts) => {
+    void readAtStart('drafts', async (isCurrent) => {
+      const drafts = await window.electronAPI.getAllDrafts()
+      if (!isCurrent()) return
       draftsArrivedRef.current = true
       // What the page before could not tell the server is newer than what the server has, and what was typed while they were on their way is newer still
       const untold = overReload.take()
@@ -910,22 +941,16 @@ export default function App() {
       for (const [sessionId, sends] of onTheirWay) failedSendsRef.current.set(sessionId, [...sends, ...(failedSendsRef.current.get(sessionId) ?? [])])
       if (onTheirWay.length > 0) void sessionsListed.then(() => { for (const [sessionId] of onTheirWay) void refreshSessionFromServer(sessionId) })
     })
-  }, [appState, loadSessionsFromServer, overReload, refreshSessionFromServer, resolveDefaultConnectionSlug, sendsKept])
+    return () => stops.forEach(stop => stop())
+  }, [appState, loadSessionsFromServer, overReload, refreshLlmConnections, refreshSessionFromServer, sendsKept, windowWorkspaceId])
 
   // Subscribe to LLM connections change events (live updates when models are fetched)
   useEffect(() => {
     const cleanup = window.electronAPI.onLlmConnectionsChanged(() => {
-      refreshLlmConnections()
+      void refreshLlmConnections()
     })
     return () => { cleanup() }
   }, [refreshLlmConnections])
-
-  // Refresh LLM connections and workspace default when workspace changes
-  useEffect(() => {
-    if (windowWorkspaceId) {
-      refreshLlmConnections()
-    }
-  }, [windowWorkspaceId, refreshLlmConnections])
 
   // Listen for session events - uses centralized event processor for consistent state transitions
   //
@@ -2436,6 +2461,7 @@ export default function App() {
   const { sendMessageKey } = useInputSettings()
   const platformActions = useMemo(() => ({
     sendMessageKey,
+    placed,
     onOpenFile: handleOpenFile,
     onOpenImages: linkInterceptor.handleOpenImages,
     onOpenUrl: handleOpenUrl,

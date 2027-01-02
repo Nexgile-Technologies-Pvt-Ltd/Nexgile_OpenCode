@@ -282,7 +282,7 @@ function PolicyFields({ draft, problems, change }: FieldsProps) {
         {draft.kept !== 'nowhere' && (
           <div className="flex max-w-sm items-start gap-3">
             <div className="min-w-0 flex-1">
-              <Line at="time" label={t('guard.form.time')} value={draft.time} most={5} wrong={wrong} set={(time) => change({ ...draft, time })} />
+              <Line at="time" label={t('guard.form.time')} value={draft.time} most={6} wrong={wrong} set={(time) => change({ ...draft, time })} />
             </div>
             {/* beside the field, whose name stands above it */}
             <div className="w-32 shrink-0 pt-6">
@@ -300,7 +300,7 @@ function PolicyFields({ draft, problems, change }: FieldsProps) {
       <Part title={t('guard.form.limits')}>
         {line('says', 300)}
         <div className={GRID}>
-          {line('perMinute', 7, { inputMode: 'numeric' })}
+          {line('perMinute', 9, { inputMode: 'numeric' })}
           {draft.topics.length + draft.only.length + draft.worded.length + Object.keys(draft.sets).length > 0 && line('usdPerDay', 13, { inputMode: 'decimal' })}
         </div>
       </Part>

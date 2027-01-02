@@ -194,7 +194,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `stops.round_failed`, `stops.area_failed`, `stops.pauses_failed` | warn | A round that carries out what was stopped, or that begins and ends [planned pauses](stops.md#a-pause-that-is-planned), did not work | Nothing. Nothing new begins in the meantime |
 | `stops.run_not_ended`, `stops.run_not_told` | warn | A run could not be ended, or could not be told of a stop | Nothing. It is tried again after two seconds ([stops.md](stops.md)) |
 | `stop_cases_go_on`, `stop_cases_by_hand` | info | Somebody has decided about [cases that wait at a stop](stops.md#cases-that-wait), or has done them by hand: `cases` says how many | Nothing |
-| `stops.case_not_moved` | warn | Something went wrong while a case went on as a new run: `error` is its kind | Nothing. It is tried again after ten minutes, and the page of the stop says so |
+| `stops.case_not_moved` | warn | Something went wrong while a case went on as a new run: `error` is its kind | Nothing. It is tried again after some seconds, later every ten minutes, and the page of the stop says when |
 | `run_question_failed` | warn | A question about runs was not answered because of a mistake | Ask again. Tell us if it stays |
 | `run_questions_wait` | warn | Questions about runs could not go on | Nothing |
 | `run_file_failed` | warn | A file with many runs was not made | Ask for it again. Tell us if it stays |
@@ -251,6 +251,8 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | --- | --- | --- | --- |
 | `model_not_tested`, `models_not_tested` | warn | The test of a model could not be done | Press **Test** again. The daily one comes by itself |
 | `model_states_failed` | warn | Which models are away could not be read or written. This program remembers for itself | Nothing |
+| `model_other_version` | info | Another model answers [behind the same name](models.md#another-model-behind-the-same-name): `connection`, `model`, `version`, `before` | Run the tests of its releases again, on the page Models |
+| `model_versions_failed` | warn | Which version of a model has answered could not be written down | Nothing. The next answer writes it |
 | `model_ends_not_looked_at`, `names_not_looked_at` | warn | The look at models that their vendor ends, or at names that nobody has any more, did not work | Nothing. It comes again in an hour |
 | `budgets_models_failed` | error | After a change of the models, the prices for the budgets were not worked out. Those of before hold | Change the setting again, or start the program again |
 | `budgets_not_looked_at`, `budget_wait_not_told`, `budgets.call_not_ended` | warn | The budgets were not counted, or a run that waits for room was not told | Nothing |

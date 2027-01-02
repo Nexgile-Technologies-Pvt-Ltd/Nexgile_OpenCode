@@ -13,9 +13,10 @@ import { type MatchEntry, MatchEntrySchema } from '@nexgile/data-across/match'
 import type { OrgTx } from '@nexgile/db'
 import type { CompanyMapKey, CompanyMapKind, CompanyMapVersionMark } from '@nexgile/platform-client'
 import { mayWrite, type Viewer } from '../access.ts'
-import { countingEntries, type CountingEntry, stoppedEntries } from '../counting.ts'
-import { nameOf } from '../needs.ts'
+import { countingEntries, type CountingEntry, stoppedEntries, type StoppedEntry } from '../counting.ts'
+import { isGroup, nameOf, partsIn } from '../needs.ts'
 import { newWordsIn, withNewWords, type NewWords } from '../new-words.ts'
+import { IN_WORDS } from '../papers/hide.ts'
 import type { MapAt } from '../tried.ts'
 
 /** An entry that an answer rests on. */
@@ -49,14 +50,15 @@ export type EntryToAsk = Pick<CountingEntry, 'kind' | 'id' | 'title' | 'digest' 
 const kept = new Map<string, object | null>()
 const MOST_KEPT = 5_000
 function readOf({ kind, digest, content, more }: Pick<EntryToAsk, 'kind' | 'digest' | 'content' | 'more'>): object | null {
-  // of a text that was cut for this person there are as many as people
-  const key = more ? null : `${kind} ${digest}`
+  // of a text that was cut for this person there are as many as people. And without the words out of a document that they may not open it is another text with the same digest (papers/hide.ts)
+  const key = more ? null : `${kind} ${digest} ${IN_WORDS.filter((name) => (content as EntryContent)[name] !== undefined).join(' ')}`
   const known = key === null ? undefined : kept.get(key)
   if (known !== undefined) return known
   // its own description goes along: whoever asks, an agent too, reads it to find the right one
   const { description } = content as EntryContent
   const found = SCHEMAS[kind as AskedKind].safeParse({ ...withoutPapers(content as EntryContent), ...(typeof description === 'string' && { description }) })
-  const read = found.success ? found.data : null
+  // and where it has none for this person, nobody reads the words that only let it pass the check
+  const read = !found.success ? null : typeof description === 'string' ? found.data : { ...found.data, description: undefined }
   if (key !== null) {
     if (kept.size >= MOST_KEPT) kept.delete(kept.keys().next().value!)
     kept.set(key, read)
@@ -80,9 +82,27 @@ export interface StoppedMap extends Pick<OpenMap, 'askable' | 'entries' | 'match
   /** Why each of them gives no answer, by the names of the entries. */
   why: ReadonlyMap<string, string>
 }
+/**
+ * Things that say of a part that it lies in one source, while its table is in another one since: the CRM was replaced, and somebody has moved the table and not the thing. Without its part nobody can ask
+ * it, and nobody had stopped it. Given as it would be with the source of its table, so that a question can be understood.
+ */
+function apartFromTables(counting: readonly CountingEntry[]): StoppedEntry[] {
+  const lies = new Map(counting.flatMap(({ kind, id, title, content: { questions } }) => (kind === 'object' && isGroup(questions) && typeof questions.connection === 'string' ? [[id, { title, source: questions.connection }] as const] : [])))
+  return counting.flatMap((one) => {
+    const others = one.kind !== 'thing' ? [] : partsIn(one.content).flatMap((part) => { const at = lies.get(part.object); return at === undefined || at.source === part.source ? [] : [{ ...part, at }] })
+    if (others.length === 0) return []
+    const all = one.content.in as Record<string, object>
+    const why = others.map(({ name, source, at }) => `It says that its part "${name}" is in the source "${source}", and the table of "${at.title}" is in "${at.source}".`).join(' ')
+    // what was read of a text is kept by its digest
+    return [{ ...one, digest: `${one.digest} ${others.map(({ name, at }) => `${name}:${at.source}`).join(' ')}`, content: { ...one.content, in: { ...all, ...Object.fromEntries(others.map(({ name, at }) => [name, { ...all[name], source: at.source }])) } }, why: `${why} Whoever looks after the map can correct it in "${one.title}".` }]
+  })
+}
+
 /** Null: nothing that they see is stopped. */
 export async function stoppedIn(tx: OrgTx, viewer: Viewer, { counting }: Pick<OpenMap, 'counting'>): Promise<StoppedMap | null> {
-  const stopped = await stoppedEntries(tx, viewer, counting, ASKED_KINDS)
+  const byHand = await stoppedEntries(tx, viewer, counting, ASKED_KINDS)
+  const known = new Set(byHand.map(nameOf))
+  const stopped = [...byHand, ...apartFromTables(counting).filter((one) => !known.has(nameOf(one)))]
   if (stopped.length === 0) return null
   const why = new Map(stopped.map((one) => [nameOf(one), one.why || 'Something that it needs has changed or was stopped.']))
   return { ...askableFrom([...counting.filter((one) => !why.has(nameOf(one))), ...stopped]), why }
@@ -135,6 +155,17 @@ export function objectsOf({ tables }: Pick<Askable, 'tables'>, question: Checked
   const named = new Set(everyTableOf(question).map(({ id }) => id))
   const objects = tables.filter(({ id }) => named.has(id)).flatMap((table) => (table.thing ? table.thing.parts.map(({ table: part }) => part) : [table]))
   return [...new Map(objects.map((table) => [table.id, table])).values()]
+}
+
+/**
+ * And where the sources of a number have the things that it goes over. "Jobs of customers in the North": the CRM says who is in the North, and the plan looks in Billing's own list of customers
+ * which of them are missing there. The number names only the CRM's.
+ */
+export function withListsOfThings({ tables }: Pick<Askable, 'tables'>, question: CheckedQuestion, objects: readonly AskableTable[]): readonly AskableTable[] {
+  if (!question.across) return objects
+  const [named, asked] = [new Set(objects.map(({ id }) => id)), new Set(objects.map(({ connection }) => connection))]
+  const lists = tables.flatMap(({ thing }) => (thing?.parts.some(({ table }) => named.has(table.id)) ? thing.parts.flatMap(({ table }) => (table.seen && asked.has(table.connection) && !named.has(table.id) ? [table] : [])) : []))
+  return [...objects, ...new Map(lists.map((table) => [table.id, table])).values()]
 }
 
 /** The entries over which a question about numbers of several sources goes, though it does not name them: the numbers in a number, and the links and things on the way of each sum. */

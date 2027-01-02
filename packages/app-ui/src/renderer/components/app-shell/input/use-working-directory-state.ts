@@ -4,6 +4,7 @@ import { useAtomValue } from 'jotai'
 
 import { projectsAtom } from '@/atoms/projects'
 import { useDirectoryPicker } from '@/hooks/useDirectoryPicker'
+import { useHomeFolder } from '@/hooks/useHomeFolder'
 import { getPathBasename } from '@/lib/platform'
 
 import {
@@ -111,15 +112,12 @@ export function useWorkingDirectoryState(
   } = input
 
   const [recentDirs, setRecentDirs] = React.useState<string[]>([])
-  const [homeDir, setHomeDir] = React.useState<string>('')
+  const homeDir = useHomeFolder()
   const [gitBranch, setGitBranch] = React.useState<string | null>(null)
   const [filter, setFilter] = React.useState('')
 
   React.useEffect(() => {
     setRecentDirs(getRecentWorkingDirs(workspaceId))
-    window.electronAPI?.getHomeDir?.().then((dir: string) => {
-      if (dir) setHomeDir(dir)
-    })
   }, [workspaceId])
 
   React.useEffect(() => {

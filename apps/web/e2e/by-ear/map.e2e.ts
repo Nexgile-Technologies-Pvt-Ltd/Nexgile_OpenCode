@@ -113,11 +113,11 @@ test('the company map: proposals decided, two things that become one, a new name
   // at a line: what was decided, and the focus is at the next one
   await list(page).locator('[data-proposal-open]').first().focus()
   const line = await hears(page, 'a')
-  once(line, 'You approved “belongs to”.')
+  once(line, 'You approved “Parcel belongs to Shop order”.')
   await aMoment()
   // in the picture: the first press opens it, and the next one decides
   await box(page, 'object/ticket').focus()
-  expect(await hears(page, 'ArrowDown')).toMatch(/Customer, Thing in company and support, 3 links, .*Draft push button.*Ticket was asked by Customer/)
+  expect(await hears(page, 'ArrowDown')).toMatch(/Customer, Thing in company and support, 3 links, .*Draft push button.*Ticket was asked by Buyer/)
   expect(await hears(page, 'a')).toContain('Customer')
   await expect(proposal(page, 'thing/customer').locator('[data-decide="approve"]')).toBeEnabled()
   await aMoment()
@@ -130,7 +130,7 @@ test('the company map: proposals decided, two things that become one, a new name
   await page.keyboard.type('two counters')
   await page.locator('[data-decide="reject"]').focus()
   const no = await hears(page, 'Enter')
-  once(no, 'You rejected “was asked by”.')
+  once(no, 'You rejected “Ticket was asked by Buyer”.')
   expect(no).toMatch(/was given to/)
 
   // two things that become one

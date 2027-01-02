@@ -32,6 +32,7 @@ import { readersMayDiffer } from './readers/moved.ts'
 import { freeFolderName } from './tree/page-folder.ts'
 import { allowed } from './tree/refusals.ts'
 import { placeTree } from './tree/store.ts'
+import { compareNames } from '../text-search/name-order.ts'
 
 interface FolderRow {
   id: string
@@ -73,7 +74,7 @@ async function placeFolders(tx: OrgTx, projectId: string | null, only?: string):
     where k.org_id = ${tx.orgId} and k.project_id is not distinct from ${projectId}::uuid and (${only ?? null}::uuid is null or k.id = ${only ?? null}::uuid)`
 }
 
-const byName = (a: { name: string; id: string }, b: { name: string; id: string }) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true }) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+const byName = (a: { name: string; id: string }, b: { name: string; id: string }) => compareNames(a.name, b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 
 /** Parents before their folders, each level by name (what a tree draws from the top). */
 function treeOrder(rows: FolderRow[]): FolderRow[] {

@@ -347,6 +347,7 @@ internal static class Api
         rechecks.runs GET /api/v1/areas/{area}/rechecks/{recheck}/runs
         rechecks.look_more GET /api/v1/areas/{area}/rechecks/{recheck}/more
         rechecks.file GET /api/v1/areas/{area}/rechecks/{recheck}/file
+        approvals.asked_often GET /api/v1/areas/{area}/asked-often
         runs.rows GET /api/v1/areas/{area}/runs/rows
         run_files.list GET /api/v1/areas/{area}/run-files
         run_files.make POST /api/v1/areas/{area}/run-files
@@ -799,6 +800,15 @@ public sealed record Starts
 }
 
 /// <summary>Of <c>starts.form</c>.</summary>
+public sealed record StartFormStopped
+{
+    /// <summary>pause, end</summary>
+    [JsonPropertyName("form")] public string Form { get; init; } = null!;
+    [JsonPropertyName("since")] public DateTimeOffset Since { get; init; }
+    [JsonPropertyName("until")] public DateTimeOffset? Until { get; init; }
+}
+
+/// <summary>Of <c>starts.form</c>.</summary>
 public sealed record StartFormNeedsPersonConnections
 {
     [JsonPropertyName("id")] public string Id { get; init; } = null!;
@@ -924,6 +934,7 @@ public sealed record StartForm
     [JsonPropertyName("workflowTitle")] public string WorkflowTitle { get; init; } = null!;
     [JsonPropertyName("description")] public string? Description { get; init; }
     [JsonPropertyName("input")] public IReadOnlyDictionary<string, JsonElement> Input { get; init; } = null!;
+    [JsonPropertyName("stopped")] public StartFormStopped? Stopped { get; init; }
     [JsonPropertyName("needsPerson")] public StartFormNeedsPerson? NeedsPerson { get; init; }
     [JsonPropertyName("isInYourName")] public bool IsInYourName { get; init; }
     [JsonPropertyName("files")] public StartFormFiles? Files { get; init; }
@@ -1288,7 +1299,7 @@ public sealed record RunRowWaitsForPages
 /// <summary>Of <c>runs.list</c>.</summary>
 public sealed record RunRowWaitsFor
 {
-    /// <summary>approval, question, event, time, worker, agent, connection, file, stop</summary>
+    /// <summary>approval, question, event, time, worker, agent, connection, file, stop, model</summary>
     [JsonPropertyName("about")] public string About { get; init; } = null!;
     [JsonPropertyName("id")] public string Id { get; init; } = null!;
     [JsonPropertyName("role")] public string? Role { get; init; }
@@ -1386,7 +1397,7 @@ public sealed record RunInfoWaitsForPages
 /// <summary>Of <c>runs.get</c>.</summary>
 public sealed record RunInfoWaitsFor
 {
-    /// <summary>approval, question, event, time, worker, agent, connection, file, stop</summary>
+    /// <summary>approval, question, event, time, worker, agent, connection, file, stop, model</summary>
     [JsonPropertyName("about")] public string About { get; init; } = null!;
     [JsonPropertyName("id")] public string Id { get; init; } = null!;
     [JsonPropertyName("role")] public string? Role { get; init; }

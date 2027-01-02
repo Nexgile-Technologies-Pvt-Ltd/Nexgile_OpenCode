@@ -400,7 +400,7 @@ export function fillExcel(file: OfficeFile, { workbook, sheets, isFrom1904, hasP
       case 'text': {
         const { hasLetters, pieces } = cell
         const put = (text: string, letters: string) => inLetters(text, hasLetters ? letters : null)
-        const xml = writePieces(pieces, around, writing, { value: (text, { letters }) => put(text, letters), free: (text, { letters }) => put(plainLines(blocksOf(text)), letters), ownNumber: () => 0 }, room)
+        const xml = writePieces(pieces, around, writing, { value: (text, { letters }) => put(text, letters), free: (text, { letters }) => put(plainLines(blocksOf(text, { isFree: true })), letters), ownNumber: () => 0 }, room)
         return xml === '' ? empty : styles.words(hasLetters ? xml : `<t xml:space="preserve">${xml}</t>`, cell.style)
       }
     }
@@ -425,7 +425,7 @@ export function fillExcel(file: OfficeFile, { workbook, sheets, isFrom1904, hasP
     const rules = (xml: string) => moveRules(xml, all, move, linkOf)
     around.push([rules(sheet.head), moveTables(file, sheet.part, rules(sheet.tail), all).replace(EDGE, (whole, open: string, element: string, _, close: string) => {
       const pieces = sheet.edges.get(element)
-      return pieces ? open + edgeOf(writePieces(pieces, levels, writing, { value: inEdge, free: (text) => inEdge(plainLines(blocksOf(text))), ownNumber: () => 0 }, room), sheet.name, element) + close : whole
+      return pieces ? open + edgeOf(writePieces(pieces, levels, writing, { value: inEdge, free: (text) => inEdge(plainLines(blocksOf(text, { isFree: true }))), ownNumber: () => 0 }, room), sheet.name, element) + close : whole
     })])
     links.save()
     moveOthers(file, sheet.part, all, (formula) => move(formula, all))

@@ -84,7 +84,7 @@ describe('a number of the company', () => {
     expect(of('sum(shipping)', { tax: 'included' })).toEqual(['included'])
     expect(of('1.19 * sum(net_total)')).toEqual([null])
     expect(of('1.19 * sum(net_total)', { tax: 'included' })).toEqual(['included'])
-    expect(of('sum(net_total)', { tax: 'included' })).toEqual(['included', 'error tax wrong_tax: Its formula gives without the tax, and "tax" says "included". Write excluded, or repair the formula.'])
+    expect(of('sum(net_total)', { tax: 'included' })).toEqual(['included', 'error tax wrong_tax: What its formula gives is without the tax, and "tax" says "included". Write excluded, or repair the formula.'])
     expect(of('count()', { tax: 'included' })).toEqual(['included', 'error tax wrong_tax: This number is no amount of money, so there is no tax in it. Take "tax" out.'])
   })
 
@@ -93,7 +93,7 @@ describe('a number of the company', () => {
     expect([made({ formula: 'shop_net + dealer_turnover' }), made({ formula: 'sum(shop_order.gross_total)' }), made({ formula: 'sum(shop_order.net_total) + sum(invoice.net_amount)' }), made({ formula: 'shop_turnover - shop_net' })]).toEqual([['excluded'], ['included'], ['excluded'], ['alone']])
     expect(made({ formula: 'shop_turnover + dealer_turnover' })[1]).toStartWith('error formula wrong_tax: "Shop turnover" has the tax in it, and "Dealer turnover" is without the tax.')
     expect(made({ formula: 'sum(shop_order.gross_total) / sum(invoice.net_amount)' })[1]).toStartWith('error formula wrong_tax: "Shop order total" has the tax in it, and "Net amount" is without the tax.')
-    expect(made({ formula: 'shop_turnover', tax: 'excluded' })[1]).toStartWith('error tax wrong_tax: Its formula gives with the tax in it, and "tax" says "excluded".')
+    expect(made({ formula: 'shop_turnover', tax: 'excluded' })[1]).toStartWith('error tax wrong_tax: What its formula gives is with the tax in it, and "tax" says "excluded".')
   })
 })
 
@@ -134,5 +134,31 @@ describe('a question', () => {
     const plain = JSON.parse(JSON.stringify(MAP, (key, value: unknown) => (key === 'tax' ? undefined : value))) as Made
     expect(notes('SELECT shop_turnover + dealer_turnover', askable(plain))).toEqual([])
     expect(notes('SELECT sum(gross_total) + sum(net_total) FROM shop_order', askable(plain))).toEqual([])
+  })
+})
+
+describe('what is worked out of the lines of an answer', () => {
+  const lined = (query: string) => checkQuestion(query, askable(), { today: '2026-12-31', limit: 500, overLines: 500 })
+  const said = (query: string): string[] => { const found = lined(query); if (!found.ok) throw new Error(`${query}: ${found.problems.map(({ message }) => message).join(' ')}`); return found.question.notes.filter((one) => /\btax\b/.test(one)) }
+  const no = (query: string): string => { const found = lined(query); return found.ok ? 'asked' : found.problems.map(({ code, message }) => `${code}: ${message}`).join('\n') }
+  const MONTHS = "select date_trunc('month', ordered_on) as month, shop_turnover as paid, shop_net as net, sum(tax_total) as vat, sum(shipping) as shipping from shop_order group by 1"
+
+  test('the average of the months and a sum that grows are what their amounts are, and a share is no amount', () => {
+    expect(said(`select avg(paid) as usual, median(net) as middle from (${MONTHS}) m`)).toEqual(['Without the tax: "middle".', 'With the tax in it: "usual".'])
+    // the columns inside are no part of the answer, so nobody hears of them
+    expect(said(`select count(*) as months from (${MONTHS}) m`)).toEqual([])
+    expect(said("select date_trunc('month', ordered_on) as month, sum(shop_net) over (order by date_trunc('month', ordered_on)) as so_far from shop_order group by 1")).toEqual(['Without the tax: "so_far".'])
+    expect(said("select date_trunc('month', ordered_on) as month, 100 * shop_net / sum(shop_net) over () as share from shop_order group by 1")).toEqual([])
+    expect(said("select date_trunc('month', ordered_on) as month, shop_net, 100 * shop_net / sum(shop_net) over () as share from shop_order group by 1")).toEqual(['Without the tax: "Shop turnover before tax".'])
+  })
+  test('one with the tax is not divided by all of those without it, and the sentence says so', () => {
+    expect(no("select date_trunc('month', ordered_on) as month, 100 * shop_turnover / sum(shop_net) over () as share from shop_order group by 1")).toStartWith('wrong_tax: "Shop turnover" has the tax in it, and "Shop turnover before tax" is without the tax.')
+    expect(no(`select sum(paid) + sum(net) as both from (${MONTHS}) m`)).toStartWith('wrong_tax: "paid" has the tax in it, and "net" is without the tax.')
+    expect(no(`select sum(net) - sum(vat) as less from (${MONTHS}) m`)).toStartWith('wrong_tax: "net" is without the tax, so there is none to take off.')
+  })
+  test('the price and its tax give what was paid, two amounts of the same rows differ by the tax, and of what nobody has said there is a word', () => {
+    expect(said(`select sum(net) + sum(vat) as gross from (${MONTHS}) m`)).toEqual(['With the tax in it: "gross".'])
+    expect(said(`select sum(paid) - sum(net) as difference from (${MONTHS}) m`)).toEqual([])
+    expect(said(`select sum(paid) - sum(shipping) as goods from (${MONTHS}) m`)).toEqual(['"paid" has the tax in it, and nobody has said whether the tax is in "shipping". So what is worked out of both can be wrong by the tax.'])
   })
 })

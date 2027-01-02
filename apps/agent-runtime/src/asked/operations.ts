@@ -314,7 +314,7 @@ export async function cancelTask(asking: Asking, id: string): Promise<AskedTaskR
     if (!(await runtime.conversations.stop(area, asker.person.id, row.conversationId, Number(row.turnId)))?.length) throw notNow()
     return row
   }
-  const result = await runtime.switches.set(area, { covers: 'run', id: row.runId, form: 'end', allowsReserve: false, reason: 'Whoever asked for this over A2A has canceled it.' }, who)
+  const result = await runtime.switches.set(area, { covers: 'run', id: row.worksIn, form: 'end', allowsReserve: false, reason: 'Whoever asked for this over A2A has canceled it.' }, who)
   if (result.kind === 'refused') throw notNow()
   return row
 }

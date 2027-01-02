@@ -71,10 +71,10 @@ describe('a test that talks with an agent', () => {
     const results = await run({ 'talks-a-refund-through': new TextDecoder().decode(text).split('\n').slice(3).join('\n') })
     expect(id).toBe('tests/talks-a-refund-through.yaml')
     expect(results).toEqual([['talks-a-refund-through', 'passed']])
-    // one conversation: with the third message, the model reads the first two, and what stands in the file of the second
+    // one conversation: with the third message, the model reads the first two, and below the second what stands in its file
     const { asked } = heard.at(-1)!
     expect(asked).toHaveLength(3)
-    for (const [index, words] of ['What are the rules?', '[With this came: "note.txt".]', 'The lamp of the invoice inv-1 came broken.'].entries()) expect(asked[index]).toContain(words)
+    for (const [index, words] of ['What are the rules?', 'The lamp of the invoice inv-1 came broken.', 'Please refund all of it.'].entries()) expect(asked[index]).toContain(words)
   })
 
   test('each message says for itself what its answer has to hold, and a failure names the message and shows the answer', async () => {

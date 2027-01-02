@@ -61,12 +61,14 @@ export const wide = (columns: number) => ({
   fields: { number: { type: 'integer', title: 'Number', column: 'ID', agents_may: ['show'] }, ...Object.fromEntries(Array.from({ length: columns }, (_, n) => [`f${n + 1}`, text(`Field ${n + 1}`, `F${n + 1}`)])) },
 })
 
-/** Written by whoever is signed in on the page, and approved by the admin: nobody approves what they wrote, but in a personal space there is nobody else (`by`). */
-export async function approved(page: Page, org: TestOrg, entries: ReadonlyArray<readonly [CompanyMapKind, { id: string; [field: string]: unknown }]>, by = 'admin@acme.test'): Promise<void> {
+/** Written by whoever is signed in on the page, and approved by the admin: nobody approves what they wrote, but in a personal space there is nobody else (`by`). `isChange`: they are in the map already. */
+export async function approved(page: Page, org: TestOrg, entries: ReadonlyArray<readonly [CompanyMapKind, { id: string; [field: string]: unknown }]>, by = 'admin@acme.test', isChange = false): Promise<void> {
   const { request } = await signedInRequestContext(by)
   try {
     for (const [kind, content] of entries) {
-      await platformClient(page.request).call('companyMap.create', { params: { orgId: org.id }, body: { kind, content } as never })
+      const known = isChange ? await readEntry(page, org, `${kind}/${content.id}`) : null
+      if (known) await platformClient(page.request).call('companyMap.change', { params: { orgId: org.id, kind, entryId: content.id }, body: { revision: known.revision, content } as never })
+      else await platformClient(page.request).call('companyMap.create', { params: { orgId: org.id }, body: { kind, content } as never })
       const { digest: seen, revision, problems } = await readEntry(page, org, `${kind}/${content.id}`)
       expect(problems, content.id).toEqual([])
       await platformClient(request).call('companyMap.decide', { params: { orgId: org.id, kind, entryId: content.id }, body: { decision: 'approve', seen, revision } })

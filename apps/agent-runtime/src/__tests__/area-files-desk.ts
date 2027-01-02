@@ -7,7 +7,7 @@ import { installedRelease } from './installed-release.ts'
 import { scopeOf } from './recorded-run.ts'
 
 /** What the settings say of each. The files of `hatbox` may take one megabyte together, and those of `casket` stay for no more than 90 days. */
-export const DRAWER_AREAS: Readonly<Record<string, string>> = { drawer: '', dresser: '', bookcase: '', bureaus: '', sideboard: '', armoire: '', cubby: '', wardrobe: '', satchel: '', hatbox: '    files: { spaceGb: 0.001 }\n', casket: '    fileDays: 90\n    locked: [fileDays]\n' }
+export const DRAWER_AREAS: Readonly<Record<string, string>> = { drawer: '', dresser: '', bookcase: '', commode: '', credenza: '', bureaus: '', sideboard: '', armoire: '', cubby: '', wardrobe: '', satchel: '', hatbox: '    files: { spaceGb: 0.001 }\n', casket: '    fileDays: 90\n    locked: [fileDays]\n' }
 
 export interface CaseOfFiles {
   key: string
@@ -21,6 +21,8 @@ export interface CaseOfFiles {
     by?: string
     /** An agent has written it, or the workflow. */
     writtenBy?: 'agent' | 'workflow'
+    /** And words of a model stand in it: all of them, or a part. */
+    words?: 'all' | 'part'
     /** What the checks of the content have found in it. */
     personal?: string[]
   }>
@@ -34,9 +36,9 @@ export async function filesOfDrawer(program: Program, owner: Owner, { area, case
     const run = await openRun(program, { area, caseKey: key, startedBy: { kind: 'person', id: files[0]?.by ?? 'person-1' }, release })
     const { caseId } = await scopeOf(program, run, area)
     const ids: string[] = []
-    for (const [at, { name, text = `The text of ${name}`, by = 'person-1', writtenBy, personal }] of files.entries()) {
+    for (const [at, { name, text = `The text of ${name}`, by = 'person-1', writtenBy, words, personal }] of files.entries()) {
       let id: string
-      if (writtenBy) id = (await writeIn(program, run, text, { area, name: name.replace(/\.docx$/, ''), ...(writtenBy === 'agent' && { agent: 'clerk' }) })).id
+      if (writtenBy) id = (await writeIn(program, run, text, { area, name: name.replace(/\.docx$/, ''), ...(writtenBy === 'agent' && { agent: 'clerk' }), ...(words && { words }) })).id
       else {
         id = (await handIn(program, name, new TextEncoder().encode(text), { id: by, headers: {} }, true, area)).id
         await program.runtime.store.inArea(area, (tx) => giveFilesToRun(tx, [{ id, field: `papers.${at + 1}` }], { runId: run, caseId }), 'test')

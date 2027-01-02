@@ -10,7 +10,7 @@ import { EDDIE, INVOICES, microsoftWorld, OTTO } from './microsoft-world.ts'
 
 const w = microsoftWorld()
 
-type Means = 'not_allowed' | 'not_found' | 'version_changed' | 'too_many_calls' | 'server_refused'
+type Means = 'not_allowed' | 'not_found' | 'version_changed' | 'too_many_calls' | 'in_use' | 'server_refused'
 interface Refusal { status: number; message: string; means: Means }
 const as = (means: Means, status: number, message: string): Refusal => ({ status, message, means })
 
@@ -40,7 +40,7 @@ const REFUSALS: Readonly<Record<'mail' | 'files' | 'excel' | 'planner', Readonly
     itemNotFound: as('not_found', 404, 'The resource could not be found.'),
     accessDenied: as('not_allowed', 403, 'The caller does not have permission to perform the action.'),
     resourceModified: as('version_changed', 412, 'ETag does not match current item\'s value'),
-    resourceLocked: as('server_refused', 423, 'The resource you are attempting to access is locked.'),
+    resourceLocked: as('in_use', 423, 'The resource you are attempting to access is locked.'),
     quotaLimitReached: as('server_refused', 507, 'The user has reached their quota limit.'),
     malwareDetected: as('server_refused', 403, 'Malware was detected in the requested resource.'),
   },
@@ -91,7 +91,8 @@ for (const [part, refusals] of Object.entries(REFUSALS) as [keyof typeof REFUSAL
       expect({ isChange, ...outcome }).toMatchObject({ isChange, kind: expect.stringMatching(/^(refused|not_sent)$/), code: means })
       // a person reads why, and a right that is not missing is not asked for
       if (means === 'server_refused') expect((outcome as { message: string }).message).toContain(message.slice(0, 40))
-      expect(refused).toBe(1)
+      // what somebody has open can be closed in a moment: it is tried twice more before the run waits
+      expect(refused).toBe(means === 'in_use' ? 3 : 1)
       if (part !== 'excel') expect(JSON.stringify(w.state())).toBe(before)
     }
   })

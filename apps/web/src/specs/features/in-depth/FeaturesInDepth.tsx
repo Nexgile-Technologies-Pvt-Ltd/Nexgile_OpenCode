@@ -100,8 +100,8 @@ export function FeaturesInDepth({ org, project, client }: { org: CurrentOrg; pro
   const openId = sheet?.kind === DETAILS ? sheet.id : null
   const shown = useMemo(() => {
     if (openId === null) return []
-    return visibleRows(inTree, { view: query.view, filter: words, hits, order, collapsed: new Set(), locale }).flatMap((row) => (row.kind === 'feature' && (hits === null || hits.has(row.feature.id)) ? [row.feature.id] : []))
-  }, [openId, inTree, query.view, words, hits, order, locale])
+    return visibleRows(inTree, { view: query.view, filter: words, hits, order, collapsed: new Set() }).flatMap((row) => (row.kind === 'feature' && (hits === null || hits.has(row.feature.id)) ? [row.feature.id] : []))
+  }, [openId, inTree, query.view, words, hits, order])
   const at = openId === null ? -1 : shown.indexOf(openId)
   const beside = (step: 1 | -1): SheetRef | null => (at < 0 || shown[at + step] === undefined ? null : detailsOf(shown[at + step]!))
   const below = useMemo(() => (openId !== null && nodes ? countsBelow(nodes) : new Map<string, number>()), [openId, nodes])

@@ -8,6 +8,7 @@ import { orgScope } from '../../../authz/authorize.ts'
 import type { Handlers, RateLimitRule } from '../../../http/bind-routes.ts'
 import type { RequestContext } from '../../../http/context.ts'
 import type { AppDeps } from '../../../http/deps.ts'
+import { slugForFile } from '../../../modules/orgs/file-name.ts'
 import { resubscribe } from '../../../notifications/handlers.ts'
 import { partOfAll, runExportFileName } from '../../../testing/run-csv.ts'
 import { actorOf } from '../../projects/routes.ts'
@@ -62,21 +63,21 @@ export function studioAllFindingsHandlers(deps: AppDeps): Handlers<typeof STUDIO
         const report = await deps.db.withOrg(params.orgId, async (tx) => {
           const read = await reportOf(env, tx, query)
           await exported(ctx, params.orgId, 'report', read.months.length, tx)
-          return read
+          return { ...read, slug: await slugForFile(tx) }
         }, { userId: actorOf(ctx).userId, name: 'studio.findings.report_file' })
-        return asFile(ctx, `findings ${report.from} ${report.to}`, reportCsv(report, separator))
+        return asFile(ctx, `${report.slug} findings ${report.from} ${report.to}`, reportCsv(report, separator))
       },
     },
     'studio.findings.audit': { authz: AUDIT, rateLimit: READS, audit: null, handle: (ctx, { query }) => auditedFindings(orgScope(ctx).tx, query) },
     'studio.findings.auditFile': {
       authz: { ...AUDIT, transaction: 'authz-only' }, rateLimit: FILES, audit: EXPORTED,
       async handle(ctx, { params, query: { separator, timeZone, ...query } }) {
-        const { body, lines, all } = await deps.db.withOrg(params.orgId, async (tx) => {
+        const { body, lines, all, slug } = await deps.db.withOrg(params.orgId, async (tx) => {
           const file = await auditedFile(tx, query, { separator, timeZone })
           await exported(ctx, params.orgId, 'audit', file.lines, tx)
-          return file
+          return { ...file, slug: await slugForFile(tx) }
         }, { userId: actorOf(ctx).userId, name: 'studio.findings.audit_file' })
-        return asFile(ctx, `findings audit ${today()}${partOfAll(lines, all)}`, body)
+        return asFile(ctx, `${slug} findings audit ${today()}${partOfAll(lines, all)}`, body)
       },
     },
     'studio.findings.told': {

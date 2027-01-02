@@ -93,6 +93,7 @@ import { PlatformSessionError, registerRunner, type PlatformSession } from './pl
 import { setRunnerContext, type RunnerContext } from './runner-context.ts'
 import { WORKSPACE_OWN_FOLDERS } from './own-folders.ts'
 import { NO_PHONES_ON_WINDOWS, noPhones } from './phone/none.ts'
+import { ownSystem } from '@nexgile/shared/sandbox/own-system'
 import { ownPaths, prepareOwnFolders, setWorkspacePlace } from './own-system.ts'
 import { leaveOutOfSearches, SEARCH_IGNORE_FILE } from './search-ignore.ts'
 import { readRunnerSecrets, RunnerSecretError, scrubSecretEnv } from './secrets.ts'
@@ -340,7 +341,7 @@ if (wrapper.argv) {
 } else if ((cfg.environment === 'staging' || cfg.environment === 'production') && !cfg.system) {
   fail(`process limits cannot be applied: ${wrapper.reason}`, 1)
 }
-const countedTogether = !sharedUids ? null : !shared ? SHARED_UIDS_WARNING : limits.sandboxNproc ? null : OLD_KERNEL_WARNING
+const countedTogether = !sharedUids ? null : !shared ? SHARED_UIDS_WARNING : shared.counts ? null : OLD_KERNEL_WARNING
 logEvent('runner.process_limits', {
   pidsMax: pidsMax.value,
   ...(pidsMax.file ? { pidsMaxFile: pidsMax.file } : {}),
@@ -1211,7 +1212,7 @@ if (sandboxForced) {
     { setCommandEnvRule },
     { engineTempRoot, getSandboxBackend },
     { cloudDenyList, setCloudDenyList, setCloudPathGuardObserver },
-    { browsersFolder, linkImageBrowsers, linkImagePythons, linkNodeHeaders, makeToolFolders, pythonsFolder, toolFolders, COMMANDS_BASH_ENV },
+    { browsersFolder, linkImageBrowsers, linkImagePythons, linkNodeHeaders, makeLoginFiles, makeToolFolders, pythonsFolder, toolFolders, COMMANDS_BASH_ENV },
     { setHostHomeFolders },
     { WorkspaceScreen },
     { SCREEN_PICTURE_DIR, SCREEN_SOCKET_DIR, ScreenServer },
@@ -1260,6 +1261,7 @@ if (sandboxForced) {
   ])
   const folderFailed = (folder: string, error: unknown) => logEvent('runner.tool_folder', { result: 'error', folder, reason: error instanceof Error ? error.message : String(error) }, 'warn')
   makeToolFolders(cfg.homeDir, folderFailed)
+  if (ownSystem() === 'macos') makeLoginFiles(cfg.homeDir, process.env.PATH ?? '', folderFailed)
   // Before the first command: a sandbox hides what is there when it is made
   mkdirSync(engineTempRoot(), { recursive: true, mode: 0o700 })
   makeHiddenFolders({ dataDir: cfg.dataDir, homeDir: cfg.homeDir }, folderFailed)

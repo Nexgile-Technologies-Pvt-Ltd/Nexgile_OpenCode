@@ -70,6 +70,8 @@ const id = (name: string, label: string): Column => column('Uniqueidentifier')(n
 /** What each table has beside its own columns. */
 export const SYSTEM_COLUMNS: readonly Column[] = [...state({ 0: 'Active', 1: 'Inactive' }, [[1, 'Active', 0], [2, 'Inactive', 1]]), OWNER, ...TIMES]
 export const idColumn = id
+/** Two of these can be made one. The other one stays there, turned off, and names the one that is left. */
+const MERGES = (table: string): Column[] => [to('masterid', 'Master ID', { [table]: 'masterid' }, { written: 'fixed' }), yes('merged', 'Merged', { written: 'fixed', usual: false })]
 const PLACE = [text('address1_line1', 'Address 1: Street 1', 250), text('address1_city', 'Address 1: City', 80), text('address1_postalcode', 'Address 1: ZIP/Postal Code', 20), text('address1_country', 'Address 1: Country/Region', 80)]
 const ACTIVE = state({ 0: 'Active', 1: 'Inactive' }, [[1, 'Active', 0], [2, 'Inactive', 1]])
 /** What an activity or a note can be about. */
@@ -81,7 +83,7 @@ export const TABLES: readonly Table[] = [
   {
     name: 'incident', set: 'incidents', label: 'Case', id: 'incidentid', title: 'title',
     columns: [
-      id('incidentid', 'Case'), text('ticketnumber', 'Case Number', 100, { written: 'fixed' }), text('title', 'Case Title', 200, { needed: 'ApplicationRequired' }), memo('description', 'Description'),
+      id('incidentid', 'Case'), ...MERGES('incident'), text('ticketnumber', 'Case Number', 100, { written: 'fixed' }), text('title', 'Case Title', 200, { needed: 'ApplicationRequired' }), memo('description', 'Description'),
       ...state({ 0: 'Active', 1: 'Resolved', 2: 'Cancelled' }, [[1, 'In Progress', 0], [2, 'On Hold', 0], [3, 'Waiting for Details', 0], [4, 'Researching', 0], [5, 'Problem Solved', 1], [1000, 'Information Provided', 1], [6, 'Cancelled', 2], [2000, 'Merged', 2]]),
       choice('prioritycode', 'Priority', { 1: 'High', 2: 'Normal', 3: 'Low' }, { usual: 2 }), choice('caseorigincode', 'Origin', { 1: 'Phone', 2: 'Email', 3: 'Web' }), choice('casetypecode', 'Case Type', { 1: 'Question', 2: 'Problem', 3: 'Request' }),
       to('customerid', 'Customer', { account: 'customerid_account', contact: 'customerid_contact' }, { needed: 'SystemRequired' }, 'Customer'), to('primarycontactid', 'Contact', { contact: 'primarycontactid' }),
@@ -95,7 +97,7 @@ export const TABLES: readonly Table[] = [
   {
     name: 'contact', set: 'contacts', label: 'Contact', id: 'contactid', title: 'fullname',
     columns: [
-      id('contactid', 'Contact'), text('firstname', 'First Name', 50), text('lastname', 'Last Name', 50, { needed: 'ApplicationRequired' }), text('fullname', 'Full Name', 160, { written: 'fixed' }), text('emailaddress1', 'Email', 100, { format: 'Email' }), text('telephone1', 'Business Phone', 50), text('mobilephone', 'Mobile Phone', 50),
+      id('contactid', 'Contact'), ...MERGES('contact'), text('firstname', 'First Name', 50), text('lastname', 'Last Name', 50, { needed: 'ApplicationRequired' }), text('fullname', 'Full Name', 160, { written: 'fixed' }), text('emailaddress1', 'Email', 100, { format: 'Email' }), text('telephone1', 'Business Phone', 50), text('mobilephone', 'Mobile Phone', 50),
       text('jobtitle', 'Job Title', 100), to('parentcustomerid', 'Company Name', { account: 'parentcustomerid_account', contact: 'parentcustomerid_contact' }, {}, 'Customer'), ...PLACE, memo('description', 'Description'), yes('donotemail', 'Do not allow Emails', { usual: false }), ...ACTIVE, OWNER, ...TIMES,
       choice('new_language', 'Language', { 100_000_000: 'Deutsch', 100_000_001: 'English' }, { schema: 'new_Language' }),
     ],
@@ -103,7 +105,7 @@ export const TABLES: readonly Table[] = [
   {
     name: 'account', set: 'accounts', label: 'Account', id: 'accountid', title: 'name',
     columns: [
-      id('accountid', 'Account'), text('name', 'Account Name', 160, { needed: 'ApplicationRequired' }), text('accountnumber', 'Account Number', 20), choice('customertypecode', 'Relationship Type', { 3: 'Customer', 5: 'Partner', 8: 'Prospect' }), choice('industrycode', 'Industry', { 1: 'Accounting', 6: 'Business Services', 7: 'Consulting' }),
+      id('accountid', 'Account'), ...MERGES('account'), text('name', 'Account Name', 160, { needed: 'ApplicationRequired' }), text('accountnumber', 'Account Number', 20), choice('customertypecode', 'Relationship Type', { 3: 'Customer', 5: 'Partner', 8: 'Prospect' }), choice('industrycode', 'Industry', { 1: 'Accounting', 6: 'Business Services', 7: 'Consulting' }),
       text('telephone1', 'Main Phone', 50), text('websiteurl', 'Website', 200, { format: 'Url' }), text('emailaddress1', 'Email', 100, { format: 'Email' }), whole('numberofemployees', 'Number of Employees'), money('revenue', 'Annual Revenue'), to('primarycontactid', 'Primary Contact', { contact: 'primarycontactid' }),
       ...PLACE, memo('description', 'Description'), yes('donotemail', 'Do not allow Emails', { usual: false }), ...ACTIVE, OWNER, ...TIMES, choice('new_contractlevel', 'Contract level', { 100_000_000: 'Gold', 100_000_001: 'Silver' }, { schema: 'new_ContractLevel' }),
     ],
@@ -117,7 +119,7 @@ export const TABLES: readonly Table[] = [
       memo('description', 'Description'), OWNER, ...TIMES,
     ],
   },
-  { name: 'lead', set: 'leads', label: 'Lead', id: 'leadid', title: 'fullname', columns: [id('leadid', 'Lead'), text('subject', 'Topic', 300, { needed: 'ApplicationRequired' }), text('firstname', 'First Name', 50), text('lastname', 'Last Name', 50, { needed: 'ApplicationRequired' }), text('fullname', 'Name', 160, { written: 'fixed' }), text('companyname', 'Company Name', 100), text('emailaddress1', 'Email', 100, { format: 'Email' }), ...ACTIVE, OWNER, ...TIMES] },
+  { name: 'lead', set: 'leads', label: 'Lead', id: 'leadid', title: 'fullname', columns: [id('leadid', 'Lead'), ...MERGES('lead'), text('subject', 'Topic', 300, { needed: 'ApplicationRequired' }), text('firstname', 'First Name', 50), text('lastname', 'Last Name', 50, { needed: 'ApplicationRequired' }), text('fullname', 'Name', 160, { written: 'fixed' }), text('companyname', 'Company Name', 100), text('emailaddress1', 'Email', 100, { format: 'Email' }), ...ACTIVE, OWNER, ...TIMES] },
   { name: 'new_machine', set: 'new_machines', label: 'Machine', id: 'new_machineid', title: 'new_name', columns: [id('new_machineid', 'Machine'), text('new_name', 'Name', 100, { schema: 'new_Name', needed: 'ApplicationRequired' }), text('new_place', 'Place', 50, { schema: 'new_Place' }), whole('new_built', 'Built', { schema: 'new_Built' }), to('new_account', 'Account', { account: 'new_Account' }, { schema: 'new_Account' }), ...ACTIVE, OWNER, ...TIMES] },
   {
     name: 'email', set: 'emails', label: 'Email', id: 'activityid', title: 'subject', isActivity: true,

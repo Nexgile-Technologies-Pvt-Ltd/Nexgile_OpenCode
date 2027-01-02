@@ -73,6 +73,7 @@ import { anyWordQueries, questionQueries, type QuestionQueries } from '../text-s
 import { anyRun, plainWords, readQuestion } from '../text-search/words.ts'
 import { readingReportsOf } from './report-store.ts'
 import { snippetOf } from './snippet.ts'
+import { compareNames } from '../text-search/name-order.ts'
 
 export type { KnowledgeHit }
 
@@ -287,7 +288,7 @@ function oneList<Hit extends KnowledgeHit>(lists: readonly Hit[][], { limit, pre
 }
 
 const hitsAsked = (limit: number | undefined): number => Math.max(1, Math.min(MAX_SEARCH_LIMIT, Math.trunc(limit ?? DEFAULT_SEARCH_LIMIT)))
-const sourcesOf = (found: readonly Found[]): string[] => [...new Set(found.flatMap((f) => f.notChecked))].sort((a, b) => a.localeCompare(b, 'en'))
+const sourcesOf = (found: readonly Found[]): string[] => [...new Set(found.flatMap((f) => f.notChecked))].sort(compareNames)
 
 /** A passage as a search found it, before it is shown. */
 export interface KnowledgeHitRow {
@@ -400,7 +401,7 @@ export function createPgKnowledgeRetriever(options: RetrieverOptions = {}): Know
     await noteFilesOpened(tx, typeof reader === 'string' ? null : reader.userId, [...new Set(rows.map((r) => r.fileId))])
 
     const hits = await knowledgeHitsOf(tx, rows, { query, each: Math.max(1, Math.floor(maxChars / limit)), replacements, isPrivate: () => isPrivate })
-    return { hits, leftOut, rows, asked: { questions, languages, scopes }, notChecked: [...new Set(late.values())].filter((source) => source !== null).sort((a, b) => a.localeCompare(b, 'en')), kept }
+    return { hits, leftOut, rows, asked: { questions, languages, scopes }, notChecked: [...new Set(late.values())].filter((source) => source !== null).sort(compareNames), kept }
   }
 
   /** What each place answers, one after the other in the reader's transaction, and how long all of it took. */

@@ -275,17 +275,19 @@ export function checkNames(known: Known, add: Add): void {
   for (const [id, { fields }] of Object.entries(pkg.objects)) {
     const from = filePath('objects', id)
     for (const [name, amount] of Object.entries(fields)) {
-      if (amount.type !== 'string' || amount.currency_field === undefined) continue
-      const path = ['fields', name, 'currency_field']
-      const holds = amount.currency_field
+      const isUnit = (amount.type === 'integer' || amount.type === 'string') && amount.unit_field !== undefined
+      if (!isUnit && (amount.type !== 'string' || amount.currency_field === undefined)) continue
+      const [what, called] = isUnit ? ['unit', 'number'] : ['currency', 'amount']
+      const path = ['fields', name, `${what}_field`]
+      const holds = (isUnit ? amount.unit_field : (amount as { currency_field?: string }).currency_field)!
       // the lines of an order are in the currency of the order
       if (holds.includes('.')) {
         const { table, found } = holderIn(pkg, holds)
         if (found?.type === 'string') continue
         add({
           code: 'UNKNOWN_OBJECT_FIELD', file: from, path,
-          message: found ? `The field "${holds}" cannot hold the currency of "${name}": it is no text.` : table ? `"${holds.slice(0, holds.indexOf('.'))}" has no field "${holds.slice(holds.indexOf('.') + 1)}".` : `There is no thing and no object "${holds.slice(0, holds.indexOf('.'))}" in this package, so nobody knows the currency of "${name}".`,
-          fix: 'Write the name of the table, with "_" in place of "-", and the one of its field that holds the currency, such as order.currency.',
+          message: found ? `The field "${holds}" cannot hold the ${what} of "${name}": it is no text.` : table ? `"${holds.slice(0, holds.indexOf('.'))}" has no field "${holds.slice(holds.indexOf('.') + 1)}".` : `There is no thing and no object "${holds.slice(0, holds.indexOf('.'))}" in this package, so nobody knows the ${what} of "${name}".`,
+          fix: `Write the name of the table, with "_" in place of "-", and the one of its field that holds the ${what}, such as ${isUnit ? 'material.unit' : 'order.currency'}.`,
         })
         continue
       }
@@ -293,8 +295,8 @@ export function checkNames(known: Known, add: Add): void {
       if (holds !== name && (!Object.hasOwn(fields, holds) || fields[holds]!.type === 'string')) continue
       add({
         code: 'UNKNOWN_OBJECT_FIELD', file: from, path,
-        message: `The field "${holds}" cannot hold the currency of "${name}": ${holds === name ? 'it is the amount itself' : 'it is no text'}.`,
-        fix: `Write the name of another field of the type "string" ${HERE}, or write "currency" with the currency itself.`,
+        message: `The field "${holds}" cannot hold the ${what} of "${name}": ${holds === name ? `it is the ${called} itself` : 'it is no text'}.`,
+        fix: `Write the name of another field of the type "string" ${HERE}, or write "${what}" with the ${what} itself.`,
       })
     }
   }

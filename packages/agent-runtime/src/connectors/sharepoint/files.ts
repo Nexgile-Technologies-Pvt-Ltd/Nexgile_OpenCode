@@ -197,8 +197,9 @@ export class FolderFiles implements Keeper {
     return { folder: this.thereOf(item, parts.slice(0, -1)), isNew }
   }
 
-  async remove(file: There): Promise<void> {
+  async remove(file: There): Promise<string[]> {
     await this.at.ask({ ...this.graph.get(`${this.drive}/items/${file.id}`), method: 'DELETE' }, async (response) => void (await response.body?.cancel()), { mayRepeat: true, takesStatus: [404] })
+    return []
   }
 
   labelOf(): Promise<string> {

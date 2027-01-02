@@ -24,6 +24,9 @@ export function dayLabel(iso: string, now: Date, locale: string, labels: { today
   return dateTimeFormat(locale, { dateStyle: 'full' }).format(new Date(iso))
 }
 
+/** The inbox of all organisations, not only of the one whose page is open. */
+export const INBOX_OF_ALL = '/inbox?all'
+
 /** The bell's badge: the count, "99+" above 99, nothing at 0. */
 export function badgeText(count: number | null): string | null {
   if (!count || count <= 0) return null

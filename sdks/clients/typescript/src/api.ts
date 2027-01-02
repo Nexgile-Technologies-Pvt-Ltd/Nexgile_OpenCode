@@ -338,6 +338,7 @@ rechecks.get GET /api/v1/areas/{area}/rechecks/{recheck}
 rechecks.runs GET /api/v1/areas/{area}/rechecks/{recheck}/runs
 rechecks.look_more GET /api/v1/areas/{area}/rechecks/{recheck}/more
 rechecks.file GET /api/v1/areas/{area}/rechecks/{recheck}/file
+approvals.asked_often GET /api/v1/areas/{area}/asked-often
 runs.rows GET /api/v1/areas/{area}/runs/rows
 run_files.list GET /api/v1/areas/{area}/run-files
 run_files.make POST /api/v1/areas/{area}/run-files
@@ -728,6 +729,13 @@ export interface Starts {
 }
 
 /** Of `starts.form`. */
+export interface StartFormStopped {
+  form: 'pause' | 'end' | (string & {})
+  since: string
+  until: string | null
+}
+
+/** Of `starts.form`. */
 export interface StartFormNeedsPersonConnections {
   id: string
   title: string
@@ -835,6 +843,7 @@ export interface StartForm {
   workflowTitle: string
   description: string | null
   input: Record<string, unknown>
+  stopped: StartFormStopped | null
   needsPerson: StartFormNeedsPerson | null
   isInYourName: boolean
   files: StartFormFiles | null
@@ -1150,7 +1159,7 @@ export interface RunRowWaitsForPages {
 
 /** Of `runs.list`. */
 export interface RunRowWaitsFor {
-  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | 'file' | 'stop' | (string & {})
+  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | 'file' | 'stop' | 'model' | (string & {})
   id: string
   role: string | null
   people: Array<string>
@@ -1236,7 +1245,7 @@ export interface RunInfoWaitsForPages {
 
 /** Of `runs.get`. */
 export interface RunInfoWaitsFor {
-  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | 'file' | 'stop' | (string & {})
+  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent' | 'connection' | 'file' | 'stop' | 'model' | (string & {})
   id: string
   role: string | null
   people: Array<string>

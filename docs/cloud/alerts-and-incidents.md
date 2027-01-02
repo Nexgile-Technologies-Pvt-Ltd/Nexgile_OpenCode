@@ -9,7 +9,7 @@ needs `cloud.start_outside` too.
 
 ## Set it up
 
-Your monitoring posts its alarms to a project in Specs first: [alarms from production](../specs/feedback.md#alarms-from-production). Then **Agents**, **Alerts and incidents**, **Set it up** (or
+Your monitoring posts its alarms to a project in Specs first: [alarms from production](../specs/feedback.md#alarms-from-production). Then **Cowork**, **Overviews**, **Alerts and incidents**, **Set it up** (or
 **Look into alerts** under **Settings**, **Automations**), for Owners, Admins and whoever has the right *Set up who looks into alarms* ([roles.md](roles.md)). One form asks:
 
 | It asks | What it means |

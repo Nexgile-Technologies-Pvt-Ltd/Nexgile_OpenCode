@@ -4,7 +4,7 @@
  * Pure.
  */
 import { clockAt, compare, momentOf, parseDay, parseExact, writeDay } from '@nexgile/agent-spec/expr'
-import type { Columns } from '@nexgile/agent-spec/meanings'
+import { isSameUnit, type Columns } from '@nexgile/agent-spec/meanings'
 import { even } from '../match/clean/letters.ts'
 import { isNoValue, isOnlySpelling } from './spelled.ts'
 
@@ -12,25 +12,31 @@ export type Sort = 'text' | 'number' | 'flag' | 'day' | 'time'
 /** What a field of one part holds. */
 export interface Held {
   sort: Sort
-  /** All amounts are in this one. Of a field whose rows say it themselves it comes with the value. */
+  /** All amounts are in this one, and all quantities in this unit. Of a field whose rows say it themselves it comes with the value. */
   currency: string | null
+  /** It is counted in a unit, such as kg, and no money. */
+  isInUnits?: true
   /** By whose clock its times are written. Null: that of UTC. */
   zone: string | null
 }
 /**
- * `spelling`: the same, written in two ways. `apart`: amounts in two currencies, of which nobody can say whether they are the same without a rate.
+ * `spelling`: the same, written in two ways. `apart`: amounts in two currencies or quantities in two units, of which nobody can say whether they are the same without changing one of them.
  */
 export type Said = 'same' | 'spelling' | 'different' | 'apart'
 
 type Field = Columns[string]
+/** The column beside it that says in which currency or in which unit each row is. */
+export const holderIn = (field: Field | undefined): string | undefined => (field?.type === 'string' ? (field.currency_field ?? field.unit_field) : field?.type === 'integer' ? field.unit_field : undefined)
 /** Null: it holds several values in one, or something else that nobody compares, such as an amount whose currency stands in another table. */
 export function heldIn(field: Field, zone: string | null): Held | null {
   const plain = { currency: null, zone }
+  if (holderIn(field)?.includes('.')) return null
+  const ofUnit = (field.type === 'integer' || field.type === 'string') && (field.unit !== undefined || field.unit_field !== undefined) ? { currency: field.unit ?? null, isInUnits: true as const } : {}
   switch (field.type) {
     case 'boolean': return { ...plain, sort: 'flag' }
-    case 'integer': return { ...plain, sort: 'number' }
-    case 'string': return field.currency_field?.includes('.') ? null : {
-      ...plain, sort: field.format === 'decimal' ? 'number' : field.format === 'date' ? 'day' : field.format === 'date-time' ? 'time' : 'text', ...(field.format === 'decimal' && { currency: field.currency ?? null }),
+    case 'integer': return { ...plain, sort: 'number', ...ofUnit }
+    case 'string': return {
+      ...plain, sort: field.format === 'decimal' ? 'number' : field.format === 'date' ? 'day' : field.format === 'date-time' ? 'time' : 'text', ...(field.format === 'decimal' && { currency: field.currency ?? null, ...ofUnit }),
     }
     default: return null
   }
@@ -101,7 +107,7 @@ function dayAndTime(day: string, time: string, zone: string | null, zoneOfDay: s
   return ['UTC', clockOf(zoneOfDay)].some((one) => writeDay(clockAt(moment, one).day) === day) ? 'spelling' : 'different'
 }
 
-/** Two values, neither of them empty (`valueIn`), and the currency that stands beside each in its row. */
+/** Two values, neither of them empty (`valueIn`), and the currency or the unit that stands beside each in its row. */
 export type Compare = (one: string, other: string, currencies?: readonly [string | null, string | null]) => Said
 
 /** To be made once for two fields, and called for each of their records. */
@@ -126,10 +132,11 @@ export function comparing(left: Held, right: Held): Compare {
     return () => 'different'
   })()
   const isMoney = left.sort === 'number' && right.sort === 'number'
+  const isOne = left.isInUnits || right.isInUnits ? isSameUnit : (a: string, b: string): boolean => a.toUpperCase() === b.toUpperCase()
   return (one, other, currencies) => {
     if (isMoney) {
       const [a, b] = [currencies?.[0] ?? left.currency, currencies?.[1] ?? right.currency]
-      if (a !== null && b !== null && a.toUpperCase() !== b.toUpperCase()) return 'apart'
+      if (a !== null && b !== null && !isOne(a, b)) return 'apart'
     }
     return one === other ? 'same' : plain(one, other)
   }

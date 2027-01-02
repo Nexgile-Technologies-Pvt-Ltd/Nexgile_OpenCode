@@ -26,6 +26,7 @@ import { todaySql } from './validity/store.ts'
 import { validityOn } from './validity/switch.ts'
 import { withdrawalsOn } from './withdrawals/switch.ts'
 import { findPrivateArea } from '../specs/private-areas/store.ts'
+import { compareNames } from '../text-search/name-order.ts'
 
 export interface EverywhereAsked {
   viewerId: string | KnowledgeCaller
@@ -130,7 +131,7 @@ export function searchKnowledgeEverywhere(tx: OrgTx, asked: EverywhereAsked): Pr
         const { id, changedAt, passages, isPast, exactHit, isNamed } = rows[i]!
         return { hit: { ...hit, passage: id }, changedAt: new Date(changedAt), passages, isPast, isExact: exactHit, isNamed }
       }),
-      notChecked: [...new Set(late.values())].filter((source) => source !== null).toSorted((a, b) => a.localeCompare(b, 'en')),
+      notChecked: [...new Set(late.values())].filter((source) => source !== null).toSorted(compareNames),
       kept,
     }
   })

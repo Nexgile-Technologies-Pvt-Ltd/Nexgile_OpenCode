@@ -169,7 +169,7 @@ function Depth({ area, budget, timeZone, settings, onPick }: { budget: Budget } 
     <div className="space-y-3">
       {budget.each !== null && (
         <div>
-          <p className="text-secondary">{budget.each.count > parts.length ? t('budgets.each.first', { count: budget.each.count, shown: parts.length }) : t(`budgets.each.${budget.for as 'person' | 'access_key'}`, { count: budget.each.count })}</p>
+          <p className="text-secondary">{budget.each.unnamed > 0 ? t('budgets.each.unnamed', { count: budget.each.count }) : budget.each.count > parts.length ? t('budgets.each.first', { count: budget.each.count, shown: parts.length }) : t(`budgets.each.${budget.for as 'person' | 'access_key'}`, { count: budget.each.count })}</p>
           {parts.length > 0 && (
             <ul className="mt-1 divide-y divide-subtle">
               {parts.map((part) => (

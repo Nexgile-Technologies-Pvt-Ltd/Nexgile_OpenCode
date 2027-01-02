@@ -6,6 +6,7 @@ import { isBelowTaskOf, isSaveable, listOffersFor } from '@nexgile/agent-runtime
 import { addCallBack, callBacksOf, dropCallBack, oneCallBack, readCallBack } from '../asked/call-backs.ts'
 import { cardUrlOf, notThere, openOffer, type OpenOffer, signedCardOf, whyNot } from '../asked/offers.ts'
 import { type Asking, getTask, listTasks, longCard, takeMessage, taskRow } from '../asked/operations.ts'
+import { z } from 'zod'
 import { ANSWER_TYPES, AskedError, type CallBackAsked, readRequest } from '../asked/protocol.ts'
 import { CARD_SECONDS, cardAnswer, type Method, type MethodName, queryOf, refusedOverHttp, speaking, type SpokenTo, taskAndVerb } from '../asked/speaking.ts'
 import { canceled, streamOf, whenSettled } from '../asked/stream.ts'
@@ -100,8 +101,13 @@ const OR = {
   400: 'The error of the protocol, as google.rpc.Status: what does not fit, with each field', 401: 'Nobody has signed in, or the key does not hold', 403: 'This program may not ask this agent', 404: 'There is no such agent, or no such task of this caller',
   413: 'The message is too large', 429: 'Too many at the moment, or a budget is used up: `retry-after` says when to come again', 500: 'Something went wrong here', 503: 'The Runtime cannot take it now: `retry-after` says when to come again',
 }
+/** What stands in the path, as somebody wrote it: the protocol says how an agent, a task or a file is answered that nobody has, and a name that cannot be saved is one of these. */
+const named = (path: string) => ({
+  params: z.object(Object.fromEntries([...path.matchAll(/\/:(\w+)/g)].map(([, name]) => [name!, z.string()]))),
+  anyText: 'a name that cannot be saved is one that nobody has, and is answered in the form of the protocol',
+})
 const http = (line: { id: string; method: 'GET' | 'POST' | 'DELETE'; path: string; summary: string; gives: string; /** It can answer with a line that stays open. */ isLine?: true; handle(ctx: SpokenTo): Promise<Response> }) =>
-  route({ id: line.id, method: line.method, path: `/a2a/:place/:offer${line.path}`, who: { kind: 'anyone', why: WHY }, summary: line.summary, answer: { own: line.gives, type: line.isLine ? ANSWER_TYPES.line : ANSWER_TYPES.one, or: OR }, handle: (ctx) => line.handle(ctx) })
+  route({ id: line.id, method: line.method, path: `/a2a/:place/:offer${line.path}`, who: { kind: 'anyone', why: WHY }, summary: line.summary, answer: { own: line.gives, type: line.isLine ? ANSWER_TYPES.line : ANSWER_TYPES.one, or: OR }, ...named(`/a2a/:place/:offer${line.path}`), handle: (ctx) => line.handle(ctx) })
 
 export const a2aRoutes = [
   route({
@@ -149,6 +155,7 @@ export const a2aRoutes = [
     id: 'a2a.card',
     method: 'GET',
     path: '/a2a/:place/:offer/.well-known/agent-card.json',
+    ...named('/a2a/:place/:offer/.well-known/agent-card.json'),
     who: { kind: 'anyone', why: 'the card says what the agent does and how somebody signs in, and an administrator has switched it on' },
     summary: 'The card of an agent, made from its active release and signed. Whoever may ask the agent gets a longer one with the fields as JSON Schema.',
     answer: { own: 'The card (A2A 1.0).', type: 'application/json', or: { 304: 'It is still the one of `if-none-match`', 404: 'There is no agent at this address' } },
@@ -169,7 +176,8 @@ export const a2aRoutes = [
     who: { kind: 'anyone', why: WHY },
     summary: 'Asks an agent over JSON-RPC, as A2A 1.0 says: SendMessage, SendStreamingMessage, GetTask, ListTasks, CancelTask, SubscribeToTask, GetExtendedAgentCard, and those for the addresses that are called back.',
     errorsAs: 'json-rpc',
-    answer: { own: 'An answer of JSON-RPC, also for every error of the protocol; or a line that stays open (`text/event-stream`).', type: ANSWER_TYPES.line, or: OR },
+    answer: { own: 'An answer of JSON-RPC, also for every error of the protocol; or a line that stays open (`text/event-stream`).', type: ANSWER_TYPES.rpc, or: OR },
+    ...named('/a2a/:place/:offer'),
     handle: (ctx) => rpc(ctx),
   }),
   http({ id: 'a2a.send', method: 'POST', path: '/message:send', summary: 'Hands a message to the agent: a new task, or an answer to one that asks something.', gives: '`{ "task" }`, when the task is over or asks something, or after 50 seconds; at once with `returnImmediately`.', handle: (ctx) => overHttp(ctx, 'SendMessage', 'body') }),

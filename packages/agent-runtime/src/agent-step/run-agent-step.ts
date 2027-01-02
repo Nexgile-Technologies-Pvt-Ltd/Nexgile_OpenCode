@@ -41,7 +41,7 @@ import { markAsData } from './data-text.ts'
 import { askHelper, type HelperAnswer, refuseHelper, type StepHelper } from './helper-step.ts'
 import { LONGEST_TOOL_NAME } from './from-package.ts'
 import { levelIn, type LevelNote, levelRequest, type MovedWhy, ruleFor } from './level.ts'
-import { MOST_FILES, MOST_OF_ALL_FILES, mostOf, onBench, placeOf, readEvent, textOfFile } from './input-files.ts'
+import { type InputFile, MOST_FILES, MOST_OF_ALL_FILES, mostOf, onBench, placeOf, readEvent, textOfFile, textWithItsMessage, withItsMessage } from './input-files.ts'
 import { asMoney, emptyUse, moneyToBillionths, type LimitHit, limitForToolCalls, type StepUse } from './limits.ts'
 import { type AnswerReader, betweenParts, LiveAnswer } from './live-answer.ts'
 import { callModel, type ModelStepInput, type ModelStepResult, type Watch } from './model-step.ts'
@@ -159,7 +159,20 @@ interface Offered {
 /** The files that the input names: their texts, and which of their pages a model may see. */
 interface ReadInput {
   texts: SourceText[]
-  pictures: ModelPicture[]
+  each: ReadFile[]
+}
+interface ReadFile {
+  /** Null: what is said about several of them, or about the tables in them. */
+  file: InputFile | null
+  text: SourceText
+  pictures: readonly ModelPicture[]
+}
+
+/** Which one of the files of its message it is. Undefined: it came with the newest one, or there is no conversation. */
+function numberIn(chat: AgentStepRequest['chat'], { field, id }: InputFile): number | undefined {
+  if (typeof field === 'string' || field.message === 'this') return undefined
+  const files = chat?.history.flatMap((one) => (one.by === 'person' && one.came?.files.includes(id) ? [one.came.files] : []))[0]
+  return files && files.indexOf(id) + 1
 }
 
 type Ending =
@@ -220,6 +233,8 @@ class AgentStep {
   /** What the instructions and the first message are made of, apart from what is read when the step begins. */
   private readonly parts: PromptParts
   private system = ''
+  /** So much of its beginning is the same for every question to this agent. */
+  private shared = 0
   private readonly answersIn: ListForm
   /** Null: all lists are JSON. */
   private readonly shortLists: ShortLists | null
@@ -384,13 +399,25 @@ class AgentStep {
   }
 
   /** The first messages, with the text of the files that the input names. */
-  private first(parts: PromptParts, { texts: files, pictures }: ReadInput, older: string): ModelMessage[] {
+  private first(parts: PromptParts, { texts, each }: ReadInput, older: string): ModelMessage[] {
     const { chat, time: { timeZone } } = this.request
-    const seen = pictures.length > 0 && { pictures }
+    const seenOf = (some: readonly ReadFile[]) => { const pictures = some.flatMap((one) => one.pictures); return pictures.length > 0 && { pictures } }
     const { folder = null } = parts
-    if (!chat) return [{ role: 'user', text: buildFirstMessage({ ...parts, documents: [...parts.documents, ...files] }), ...seen }]
-    const before = chat.history.map((one): ModelMessage => (one.by === 'person' ? { role: 'user', text: chatMessage(one.text, { sentAt: one.sentAt, timeZone, from: one.from }) } : { role: 'assistant', text: one.text, toolCalls: [], vendor: null }))
-    const messages: ModelMessage[] = [...before, { role: 'user', text: chatMessage(chat.text, { sentAt: chat.sentAt, timeZone, from: chat.from, files, folder, ...(parts.beside && { sheets: chat.sheets }) }), ...seen }]
+    if (!chat) return [{ role: 'user', text: buildFirstMessage({ ...parts, documents: [...parts.documents, ...texts] }), ...seenOf(each) }]
+    // a file stays below the message with which it came. Behind the newest one it would be new to the vendor each time, and cost the full price with every message
+    let left = each
+    const before = chat.history.map((one): ModelMessage => {
+      if (one.by === 'agent') return { role: 'assistant', text: one.text, toolCalls: [], vendor: null }
+      const { came } = one
+      const own = (came?.files ?? []).flatMap((id) => {
+        const read = left.find(({ file }) => file?.id === id && typeof file.field !== 'string' && file.field.message === 'earlier')
+        left = left.filter((other) => other !== read)
+        return read ?? []
+      })
+      const isWhole = came !== undefined && own.length === came.files.length
+      return { role: 'user', text: chatMessage(isWhole ? came.words : one.text, { sentAt: one.sentAt, timeZone, from: one.from, files: own.map(({ text }) => textWithItsMessage(text)) }), ...seenOf(own) }
+    })
+    const messages: ModelMessage[] = [...before, { role: 'user', text: chatMessage(chat.text, { sentAt: chat.sentAt, timeZone, from: chat.from, files: left.map(({ text }) => text), folder, ...(parts.beside && { sheets: chat.sheets }) }), ...seenOf(left) }]
     // the first message is always one of the person
     if (older !== '') messages[0] = { ...(messages[0] as Extract<ModelMessage, { role: 'user' }>), text: `${older}\n\n${messages[0]!.text}` }
     return messages
@@ -406,7 +433,9 @@ class AgentStep {
       const draws = await this.offerPictures()
       const parts = { ...this.parts, serverPrompts, folder: await this.openFolder(), ...(draws !== null && { writing: { ...(this.parts.writing ?? NOTHING_TO_WRITE), draws } }) }
       this.collect(serverPrompts, files.texts, older)
-      this.system = fits!.only ? `${buildInstructions(parts)}\n\n${onlyThisPart(fits!.only, this.request.chat !== undefined)}` : buildInstructions(parts)
+      const { text, shared } = buildInstructions(parts)
+      this.system = fits!.only ? `${text}\n\n${onlyThisPart(fits!.only, this.request.chat !== undefined)}` : text
+      this.shared = shared
       this.messages.push(...this.first(parts, files, older))
       if (this.hearsAll) this.toldFirst = [this.system, ...this.messages.map(({ text }) => text)]
       await this.findLevel()
@@ -533,13 +562,13 @@ class AgentStep {
   /** The files that the input names. Null: the rules of the area do not let one of them in, and `ending` says so. */
   private async readFiles(): Promise<ReadInput | null> {
     const { ctx, files, content, record, models, pictures } = this.services
-    const { key, scope, files: named } = this.request
-    const texts: SourceText[] = []
-    const shown: ModelPicture[] = []
+    const { key, scope, files: named, chat } = this.request
+    const each: ReadFile[] = []
+    let shown = 0
     let left = MOST_OF_ALL_FILES
     for (const [index, file] of named.entries()) {
       if (index === MOST_FILES || left <= 0) {
-        texts.push({ source: 'the other files', text: `[${named.length - index} more ${named.length - index === 1 ? 'file is' : 'files are'} not here, because there are too many or they are too long together. When you need them, say so.]`, unread: true })
+        each.push({ file: null, pictures: [], text: { source: 'the other files', text: `[${named.length - index} more ${named.length - index === 1 ? 'file is' : 'files are'} not here, because there are too many or they are too long together. When you need them, say so.]`, unread: true } })
         break
       }
       const free = left
@@ -551,7 +580,7 @@ class AgentStep {
           if (kept?.about) await record.append({ scope, eventKey: `file.read:${file.id}`, actor: { kind: 'system' }, event: readEvent(file.id, kept) })
           const found = textOfFile(file, kept, mostOf(kept, free))
           const mayBeSeen = kept?.pictures !== undefined && pictures !== undefined && (await models.takesPictures?.(this.whoAsks)) != null
-          const seen = mayBeSeen ? picturesOf(file, index + 1, kept.pictures!) : []
+          const seen = mayBeSeen ? picturesOf(withItsMessage(file), numberIn(chat, file) ?? index + 1, kept.pictures!) : []
           // a model that sees such a page can read an order in it that no program has read
           const marks = seen.length > 0 && kept!.pictures!.unread.length > 0 ? [{ kind: 'unseen_text' as const, by: PICTURES }] : undefined
           const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value: { source: found.source, text: found.text }, ...(marks && { marks }), about: this.about, ...this.forModels }, signal)
@@ -571,12 +600,13 @@ class AgentStep {
       }
       const { pictures: seen = [], ...text } = read as unknown as SourceText & { pictures?: ModelPicture[] }
       left -= text.text.length
-      texts.push(text)
-      shown.push(...seen.slice(0, MOST_PICTURES - shown.length))
+      const some = seen.slice(0, MOST_PICTURES - shown)
+      shown += some.length
+      each.push({ file, text, pictures: some })
     }
     if (!(await this.findGiven())) return null
-    if (this.given) texts.push({ source: this.given.source, text: this.given.text })
-    return { texts, pictures: shown }
+    if (this.given) each.push({ file: null, text: { source: this.given.source, text: this.given.text }, pictures: [] })
+    return { texts: each.map(({ text }) => text), each }
   }
 
   /** The tables in the files that the person has added, for the tools that can ask them. False: a check does not let them in, and `ending` says so. */
@@ -735,7 +765,7 @@ class AgentStep {
     const key = `${this.request.key}/model-${++this.modelCalls}`
     await this.writeLevel(key)
     const { level } = this
-    const answered = await this.ask(key, this.modelRequest(), this.counted, mostCalls, true)
+    const answered = await this.ask(key, this.ownRequest(), this.counted, mostCalls, true)
     if (answered === null) return null
     const { ended, message, usage, normalUsd } = answered
     this.lastNormalUsd = normalUsd ?? null
@@ -885,7 +915,7 @@ class AgentStep {
       this.goUp('no_answer')
       await this.writeLevel(key)
       this.readingCalls += this.use.modelCalls - before
-      return this.ask(`${key}/up`, this.modelRequest(), counted, mostCalls + 1, isAnswer)
+      return this.ask(`${key}/up`, this.ownRequest(), counted, mostCalls + 1, isAnswer)
     }
     return result.kind === 'answered' ? result.answer : this.endWith(result)
   }
@@ -1003,6 +1033,11 @@ class AgentStep {
   private get whoAsks(): Pick<ModelRequest, 'areaId' | 'runId' | 'role' | 'labels'> {
     const { agent, scope } = this.request
     return { areaId: scope.areaId, runId: scope.runId, role: agent.model, ...(agent.modelLabels !== undefined && { labels: agent.modelLabels }) }
+  }
+
+  /** The next question of its own work. What is asked beside that work has other instructions. */
+  private ownRequest(): ModelRequest {
+    return { ...this.modelRequest(), ...(this.shared < this.system.length && { shared: this.shared }) }
   }
 
   private modelRequest(): ModelRequest {

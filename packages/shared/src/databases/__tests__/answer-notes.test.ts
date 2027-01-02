@@ -1,7 +1,7 @@
 /** What an answer says beside its rows, for whoever reads it (ACR-6): in the language of the app, without what only an agent has to hear, and nothing twice on a card. */
 import { describe, expect, it } from 'bun:test';
 import { resolve } from 'node:path';
-import { databaseHides, databaseMayHide, databaseShows, isBesideNote, isKnownNote, neverLeftOut, neverThere, noLineFor, notNamed, noteInWords, notesForReaders, notesInWords, notOfTime, onlyOne } from '../answer-notes.ts';
+import { databaseHides, databaseMayHide, databaseShows, isBesideNote, isKnownNote, neverLeftOut, neverThere, noLineFor, notKnownBefore, notNamed, onlyYes, judged, leadsElsewhere, noteInWords, notesForReaders, notesInWords, notOfTime, onlyOne } from '../answer-notes.ts';
 import { makeAnswer } from '../answer.ts';
 import { type AnswerMissing, type AnswerNotCounted, missingText, missingWords, notCountedInWords, notCountedText, restsInWords } from '../missing.ts';
 
@@ -20,6 +20,9 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   ['"Claims" has no number in 12 of these 1200 lines, because one of its sources has nothing of that time yet, and that is not 0. Say so, and do not write 0.', '“Claims” has no number in 12 of 1,200 rows, because one of its systems has nothing of that time yet. That is not 0.'],
   [onlyOne('Turnover', ['Complaints']), 'Only “Turnover” stands here. Ask for this by itself: Complaints.'],
   [onlyOne('Turnover', ['Complaints', 'Invoices', 'Returns']), 'Only “Turnover” stands here. Ask for this by itself: Complaints, Invoices, and Returns.'],
+  ['Worked out of 12 lines, one for each "month".', 'Worked out of one value for each month: 12.'],
+  ['Worked out of 1200 lines, one for each "Region" and "City, as written".', 'Worked out of one value for each Region and City, as written: 1,200.'],
+  ['Worked out of 1 line.', 'Number of rows that this is worked out of: 1.'],
   ['What belongs to no "Region" is in none of these lines: "Turnover" 120.50 EUR. Say so.', 'What has no Region is not shown here: Turnover €120.50.'],
   ['What belongs to no "Region" and "City, as written" is in none of these lines: "Turnover" -21339.7 EUR, "Orders" 1204 and "Returned" 4.5 %. Say so.', 'What has no Region and City, as written is not shown here: Turnover -€21,339.70, Orders 1,204, and Returned 4.5%.'],
   ['What belongs to no "Region" is in none of these lines: "Last order" 2026-12-01. Say so.', 'What has no Region is not shown here: "Last order" 2026-12-01.'],
@@ -50,6 +53,15 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   ['"Patrons" counts only what has no "Left us on" and no "Closed on" until today. What has one by now is left out, also of the time that this question names.', '“Patrons” counts only rows in which “Left us on and Closed on” is still empty today. Rows in which it has been filled in since are missing, also for the time in this question.'],
   ['"Net amount" of "Invoice item" is added up as it stands, whatever currency "Currency" of "Invoice" names.', '“Net amount” of “Invoice item” is added up as it stands, whatever currency “Currency” of “Invoice” names.'],
   ['"Kind" of "Job" can be "repair", and all the others count here too.', '“Kind” of “Job” can be “repair”. All the others count here too.'],
+  ['The map says of "State" of "Job": "void: entered by mistake, it does not count." Nothing here looks at that, and every row counts.', 'The company map says of “State” of “Job”: “void: entered by mistake, it does not count.” Nothing looked at that here, and every row counts.'],
+  ['The map says of "State" of "Job": "void: "a mistake". It does not count." Nothing here looks at that, and every row counts: "done" 4866, "a, b" 177 and "open" 2.', 'The company map says of “State” of “Job”: “void: "a mistake". It does not count.” Nothing looked at that here, and every row counts: done (4,866), a, b (177), and open (2).'],
+  ['"City" is closed for every question, and so the lines here are by "Customer kind".', 'Nobody is allowed to see City in an answer, so this answer is grouped by “Customer kind” instead.'],
+  ['"First name", "Last name" are closed for every question, and so the lines here are by "Team".', 'Nobody is allowed to see First name and Last name in an answer, so this answer is grouped by “Team” instead.'],
+  ['Only the rows of "Customer" count here in which "Customer kind" is "P", "X", and nobody has explained what that means.', 'Only rows count here where “Customer kind” of “Customer” is P and X. Nobody has explained what that means.'],
+  ['The map says of "Status" of "Contract": "ST: cancelled, the machine never went out." Such rows count here too.', 'The company map says of “Status” of “Contract”: “ST: cancelled, the machine never went out.” Such rows count here too.'],
+  ['The map says of "Status" of "Contract": "ST: cancelled. AN: an offer." Such rows count here too: "ST" 1840 and "AN" 12.', 'The company map says of “Status” of “Contract”: “ST: cancelled. AN: an offer.” Such rows count here too: ST (1,840) and AN (12).'],
+  ['The map says of "Kind" of "Invoice": "G: a credit note, its amount is taken off." Such rows are left out here, and nothing is taken off for them.', 'The company map says of “Kind” of “Invoice”: “G: a credit note, its amount is taken off.” Such rows are left out here, and nothing is taken off for them.'],
+  ['The map says of "Kind" of "Invoice": "G: a credit note, its amount is taken off." Such rows are left out here, and nothing is taken off for them: "G" 54.', 'The company map says of “Kind” of “Invoice”: “G: a credit note, its amount is taken off.” Such rows are left out here, and nothing is taken off for them: G (54).'],
   ['"Disposal date" of "Crane" says which ones are gone or over, and they count here too.', '“Disposal date” of “Crane” says which ones are gone or over. They count here too.'],
   ['Nobody has explained "Deleted flag" of "Customers", and every row counts here, whatever stands there.', 'Nobody has explained Deleted flag of “Customers”. Every row counts here, whatever stands there.'],
   ['Nobody has explained "Type", "Blocked, or not" and "Gone on" of "Customers", and every row counts here, whatever stands there.', 'Nobody has explained Type, Blocked, or not, and Gone on of “Customers”. Every row counts here, whatever stands there.'],
@@ -64,10 +76,15 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   ['A day of "Letter" begins by the clock of Europe/London, and one of "Order" by the clock of Europe/Berlin. So their months are not the same time. Write the same "time_zone" into both of their files.', 'No months or years: a day of “Letter” begins by the clock of Europe/London, and one of “Order” by the clock of Europe/Berlin.'],
   ['Nothing is added up in this number.', 'No months or years: nothing is added up in this number.'],
   ['Name the field with the day, and there is a value for a month and for a year.', 'Choose the day on which a row counts, and there is a value for a month and for a year.'],
+  // in the place of a number
+  [notKnownBefore('2026-10-01'), 'What was counted begins on Oct 1, 2026. Nothing is known here of the time before, so there is no number of it. 0 would be a wrong one.'],
   [notOfTime('2025'), 'The question names 2025, and this number is not of that time. It counts what is there now.'],
   [notOfTime('2024, 2025'), 'The question names 2024 and 2025, and this number is not of that time. It counts what is there now.'],
   [neverThere('Product names', 'L-20', 'Name'), 'Nothing in “Product names” has “L-20” as “Name”. That is why it counts to 0.'],
   [neverLeftOut('Order', 'cancelled', 'Status'), 'Nothing in “Order” has “cancelled” as “Status”. So leaving it out changed nothing.'],
+  [leadsElsewhere('Country', 'Clients of Support', 'Customers of the ERP'), '“Country” comes from “Clients of Support” here. Your company has decided that “Customers of the ERP” is right for it.'],
+  [judged('best'), 'Your question says “best”, and nothing that was counted here says what it means. Look at how it was counted, and whether you mean the same.'],
+  [onlyYes('Key account', 'Customer'), 'Only the rows with yes at “Key account” (Customer) are counted here, and your question does not name that. Check that it is what you mean.'],
   [notNamed('L-20'), 'Your question says “L-20”, and what was counted does not name it. Look at how it was counted before you use this number.'],
   [noLineFor(['Birch Trade', 'Oak, Ash and Sons']), 'Nothing was found for Birch Trade and Oak, Ash and Sons.'],
   ['Nothing was found for "2026-12-01".', 'Nothing was found for 2026-12-01.'],

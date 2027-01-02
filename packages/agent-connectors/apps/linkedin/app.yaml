@@ -54,7 +54,7 @@ refusals:
     EMPTY_ACCESS_TOKEN: sign_in_needed
     NOT_FOUND: not_found
     # "A write conflict occurred. Retry the request.": nothing was written
-    CONFLICT: too_many_calls
+    CONFLICT: in_use
   unless:
     # "Resource level throttle limit for calls to this resource is reached." is the limit of a day, which ends at midnight UTC
     - { status: 429, says: throttle limit for calls, means: day_used_up }

@@ -13,7 +13,7 @@ import type { MailDesigns, NotUsed } from '../mail-designs/index.ts'
 import type { OrganizationRules } from '../organization-rules/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import type { StudioTrust } from '../studio-trust/index.ts'
-import { addTrouble, countNewLowScores, getStudioLink, getStudioReleases, keepBackFromStudio, listAgentSigns, listUntoldAgentDays, listUntoldDays, listUntoldProofDays, markAgentDaysTold, markDaysTold, markProofDaysTold, noteStudioAnswer, type ProofDay, putStudioContentRules, putStudioMailDesigns, putStudioReleases, putStudioRules, putStudioShares, readProofs, readStudioArea, readWaitingForPeople, sha256, type Store, type StudioAgentDay, type StudioDay, type StudioLinkRow } from '../store/index.ts'
+import { addTrouble, countNewLowScores, endTroubleEverywhere, getStudioLink, getStudioReleases, keepBackFromStudio, listAgentSigns, listUntoldAgentDays, listUntoldDays, listUntoldProofDays, markAgentDaysTold, markDaysTold, markProofDaysTold, noteStudioAnswer, type ProofDay, putStudioContentRules, putStudioMailDesigns, putStudioReleases, putStudioRules, putStudioShares, readProofs, readStudioArea, readWaitingForPeople, sha256, type Store, type StudioAgentDay, type StudioDay, type StudioLinkRow } from '../store/index.ts'
 import { StudioAway, type StudioClient, StudioRefused } from './client.ts'
 import { acceptedOrder, answerWith, failure, HeardTalk, OrderFailed, type OrderInput, OrderLeft, type OrderRunners, takesOf } from './orders.ts'
 import { clientOf } from './pairing.ts'
@@ -986,6 +986,8 @@ export class StudioLink {
     const now = clock.now()
     if (this.said.away) say({ event: 'studio_back', awaySeconds: secondsFrom(this.said.away.since, now) })
     if (this.said.connected !== row.publicKey) say({ event: 'studio_connected', runtime: row.runtimeId })
+    const isFirst = this.said.connected !== row.publicKey
+    if (isFirst || this.said.refused !== null) await this.isOver('studio.refused')
     Object.assign(this.said, { away: null, refused: null, connected: row.publicKey })
     await store.asAdministrator((tx) => noteStudioAnswer(tx, row.publicKey, { refused: null, clockBehindMs: client.clockBehindMs }), 'studio.heard')
     const isClockWrong = client.clockBehindMs !== 0
@@ -993,6 +995,7 @@ export class StudioLink {
       say({ event: 'studio_clock_wrong', behindSeconds: Math.round(client.clockBehindMs / SECOND) })
       await this.trouble('studio.clock', `${clockWords(client.clockBehindMs)} Times in the record, deadlines and schedules follow the clock of the database, which says about the same. Put both right, for example with NTP. The connection with Studio works all the same.`)
     }
+    if (!isClockWrong && (isFirst || this.said.isClockWrong)) await this.isOver('studio.clock')
     this.said.isClockWrong = isClockWrong
   }
 
@@ -1006,6 +1009,10 @@ export class StudioLink {
     say({ event: 'studio_refused', code, ...(request !== null && { request }) })
     // Studio is turned off there: nobody here can do anything about it
     if (code !== 'studio_off') await this.trouble('studio.refused', `Studio does not hear this Runtime any more (${code}). ${code === 'runtime_unknown' ? 'Its key was taken back there, or it was removed. Agents work on. To connect it again, make a new code in Studio and run "studio pair".' : 'Agents work on. Run "studio status" on the server.'}`)
+  }
+
+  private async isOver(code: string): Promise<void> {
+    await this.options.store.asAdministrator((tx) => endTroubleEverywhere(tx, { code, about: {} }), 'studio.over').catch(this.options.onError)
   }
 
   private async trouble(code: string, message: string): Promise<void> {

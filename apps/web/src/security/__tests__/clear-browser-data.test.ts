@@ -4,10 +4,12 @@
  * tab's storage goes except a pending invitation, and every cache goes.
  */
 import { describe, expect, test } from 'bun:test'
+import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
 import { PENDING_INVITATION_KEY } from '../../shell/invite-token'
 import { offlineDatabaseName } from '@nexgile/spec-editor'
 import { recentKey } from '../../specs/home/recent'
-import { clearWorkspaceDataFromBrowser, COMMENT_DRAFT_PREFIX, KEPT_ANSWERS_PREFIX, KEPT_CHAT_KEY, KEPT_TYPING_PREFIX, OFFLINE_PERSON_KEY, STUDIO_DRAFTS_DATABASE, STUDIO_UNSENT_PREFIX, UPLOADS_DATABASE } from '../clear-browser-data'
+import { KEPT_HASH_KEY } from '../../shell/kept-hash'
+import { CHATS_DATABASE, CHATS_STORE, clearWorkspaceDataFromBrowser, COMMENT_DRAFT_PREFIX, forgetChats, hasChats, keepOnlyFor, KEPT_ANSWERS_PREFIX, KEPT_CHAT_KEY, KEPT_TYPING_PREFIX, NEW_CHANGE_PREFIX, OFFLINE_PERSON_KEY, PERSON_KEY, RECENT_LIST_PREFIX, RULE_GRADE_PREFIX, SHARED_APP_WORDS, STUDIO_DRAFTS_DATABASE, STUDIO_UNSENT_PREFIX, UPLOADS_DATABASE } from '../clear-browser-data'
 
 /** A Map behind the Storage interface. */
 function storage(entries: Record<string, string>, options: { refuse?: boolean } = {}) {
@@ -57,6 +59,45 @@ describe('clearWorkspaceDataFromBrowser', () => {
     expect([...ended.map.keys()]).toEqual([key])
     await clearWorkspaceDataFromBrowser({ local: ended, session: null, caches: null })
     expect([...ended.map.keys()]).toEqual([])
+  })
+
+  test('local: what somebody wrote for a change, and an answer about a rule that waited for a connection, go when they sign out', async () => {
+    const all = { [`${NEW_CHANGE_PREFIX}u1.p1`]: '{"text":"Orders over 500 euros wait for a yes"}', [`${RULE_GRADE_PREFIX}u1.s1`]: '{"text":"A rule"}' }
+    const local = storage(all)
+    await clearWorkspaceDataFromBrowser({ local, session: null, caches: null, keepsUnsent: true })
+    expect([...local.map.keys()]).toEqual(Object.keys(all))
+    await clearWorkspaceDataFromBrowser({ local, session: null, caches: null })
+    expect([...local.map.keys()]).toEqual([])
+  })
+
+  test('local: what was written in a workspace and not sent goes as the rest of the shared app does, also when a session ends by itself: it is not kept by person', async () => {
+    const all = Object.fromEntries(SHARED_APP_WORDS.map(words => [words.endsWith(':') ? `${words}notes/plan.md` : words, 'Anna wrote this']))
+    const local = storage({ ...all, 'nexgile-status-bar-visible': 'false' })
+    await clearWorkspaceDataFromBrowser({ local, session: null, caches: null, keepsUnsent: true })
+    expect([...local.map.keys()]).toEqual(['nexgile-status-bar-visible'])
+  })
+
+  test('somebody else signs in, and no page was open when the session before ended: what carries no name goes, what carries one waits, and so does the place that their link names', () => {
+    const left = { 'craft-workspace-url-acme': '?session=1', 'nexgile-project-drafts': '{"x":{"name":"A secret plan"}}', 'craft-theme': '{}', [`${RECENT_LIST_PREFIX}u1.p1`]: '[]' }
+    const local = storage({ ...left })
+    const session = storage({ other: 'x', [`${KEPT_TYPING_PREFIX}u1.p1`]: '{}', [KEPT_HASH_KEY]: '{"to":"/o/a"}', [PENDING_INVITATION_KEY]: '{}' })
+    const deps = { local, session, caches: null, drafts: null, worker: null }
+    // a browser from before this was written down, then the same person again
+    keepOnlyFor('u1', deps)
+    keepOnlyFor('u1', deps)
+    expect([...local.map.keys()]).toEqual([...Object.keys(left), PERSON_KEY])
+    expect(session.map.size).toBe(4)
+    keepOnlyFor('u2', deps)
+    expect(Object.fromEntries(local.map)).toEqual({ 'craft-theme': '{}', [`${RECENT_LIST_PREFIX}u1.p1`]: '[]', [PERSON_KEY]: 'u2' })
+    expect([...session.map.keys()].sort()).toEqual([KEPT_HASH_KEY, PENDING_INVITATION_KEY, `${KEPT_TYPING_PREFIX}u1.p1`].sort())
+    const refuses = () => { throw new Error('refused') }
+    expect(() => keepOnlyFor('u3', { ...deps, local: { ...local, getItem: refuses, setItem: refuses } })).not.toThrow()
+  })
+
+  test('local: whose browser it was goes with the sign-out', async () => {
+    const local = storage({ [PERSON_KEY]: 'u1' })
+    await clearWorkspaceDataFromBrowser({ local, session: null, caches: null })
+    expect(local.map.size).toBe(0)
   })
 
   test('session: everything but a pending invitation', async () => {
@@ -162,5 +203,38 @@ describe('clearWorkspaceDataFromBrowser', () => {
 
   test('without a window (a test, a worker) it does nothing', async () => {
     expect(await clearWorkspaceDataFromBrowser()).toEqual({ localKeys: 0, sessionKeys: 0, caches: 0 })
+  })
+})
+
+describe('the chats that are in this browser only', () => {
+  Object.assign(globalThis, { IDBKeyRange })
+  const withThem = (databases: IDBFactory, chats: ReadonlyArray<[owner: string, chat: string]>) => new Promise<void>((resolve, reject) => {
+    const open = databases.open(CHATS_DATABASE, 1)
+    open.onupgradeneeded = () => void open.result.createObjectStore(CHATS_STORE)
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const tx = open.result.transaction(CHATS_STORE, 'readwrite')
+      for (const key of chats) tx.objectStore(CHATS_STORE).put({ id: key[1] }, key)
+      tx.oncomplete = () => { open.result.close(); resolve() }
+    }
+  })
+
+  test('a sign-out leaves them, and whoever wants it takes their own with them, out of every organisation. Those of another person stay', async () => {
+    const databases = new IDBFactory()
+    await withThem(databases, [['u1/shop', 'a'], ['u1/office', 'b'], ['u10/shop', 'c'], ['u2/shop', 'd']])
+    await clearWorkspaceDataFromBrowser({ local: null, session: null, caches: null, drafts: databases })
+    expect(await hasChats('u1', databases)).toBe(true)
+    await forgetChats('u1', databases)
+    expect([await hasChats('u1', databases), await hasChats('u10', databases), await hasChats('u2', databases)]).toEqual([false, true, true])
+  })
+
+  test('where there are none, no database is made to look for them, and a browser that refuses has none', async () => {
+    const databases = new IDBFactory()
+    expect(await hasChats('u1', databases)).toBe(false)
+    await forgetChats('u1', databases)
+    expect(await databases.databases()).toEqual([])
+    const refuses = { databases: () => Promise.reject(new DOMException('no', 'SecurityError')) } as unknown as IDBFactory
+    expect(await hasChats('u1', refuses)).toBe(false)
+    await forgetChats('u1', refuses)
   })
 })

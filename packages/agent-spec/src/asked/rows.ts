@@ -4,7 +4,7 @@
  */
 import { startOf } from '../cut/index.ts'
 import type { CompareOp, Expr, Spot } from '../expr/tree.ts'
-import { allOf, looksLikeRate, taxOfField, type TaxOf } from '../meanings/index.ts'
+import { allOf, isOpenUnit, looksLikeRate, openUnit, taxOfField, type TaxOf, unitOfField, type UnitOf, type UnitSide, unitWith } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import { sameWord } from '../schema/questions.ts'
 import type { Askable, AskableAcross, AskableNumber, AskableTable } from './askable.ts'
@@ -14,13 +14,14 @@ import { QueryError, type QueryCode } from './problem.ts'
 import { whyNoYear, yearOf } from './business-year.ts'
 import { type Days, isOfBusinessYear, PERIOD_HELP, periodOf, type PeriodUnit, unitAround } from './periods.ts'
 import { listOf, refTo, type Scope, type UsedColumn, type UsedTable } from './scope.ts'
+import { howToChoose } from './units.ts'
 
 /** `holder`: the column with the currency of each row, when the amounts have several. */
 export interface Money {
   currency: string | null
   holder: string | null
 }
-export type RowType = { is: 'text' } | { is: 'day' } | { is: 'flag' } | { is: 'number'; isWhole: boolean; money: Money | null; tax: TaxOf | null }
+export type RowType = { is: 'text' } | { is: 'day' } | { is: 'flag' } | { is: 'number'; isWhole: boolean; money: Money | null; tax: TaxOf | null; measure: UnitOf | null }
 export interface RowValue {
   type: RowType
   expr: Expr
@@ -31,6 +32,11 @@ export interface RowValue {
 }
 /** Functions of a day that give a number, as they are called in the trees. */
 export const DAY_PARTS: Readonly<Record<string, string>> = { year: 'year_of', quarter: 'quarter_of', month: 'month_of', day: 'day_of', dayofmonth: 'day_of', day_of_month: 'day_of', dow: 'weekday_of', isodow: 'weekday_of', weekday: 'weekday_of', dayofweek: 'weekday_of', dayofweekiso: 'weekday_of' }
+/** The last one of each: a comparison with a number that is none of them finds nothing, or everything. */
+const LAST_PART: Readonly<Record<string, number>> = { quarter_of: 4, month_of: 12, day_of: 31, weekday_of: 7 }
+const WEEKDAYS = 'weekday(…) counts from Monday, which is 1, to Sunday, which is 7'
+/** Their first day is a Sunday or a Monday, and it is 0 or 1, as the maker of each database likes. */
+const OTHER_WEEKDAYS = new Set(['dow', 'dayofweek'])
 const SAME_CASE = new Set(['lower', 'upper', 'trim', 'btrim', 'ltrim', 'rtrim', 'lcase', 'ucase', 'initcap'])
 /** TRUE and FALSE, as people write them too. */
 const YES_NO: ReadonlyMap<string, boolean> = new Map([['true', true], ['yes', true], ['1', true], ['false', false], ['no', false], ['0', false]])
@@ -52,12 +58,12 @@ export const not = (of: Expr): Expr => ({ kind: 'not', of, from: of.from, to: of
 export const compare = (op: CompareOp, left: Expr, right: Expr, { from, to }: Spot): Expr => ({ kind: 'compare', op, left, right, from, to })
 const either = (parts: readonly Expr[]): Expr => parts.reduce((left, right) => ({ kind: 'logic', op: 'or', left, right, from: left.from, to: right.to }))
 
-type ForMoney = Pick<Scope, 'used' | 'joins' | 'askable'>
+type HasHolders = Pick<Scope, 'used' | 'joins' | 'askable'>
 /**
- * Where the currency of each row stands. One of another table, `order.currency`, is known only where that table stands in the query,
+ * Where the currency or the unit of each row stands. One of another table, `order.currency`, is known only where that table stands in the query,
  * joined to this one, and where a row leads to one of it in one way: otherwise it means no column, and nothing is added up.
  */
-function holderOf(holder: string, used: UsedTable, { used: all, joins, askable }: ForMoney): string {
+function holderOf(holder: string, used: UsedTable, { used: all, joins, askable }: HasHolders): string {
   const [name, field] = holder.split('.') as [string, string?]
   if (field === undefined) return `${used.as}.${holder}`
   const isOfRow = (one: UsedTable): boolean => {
@@ -69,14 +75,16 @@ function holderOf(holder: string, used: UsedTable, { used: all, joins, askable }
   return there.length === 1 && ways.length === 1 && isOfRow(there[0]!) ? `${there[0]!.as}.${field}` : `${used.as}.${holder}`
 }
 
-export const typeOf = (field: ObjectField, used: UsedTable, scope: ForMoney): RowType | null => {
-  if (field.type === 'integer') return { is: 'number', isWhole: true, money: null, tax: null }
+export const typeOf = (field: ObjectField, used: UsedTable, scope: HasHolders): RowType | null => {
+  const called = field.title ?? Object.entries(used.table.fields).find(([, one]) => one === field)?.[0] ?? ''
+  const measure = unitOfField(field, called, (holder) => holderOf(holder, used, scope))
+  if (field.type === 'integer') return { is: 'number', isWhole: true, money: null, tax: null, measure }
   if (field.type === 'boolean') return { is: 'flag' }
   if (field.type !== 'string') return null
   if (field.format === 'date' || field.format === 'date-time') return { is: 'day' }
   if (field.format !== 'decimal') return { is: 'text' }
   const money = field.currency !== undefined ? { currency: field.currency, holder: null } : field.currency_field !== undefined ? { currency: null, holder: holderOf(field.currency_field, used, scope) } : null
-  return { is: 'number', isWhole: false, money, tax: taxOfField(field, used.as, field.title ?? Object.entries(used.table.fields).find(([, one]) => one === field)?.[0] ?? '') }
+  return { is: 'number', isWhole: false, money, tax: taxOfField(field, used.as, called), measure }
 }
 
 export interface PeriodUsed extends Days {
@@ -284,9 +292,13 @@ export class Rows {
     const { column } = value
     const words = given.kind === 'text' && column ? this.valuesOf(column, given.value, given) : null
     if (words) return this.oneOf(op, value, words.map((one) => number(String(one), given)), spot)
+    const part = value.expr.kind === 'call' ? LAST_PART[value.expr.name] : undefined
     const digits = given.kind === 'number' ? given.value : given.kind === 'text' && /^-?\d{1,18}(?:\.\d{1,9})?$/.test(given.value.trim()) ? given.value.trim() : null
+    if (part !== undefined && (digits === null || Number(digits) < 1 || Number(digits) > part)) return this.fail('never_equal', `${part === 7 ? WEEKDAYS : `This counts from 1 to ${part}`}. Write one of these numbers beside it.`, given)
     if (digits === null) return this.fail('wrong_type', `${column ? `"${column.name}"` : 'This'} is a number. Write a number beside it, without quotes.`, given)
     if (value.type.is === 'number' && value.type.money?.currency === null) this.oneCurrency(value.type.money, given)
+    const measure = value.type.is === 'number' ? unitWith(value.type.measure, this.fixed) : null
+    if (isOpenUnit(measure) && Number(digits) !== 0) this.fail('wrong_unit', `${openUnit(measure)} ${howToChoose(this.scope.used, measure.holder, true)}`, given)
     // year(order_day) = 2026: the days of that year, which an index finds
     if (value.expr.kind === 'call' && value.expr.name === 'year_of' && op === '=' && /^\d{4}$/.test(digits) && digits !== '0000') {
       const own = value.expr.args[0]!
@@ -344,9 +356,11 @@ export class Rows {
     if (a.type.is !== b.type.is) this.fail('wrong_type', 'These two hold different things, so they can never be compared.', spot)
     if (a.type.is === 'text' && op !== '=' && op !== '<>') this.fail('wrong_type', 'Texts are equal or not. Nobody asks which one is greater.', spot)
     if (a.type.is === 'flag' && op !== '=' && op !== '<>') this.fail('wrong_type', 'Yes and no are equal or not.', spot)
-    if (a.type.is === 'number' && b.type.is === 'number') { this.sameMoney(a.type.money, b.type.money, spot); this.scope.tax('compare', a.type.tax, b.type.tax, spot) }
+    if (a.type.is === 'number' && b.type.is === 'number') { this.sameMoney(a.type.money, b.type.money, spot); this.scope.tax('compare', a.type.tax, b.type.tax, spot); this.scope.unit('compare', this.inUnits(a), this.inUnits(b), spot, true) }
     return compare(TREE_OP[op], a.expr, b.expr, spot)
   }
+  /** What its unit is, with the conditions that hold in every row. */
+  private inUnits({ type, expr }: RowValue): UnitSide { return type.is === 'number' ? { unit: unitWith(type.measure, this.fixed), expr, isMoney: type.money !== null } : { unit: null, expr, isMoney: false } }
   /** The money of both, or a sentence about two currencies. An amount beside a plain number stays one. */
   private sameMoney(a: Money | null, b: Money | null, spot: Spot): Money | null {
     if (!a || !b) return a ?? b
@@ -383,7 +397,7 @@ export class Rows {
     const { from, to } = expr
     const plain = (made: Expr, type: RowType): RowValue => ({ type, expr: made, column: null })
     switch (expr.kind) {
-      case 'number': return plain(number(expr.value, expr), { is: 'number', isWhole: !expr.value.includes('.'), money: null, tax: null })
+      case 'number': return plain(number(expr.value, expr), { is: 'number', isWhole: !expr.value.includes('.'), money: null, tax: null, measure: null })
       case 'name': {
         const column = this.scope.column(expr.table, expr.name, expr)
         const type = typeOf(column.field, column.used, this.scope) ?? this.fail('not_allowed', `"${column.name}" holds several values in one row, and a question compares one.`, expr)
@@ -414,7 +428,7 @@ export class Rows {
     const under = op === '/' && expr.right.kind === 'call' && expr.right.name === 'nullif' && expr.right.args.length === 2 && this.isZero(expr.right.args[1]!) ? expr.right.args[0]! : expr.right
     if (op === '-') {
       const days = [expr.left, expr.right].map((side) => this.dayValue(side))
-      if (days[0] && days[1]) return { type: { is: 'number', isWhole: true, money: null, tax: null }, expr: call('days_between', [days[1], days[0]], expr), column: null }
+      if (days[0] && days[1]) return { type: { is: 'number', isWhole: true, money: null, tax: null, measure: null }, expr: call('days_between', [days[1], days[0]], expr), column: null }
       if (days[0] || days[1]) this.fail('wrong_type', 'From a column with a day another day can be taken away: shipped_day - order_day. For a day so many days later, compare the difference: shipped_day - order_day > 14.', expr)
     }
     const [left, right] = [this.numberIn(expr.left), this.numberIn(under)]
@@ -422,7 +436,7 @@ export class Rows {
     if (op === '*' && a && b) this.fail('wrong_type', 'Two amounts of money are never multiplied.', expr)
     if (op === '/' && b && !a) this.fail('wrong_type', 'A number is never divided by an amount of money.', expr)
     const money = op === '/' ? (a && b ? (this.sameMoney(a, b, expr), null) : a) : op === '*' ? (a ?? b) : this.sameMoney(a, b, expr)
-    return { type: { is: 'number', isWhole: op !== '/' && left.type.isWhole && right.type.isWhole, money, tax: this.scope.tax(op, left.type.tax, right.type.tax, expr, looksLikeRate(left.type.tax === null ? expr.left : under)) }, expr: { kind: 'math', op, left: left.expr, right: right.expr, from, to }, column: null }
+    return { type: { is: 'number', isWhole: op !== '/' && left.type.isWhole && right.type.isWhole, money, tax: this.scope.tax(op, left.type.tax, right.type.tax, expr, looksLikeRate(left.type.tax === null ? expr.left : under)), measure: this.scope.unit(op, this.inUnits(left), this.inUnits(right), expr, true) }, expr: { kind: 'math', op, left: left.expr, right: right.expr, from, to }, column: null }
   }
   private isZero(expr: AskedExpr): boolean {
     return expr.kind === 'number' && Number(expr.value) === 0
@@ -447,7 +461,9 @@ export class Rows {
 
   private function(expr: Extract<AskedExpr, { kind: 'call' }>): RowValue {
     const { name, args } = expr
-    const whole = (made: Expr): RowValue => ({ type: { is: 'number', isWhole: true, money: null, tax: null }, expr: made, column: null })
+    const whole = (made: Expr): RowValue => ({ type: { is: 'number', isWhole: true, money: null, tax: null, measure: null }, expr: made, column: null })
+    if (OTHER_WEEKDAYS.has(name) && args.length === 1) return this.fail('not_allowed', `"${name}" begins with another day in each database. ${WEEKDAYS}: write weekday(${args[0]!.kind === 'name' ? args[0]!.name : '…'}), and weekday(…) >= 6 for the weekend.`, expr)
+    if (name === 'dayname' || name === 'monthname') return this.fail('not_allowed', `Write a number in place of the name. ${name === 'dayname' ? WEEKDAYS : 'month(…) counts from 1 to 12'}.`, expr)
     if (Object.hasOwn(DAY_PARTS, name) && args.length === 1) return whole(call(DAY_PARTS[name]!, [refTo(this.dayColumn(args[0]!), expr)], expr))
     if (SAME_CASE.has(name) && args.length === 1) {
       const value = this.value(args[0]!)
@@ -463,7 +479,7 @@ export class Rows {
       this.notItself(times[0]!, times[1]!, expr)
       const minutes = call('minutes_between', times.map((arg) => this.timeColumn(arg)), expr)
       if (name !== 'hours_between') return whole(minutes)
-      return { type: { is: 'number', isWhole: false, money: null, tax: null }, expr: { kind: 'math', op: '/', left: minutes, right: number('60', expr), from: expr.from, to: expr.to }, column: null }
+      return { type: { is: 'number', isWhole: false, money: null, tax: null, measure: null }, expr: { kind: 'math', op: '/', left: minutes, right: number('60', expr), from: expr.from, to: expr.to }, column: null }
     }
     if (DIFFERENCES.has(name)) {
       const unit = args.length === 3 ? (unitIn(args[0]) ?? unitIn(args[2])) : 'day'

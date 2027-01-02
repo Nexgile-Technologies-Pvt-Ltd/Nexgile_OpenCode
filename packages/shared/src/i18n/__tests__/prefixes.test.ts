@@ -168,6 +168,7 @@ describe("prefix registry", () => {
       "companyMap.changes.means.*": "apps/web/src/company-map/sources/changes.ts",
       "companyMap.changes.table.*": "apps/web/src/company-map/sources/changes.ts",
       "companyMap.changes.uses.*": "apps/web/src/company-map/sources/changes.ts",
+      "companyMap.changes.word.*": "apps/web/src/company-map/sources/changes.ts",
       "companyMap.example.ask.*": "apps/web/src/company-map/example/ExampleAsk.tsx",
       "companyMap.files.becomes.*": "apps/web/src/company-map/files/BringFiles.tsx",
       "companyMap.files.doing.*": "apps/web/src/company-map/files/BringFiles.tsx",

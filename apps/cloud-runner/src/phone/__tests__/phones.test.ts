@@ -5,7 +5,7 @@ import { PHONE_LIMITS, PHONE_MESSAGES, type PhonesState } from '@nexgile/shared/
 import { LayerError } from '../../layers/layer.ts'
 import { phonePlace } from '../place.ts'
 import { FIRST_START_BYTES } from '../program.ts'
-import { MB, person, until, world, type World, type WorldOptions } from './support.ts'
+import { NOTES, MB, person, until, world, type World, type WorldOptions } from './support.ts'
 
 const mia = person('mia')
 const tom = person('tom')
@@ -233,6 +233,36 @@ describe('its end', () => {
     await until(() => isUp())
   })
 
+  test('a phone that holds its Wi-Fi for switched off is told to join it before it counts as on, and one that joins by itself is told nothing', async () => {
+    const told = () => w.running.get(0)!.heard.filter(line => line.includes('connect-network'))
+    await begin({ isRestarting: true })
+    await w.phones.start('android-15', mia)
+    await until(() => w.running.has(0))
+    w.running.get(0)!.joinsWifi = false
+    w.running.get(0)!.isRestarting = false
+    await until(() => isUp(), 12_000)
+    expect(w.running.get(0)!.shell('ip route get 10.0.2.2').code).toBe(0)
+    expect(told()).toHaveLength(1)
+    await w.end()
+
+    await begin()
+    await w.phones.start('android-15', mia)
+    await until(() => isUp())
+    expect(told()).toEqual([])
+  }, 20_000)
+
+  test('one that is in its Wi-Fi without a way out of it, as on a busy machine, leaves it and joins again', async () => {
+    await begin()
+    await w.phones.start('android-15', mia)
+    await until(() => isUp())
+    const phone = w.running.get(0)!
+    await w.phones.act('phone-1', { do: 'network', on: false }, mia)
+    phone.isWayLost = true
+    await w.phones.act('phone-1', { do: 'network', on: true }, mia)
+    expect(phone.shell('ip route get 10.0.2.2').code).toBe(0)
+    expect(phone.heard.filter(line => line.includes('set-wifi-enabled disabled') && line.endsWith('connect-network AndroidWifi open'))).toHaveLength(1)
+  })
+
   test('without the help of the processor Android is told once to be patient with itself, and with it never', async () => {
     await begin({ place: { reason: null, devices: [], isSlow: true }, isRestarting: true })
     await w.phones.start('android-15', mia)
@@ -329,6 +359,23 @@ describe('a person', () => {
     await until(() => now().isTurned && frames.at(-1)!.width === 1280)
     expect(now().size).toEqual({ width: 1280, height: 720 })
     expect(states.length).toBeGreaterThan(6)
+  })
+
+  test('sees each turn at once, also of an app that stays upright, for which the phone sends no new picture', async () => {
+    await begin()
+    await w.phones.start('android-15', mia)
+    await until(() => isUp())
+    const phone = w.running.get(0)!
+    phone.shell('cmd package install -r -t', Buffer.from(JSON.stringify({ ...NOTES, stays: 0 })))
+    phone.shell(`am start -W -n ${NOTES.package}/.MainActivity`)
+    const frames: { width: number; height: number }[] = []
+    w.phones.onFrame((_client, _id, frame) => { frames.push(frame); w.phones.frameAck('phone-1', frame.seq, mia) })
+    await w.phones.watch('phone-1', {}, mia)
+    for (const width of [720, 1280, 720, 1280]) {
+      await until(() => frames.at(-1)?.width === width)
+      expect(w.phones.state().phones[0]!.size.width).toBe(width)
+      await w.phones.act('phone-1', { do: 'turn' }, mia)
+    }
   })
 
   test('takes it over: only their input counts then, and an agent waits', async () => {

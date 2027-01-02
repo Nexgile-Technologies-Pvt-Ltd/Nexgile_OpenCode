@@ -23,6 +23,7 @@ import { endedIn, keep, keeperState } from './keeper.ts'
 import { holdBackOnMac, holdBackOnWindows, letGoOnMac } from './network.ts'
 import { Packages, type RunnerPackage } from './packages.ts'
 import { gitBash, NativeRunners, programsOf } from './runners.ts'
+import { logOf } from './service.ts'
 import { foldersIn, type NativeSystem } from './system.ts'
 import { windowsHost } from './windows-host.ts'
 
@@ -61,6 +62,15 @@ export async function closeFolder(folder: string, system: NativeSystem): Promise
   chmodSync(folder, 0o711)
   mustKeepOwners(folder)
   for (const [inner, mode] of [[disks, 0o711], [givens, 0o711], [packages, 0o755]] as const) chmodSync((mkdirSync(inner, { recursive: true }), inner), mode)
+}
+
+/**
+ * The settings, which an administrator may have written by hand, and so for everybody's eyes: they name the company's proxy, perhaps with its password. What the service says on a
+ * Mac stands outside of its folder, too. A workspace reads neither. The folder of the settings stays as it is: on Windows other programs of Nexgile have files in it for everybody.
+ */
+export async function closeFiles({ file, folder }: Pick<Settings, 'file' | 'folder'>, system: NativeSystem, log = logOf(system, folder)): Promise<void> {
+  if (system === 'windows') await (await windowsHost(folder)).ask(['lock-file', file])
+  else for (const one of [file, log]) if (existsSync(one)) chmodSync(one, 0o600)
 }
 
 /** A disk that was connected later can be one on which macOS lets every file belong to whoever looks: nothing would keep the agent's account from the files of this program. */
@@ -124,6 +134,7 @@ export async function nativeHost({ settings, proxy, way, doors, log }: HostOptio
   const system = settings.system as NativeSystem
   const account = await accountFor(settings, system)
   await closeFolder(folder, system)
+  await closeFiles(settings, system)
   await account.ready()
   await holdBack(account, settings, system)
   const architecture = architectureHere()

@@ -149,8 +149,8 @@ describe('what somebody writes freely', () => {
     expect(xml).toContain('<w:jc w:val="center"/>')
     expect(xml).toContain('[Picture: a photo]')
     expect(xml).toContain('a page</w:t></w:r><w:r><w:rPr><w:color w:val="112233"/></w:rPr><w:t xml:space="preserve"> (https://x.test/y)')
-    expect(Object.values(parts).join('')).not.toMatch(/evil\.test\/x|TargetMode/)
-    expect(xml).toContain('&lt;img src=&quot;http://evil.test/z.png&quot;&gt;')
+    expect(Object.values(parts).join('')).not.toMatch(/evil\.test|TargetMode/)
+    expect(xml).toContain('[Picture]')
   })
 
   test('uses the headings of the file, whatever their names are, and the lists that are there keep theirs', () => {

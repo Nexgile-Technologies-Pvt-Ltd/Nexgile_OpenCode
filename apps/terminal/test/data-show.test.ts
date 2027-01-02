@@ -116,6 +116,21 @@ describe('for a person', () => {
     expect(jsonOf(shown).notes).toHaveLength(2)
   })
 
+  it('an answer out of a copy says how old it is, also without --statement', () => {
+    const from = (source: string, about: string, behind?: number | 'unknown') => ({ source, about, rows: 3, at: ASKED_AT, ...(behind !== undefined && { behind }) })
+    const shown = shownOf({ connection: 'ERP, CRM, Support', from: [from('ERP', 'Orders'), from('CRM', 'Customers', 60), from('CRM', 'Contacts', 32_400), from('Support', 'Tickets', 'unknown')] })
+    expect(text(shown, { cells: 200 })).toContain('ERP, CRM (a copy that is up to 9 hours behind), Support (a copy that is a little behind), just now')
+    // each source by itself, and not one name with commas in it
+    expect(jsonOf(shown)).toMatchObject({ sources: ['ERP', 'CRM', 'Support'], copies: [{ source: 'CRM', behind_seconds: 32_400 }, { source: 'Support', behind_seconds: null }] })
+    const ofToken = ofNumber('x', { number: { id: 'revenue', title: 'Turnover', unit: 'EUR' }, from: null, to: null, by: [], value: '1', lines: null, sources: ['CRM'], notes: [], version: null, askedAt: ASKED_AT, cameFrom: [from('CRM', 'Customers', 90)], missing: [], notCounted: [] }, madeUpNumber(), AT)
+    expect(text(ofToken)).toContain('CRM (a copy that is up to 2 minutes behind)')
+    expect(jsonOf(ofToken).copies).toEqual([{ source: 'CRM', behind_seconds: 90 }])
+  })
+
+  it('calls the days of the week by their names', () => {
+    const shown = shownOf({ kind: 'rows', value: null, points: { of: 'weekday', labels: ['1', '7'], series: [{ name: '', values: ['10', '14'] }], isCut: false } })
+    expect(shown.table!.rows.map(({ of }) => of)).toEqual([['Monday'], ['Sunday']])
+  })
   it('obeys nothing that stands in a name', () => {
     const bad = `${LINK}${WIPE}\r\n\u202eevil`
     const shown = ofCard(madeUpAnswer({ card: madeUpCard({
@@ -136,7 +151,7 @@ describe('for a program', () => {
     expect(JSON.parse(json(jsonOf(shownOf())))).toEqual({
       answered: true, question: 'turnover of December by country', organisation: 'acme-dev', as: 'Mia Member', value: null, unit: 'EUR', period: 'December 2026',
       lines: [{ of: ['DE'], value: '168200.10' }, { of: ['FR'], value: '104900' }, { of: ['NL'], value: '81400.000' }], is_cut: false, number: { id: 'revenue', title: 'Turnover' }, counted: [{ kind: 'number', id: 'revenue', title: 'Turnover' }],
-      counted_in: 'one way', counted_also_in: [], sources: ['ERP'], notes: [], statements: ['SELECT country, SUM(total) FROM orders GROUP BY country'], asked_at: ASKED_AT, map_at: '2026-12-30T09:00:00.000Z', model_cost_usd: 0.004, id: '0198a1b2-c3d4-7e5f-8a6b-1c2d3e4f5a6b',
+      counted_in: 'one way', counted_also_in: [], sources: ['ERP'], copies: [], notes: [], statements: ['SELECT country, SUM(total) FROM orders GROUP BY country'], asked_at: ASKED_AT, map_at: '2026-12-30T09:00:00.000Z', model_cost_usd: 0.004, id: '0198a1b2-c3d4-7e5f-8a6b-1c2d3e4f5a6b',
     })
     const two = jsonOf(shownOf({ points: { labels: ['DE', null as never], series: [{ name: 'a', values: ['1', '2'] }, { name: 'b', values: ['3', null] }], isCut: true } }))
     expect(two.lines).toEqual([{ of: ['DE', 'a'], value: '1' }, { of: ['DE', 'b'], value: '3' }, { of: [null, 'a'], value: '2' }, { of: [null, 'b'], value: null }])

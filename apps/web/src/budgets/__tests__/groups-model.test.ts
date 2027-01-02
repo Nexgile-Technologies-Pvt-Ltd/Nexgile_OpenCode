@@ -72,6 +72,8 @@ describe('the form of a group', () => {
     for (const warn of ['', '0', '101', 'x']) expect(Object.keys(groupProblems({ ...newGroupForm(), group, amount: '5', warn }, 'en'))).toEqual(['warn'])
     expect(amountProblem(String(BUDGET_AMOUNT_MAX_USD + 1), 'en')?.key).toBe('web.budgets.form.amountTooHigh')
     expect([amountProblem('0', 'en', true)?.key, amountProblem('', 'en', true)?.key, amountProblem('', 'en')?.key]).toEqual(['web.budgets.form.amountWrong', 'web.budgets.form.amountWrong', 'web.budgets.form.amountMissing'])
+    expect([amountProblem('40,50', 'en'), amountProblem('1,500', 'en')?.key]).toEqual([null, 'common.number.twoWays'])
+    expect(groupCreateBody({ ...newGroupForm(), group, share: 'each', amount: ' 40,50 ', period: 'day' }).amountUsd).toBe(40.5)
     expect(groupCreateBody({ ...newGroupForm(), group, share: 'each', amount: ' 40.50 ', period: 'day', owner: { userId: 'u', name: 'L' } })).toEqual({ groupId: G, share: 'each', work: 'all', period: 'day', amountUsd: 40.5, warnPercent: 80, ownerId: 'u' })
   })
   test('a change sends what changed, and nothing when nothing did; after somebody else saved it is theirs with this on top', () => {

@@ -17,6 +17,11 @@ export interface ActionRequest extends AskedAsHelper {
   /** The read or the action of the package. */
   tool: ToolRef
   input: JsonObject
+  /**
+   * For an action that a step asks for: its input holds text that a model wrote, and a system that can say so does (docs/agents/written-by-ai.md).
+   * An agent that asks writes its input itself, and nobody has to say it.
+   */
+  aiWords?: true
   /** The agent that asks; null: a step of the workflow asks itself. */
   agentId: string | null
   /**

@@ -22,7 +22,8 @@ import {
   type PublicAgentRow, type PublicCount, type PublicDoor, readPublicCount, readPublicUsd, seePublicVisitor, type Store, type VisitorRow,
 } from '../store/index.ts'
 import type { Starts } from '../triggers/index.ts'
-import { dayWindow, isStopOf } from './desk.ts'
+import { isStopOf, talkWith } from '../stops/for-new.ts'
+import { dayWindow } from './desk.ts'
 import { CROWD, DAY, MOST_CONTACT, MOST_HANDED_OVER, MOST_IN_A_MINUTE, MOST_LETTERS, MOST_SITES_NOTED, RIDDLES } from './limits.ts'
 import { digestOfNetwork, networkOf, plainDigest } from './network.ts'
 import type { ProofAsked, SentAgain, Typed, VisitorProofs } from './proofs.ts'
@@ -452,7 +453,7 @@ export class PublicVisits {
       const [active] = await listChatAgents(tx, { package: row.package, agent: row.agent })
       if (active?.releaseState !== 'installed') return null
       const { day } = await dayWindow(tx, this.deps.clock.now())
-      const isStopped = (await listOpenStops(tx)).some((stop) => isStopOf(stop, active))
+      const isStopped = (await listOpenStops(tx)).some((stop) => isStopOf(stop, talkWith(active)))
       const isUsedUp = Number(await readPublicUsd(tx, row.personId, day)) >= Number(row.dayUsd)
       return { row, isForTests: isForTests((await getArea(tx))!), digest: active.releaseDigest, day, state: isStopped ? ('stopped' as const) : isUsedUp ? ('used_up' as const) : ('open' as const) }
     }, 'public.opened')

@@ -64,6 +64,7 @@ interface Systems {
   parts: { url: string; key: string; digest: string }
   web: { url: string; key: string }
   git: { url: string; key: string }
+  bank: { host: string; port: number; hostKey: string; user: string; password: string }
   signIn: { authorize_url: string; token_url: string }
 }
 
@@ -243,6 +244,30 @@ const KINDS: Record<string, Kind> = {
     read: { operation: { git: 'issue' }, input: { repository: 'acme/shop', issue: '214' }, found: expect.objectContaining({ number: '214', title: 'The price of a lamp is far too high' }) },
     secret: { part: 'Token', right: ({ git }) => git.key, hasTwo: true },
     refused: { state: 'Sign-in refused', hears: 'refused sign_in_needed' },
+  },
+  'a server for files, where a second file says that a file is whole': {
+    name: 'bank',
+    press: [['link', 'Server for files (SFTP)']],
+    form: 'New connection: Server for files (SFTP)',
+    async fill(page, { bank }) {
+      await field(page, 'Address').fill(bank.host)
+      await field(page, 'Fingerprint of its key').fill(bank.hostKey)
+      await field(page, 'Folder').fill('from-bank')
+      await field(page, 'Name').fill(bank.user)
+      await secret(page, 'Password').fill(bank.password)
+      await main(page).getByText('More, which few need').click()
+      await field(page, 'Port').fill(String(bank.port))
+      await expect(field(page, 'Endings of files that are not whole yet')).toHaveAccessibleDescription(/When nothing stands here, these are \.filepart, \.part, \.partial and \.tmp\./)
+      await field(page, 'Second file that says that a file is whole').fill('{name}.ok')
+      await expect(field(page, 'Seconds without a change before a file is fetched')).toHaveValue('')
+    },
+    kind: 'Server for files (SFTP)',
+    state: 'Answers',
+    answers: ['yes', 'yes', 'yes', 'yes', 'not_tested'],
+    // what the bank still writes is not there yet, and the second file is in no list
+    read: { operation: { files_in: '/', limit: 5 }, found: [expect.objectContaining({ name: 'payments.csv', whole: true })] },
+    secret: { part: 'Password', right: ({ bank }) => bank.password, hasTwo: false },
+    refused: { state: 'Sign-in refused', hears: 'not_sent sign_in_needed' },
   },
   'a program of the company': {
     name: 'functions',

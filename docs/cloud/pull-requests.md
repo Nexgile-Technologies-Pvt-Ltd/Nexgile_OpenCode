@@ -43,7 +43,7 @@ It reads what changed and what is around it, and nothing else. A mistake that it
 
 ## Reading and deciding
 
-**Where:** **Cowork**, **Pull requests**. **What it needs:** people who link their own account under **Account**, **Git accounts**, when they want to approve or merge here.
+**Where:** **Cowork**, **Overviews**, **Pull requests**. **What it needs:** people who link their own account under **Account**, **Git accounts**, when they want to approve or merge here.
 
 - One list holds the open pull requests of all connected repositories. It says which wait for you, which checks are red, and which ones agents opened.
 - The page of a pull request puts its files in the order in which they make sense. Files that need no reading stand at the end. A new commit makes only that unread which it changed.

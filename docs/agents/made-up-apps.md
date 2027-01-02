@@ -865,6 +865,7 @@ It follows these documents, read on 2026-12-28: [developers.intercom.com/docs/re
 | A text that is too long, a choice that is not listed, a new record without a field that it needs | 400 STRING_TOO_LONG, INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST, REQUIRED_FIELD_MISSING | [developer.salesforce.com](https://developer.salesforce.com/docs/platform/api/guide/sforce-api-calls-concepts-core-data-objects.html) |
 | A return without its serial number: a rule of the company for one form of a case | 400 FIELD_CUSTOM_VALIDATION_EXCEPTION | [developer.salesforce.com](https://developer.salesforce.com/docs/platform/api/guide/sforce-api-calls-concepts-core-data-objects.html) |
 | A second contact with the same mail address | 400 with DUPLICATES_DETECTED inside, unless allowSaveOnDuplicate | [developer.salesforce.com](https://developer.salesforce.com/docs/platform/user-interface/references/user-interface) |
+| A record that was deleted or merged into another one, for 15 days | 404 ENTITY_IS_DELETED, and "queryAll" names the one that is left in MasterRecordId | [developer.salesforce.com](https://developer.salesforce.com/docs/atlas.en-us.api.meta/api/sforce_api_calls_merge.htm) |
 | A key against repeats that is used for another request | 422; 409 while the first one runs | [developer.salesforce.com](https://developer.salesforce.com/docs/platform/user-interface/guide/ui-api-features-records-idempotent.html) |
 | A change of a record that somebody has changed since | 412, with If-Unmodified-Since | [developer.salesforce.com](https://developer.salesforce.com/docs/platform/api-rest/guide/intro-rest-conditional-requests.html) |
 | A report that somebody deleted, a filter on a column that the report does not offer, a range of days that is none | 404 NOT_FOUND, 400 BAD_REQUEST | [developer.salesforce.com](https://developer.salesforce.com/docs/atlas.en-us.api_analytics.meta/api_analytics/sforce_analytics_rest_api_error_responses.htm) |
@@ -896,6 +897,8 @@ It follows these documents, read on 2026-12-30: [developer.salesforce.com/docs/p
 | `POST /_dev/salesforce/write` | { "customer": "kim", "text": "It is hot", "subject"?: "My printer", "case"?: "<number or subject>", "files"?: [{ "name", "text" }] }: the customer sends a mail, for a new case or once more for one |
 | `POST /_dev/salesforce/make` | { "kind": "Machine__c", "fields": { "Name": "X-18" } }: an administrator makes a record, without a look at duplicates |
 | `POST /_dev/salesforce/change` | { "record": "<number, or number or subject of a case>", "fields": { "Status": "Closed" } }: a colleague changes a record in Salesforce |
+| `POST /_dev/salesforce/merge` | { "gone": "<number>", "into": "<number>" }: a colleague makes one record out of two contacts, accounts, leads or cases, and the first one goes into the recycle bin |
+| `POST /_dev/salesforce/empty_bin` | {}: an administrator empties the recycle bin, and nobody knows what was in it |
 | `POST /_dev/salesforce/hide` | { "person": "mia", "field": "Case.Priority", "back"?: true }: an administrator takes the right to see this field away from somebody, or gives it back |
 | `POST /_dev/salesforce/turn_off` | { "kind": "ContentNote" \| "AccountContactRelation", "back"?: true }: an administrator turns notes off, or contacts with several companies |
 | `POST /_dev/salesforce/program` | { "person": "victor" }: with its own sign-in, the app works as this person ("Run As" of its client credentials flow). Victor only reads |
@@ -952,6 +955,7 @@ It follows these documents, read on 2026-12-28: [learn.microsoft.com/en-us/power
 | `POST /_dev/dynamics/write` | { "customer": "kim", "text": "It is hot", "subject"?: "My printer", "case"?: "<number or subject>", "queue"?: "Support", "files"?: [{ "name", "text" }] }: the customer sends a mail, for a new case or once more for one |
 | `POST /_dev/dynamics/make` | { "table": "new_machine", "fields": { "new_name": "X-18" } }: an administrator makes a row. A lookup is { "table", "id" } |
 | `POST /_dev/dynamics/change` | { "table"?: "incident", "id"?: "…", "case"?: "<number or subject>", "fields": { "prioritycode": 1 } }: a colleague changes a row in Dynamics |
+| `POST /_dev/dynamics/merge` | { "table"?: "contact", "gone": "<number>", "into": "<number>" }: a colleague makes one row out of two contacts, accounts, leads or cases. The first one is turned off and names the other |
 | `POST /_dev/dynamics/secure` | { "field": "incident.prioritycode", "person"?: "mia" }: an administrator secures a column, or gives this person the right to a secured one ("app" for the program) |
 | `POST /_dev/dynamics/add_field` | { "table": "incident", "name": "new_hall", "label"?: "Hall" }: an administrator adds a column for a text |
 | `POST /_dev/dynamics/role` | { "person": "mia", "writes"?: false, "table"?: "account", "reads"?: "own" }: an administrator gives this person ("app" for the program) a role that only reads, or that reads all, their own or none of the rows of a table |

@@ -35,6 +35,7 @@ import { isWorking, PHASE_WORDS, phaseOf, trackerProblem, TRACKERS_REFRESH_MS, T
 import { TrackerCard, type TrackerAction } from './TrackerCard'
 import { AddTrackersDialog, CommentsDialog, FieldsDialog, RemoveTrackerDialog } from './TrackerDialogs'
 import { WhereTickets } from './WhereTickets'
+import { compareNames } from '../by-name'
 
 interface CardState {
   running?: TrackerAction | null
@@ -43,7 +44,7 @@ interface CardState {
 }
 type Dialog = { kind: 'add'; of?: WorkItemTicketKind } | { kind: 'fields' | 'comments' | 'remove'; tracker: Tracker }
 
-const byName = (a: Tracker, b: Tracker) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
+const byName = (a: Tracker, b: Tracker) => compareNames(a.name, b.name) || a.id.localeCompare(b.id)
 
 /** The list's row of a detailed answer. */
 function summaryOf({ fields: _f, types: _t, statuses: _s, ownFields: _o, comments: _c, runs: _r, ...tracker }: TrackerDetail): Tracker {

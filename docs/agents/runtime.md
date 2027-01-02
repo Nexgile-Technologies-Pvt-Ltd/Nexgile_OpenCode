@@ -658,6 +658,8 @@ docker build -f infra/Dockerfile.agent-runtime -t nexgile/agent-runtime:dev .
 NEXGILE_IMAGE_TESTS=1 NEXGILE_IMAGE_ONLY=agent-runtime bun test ./infra/tests/
 ```
 
+One of its tests turns every new part on in a network without a way out. The program has to become ready there, and a name service that writes down what it is asked for has to hear nothing for 75 seconds.
+
 `docker build -f infra/Dockerfile.agent-runtime --build-arg OFFICE=libreoffice -t nexgile/agent-office:dev .` makes the image `agent-office`, the same with LibreOffice in it, and `infra/tests/agent-office-image.test.ts` gives it real files.
 
 `infra/tests/agent-runtime-compose.test.ts` starts the trial of `infra/agent-runtime/compose.yaml` in the same way. `infra/tests/agent-runtime-chart.test.ts` checks what Helm makes of `infra/agent-runtime/chart`, and with a cluster of [kind](https://kind.sigs.k8s.io) installs it beside a made-up company, kills replicas under load, and takes it away again:

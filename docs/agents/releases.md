@@ -127,12 +127,28 @@ A new version may give an agent another name or leave it out, and somebody may r
 
 The entry goes away by itself when the setting names an agent that is there, or when a release has the agent again. A package of which there has never been an active release is no problem: somebody may write the settings before the first release comes. For a workflow that is gone, see [schedules](schedules.md) and [addresses for events](event-addresses.md).
 
+## A case that waits for months
+
+A case goes on with the release that it began with, whatever is active in the meantime. When it waits for a day, an event, an answer or a yes for a whole year, look after these things. Most of them only hold the case up when nobody does, and it goes on when somebody has:
+
+| What can end or change meanwhile | What to do | Who hears of it |
+| --- | --- | --- |
+| Its workflow | Give it a `deadline` that is longer than the wait: [when it is over](package-format.md), the run ends | |
+| Its release | Nothing. Nobody can delete a release as long as a run of it is open: 409 `in_use` | |
+| The last day of its agents and workflows, which is at most a year away | Somebody gives a later one. Else the case pauses, and goes on when there is one ([identities](identities.md)) | The operators, 14 days before (`identity.ends_soon`) |
+| The people who have to answer | Ask a role and not one person. Whoever gets the role later finds the question in the inbox | The operators by email, when [too few are here](approvals.md) who can answer |
+| The name of a connection | Keep the old name beside the new one in the settings, with the same address, until no run needs it. A new version of the package takes the new name | The operators (`release.lacks`) |
+| The key that encrypts | Keep the old one behind the new one until [`keys renew`](change-secrets.md) says that nothing needs it | |
+| The access key of the program that tells the event, which ends after a year at the latest | Give the program a new one | The operators, 14 days before (`key.ends_soon`) |
+
+Another name of the model needs nothing: the case takes the one that the settings have when its agent works. A test lets four such cases wait for a year and does each of these things in between (`apps/agent-runtime/src/__tests__/a-year.integration.ts`).
+
 ## Its tests
 
 Every release carries the [report of its tests](test-report.md). When somebody activates it, the Runtime works the decision out again from the runs in the report, and refuses the release when they do not allow it, when a file was changed after the tests, when the tests ran with other models than this area has now, when they are older than 90 days, or when the last day of an exception is over. [All reasons](test-report.md#is-this-report-a-proof-here-and-now) have a word and a sentence. Installing asks only that there is a report.
 
 - **Stepping back is easier.** A release that was active in this area before is activated again although its tests are too old by now or its exception has ended. The answer says so in `warnings`, and the event `release.activated` has the words in `tests`. Every other reason holds for it too: with another model it is another agent.
-- **The active release goes on.** When its tests get too old, its exception ends, or somebody gives the area another model, nothing stops. The Runtime looks once an hour, and the list of problems says so once for each reason (`release.tests`). A person takes note of it, and lets the tests run again.
+- **The active release goes on.** When its tests get too old, its exception ends, or somebody gives the area another model, nothing stops. The Runtime looks once an hour, and the list of problems says so once for each reason (`release.tests`). A person lets the tests run again, and the entry goes away by itself ([which do](problems.md)).
 - **The reserve model** answers only for a release whose report has a [passed part with exactly this model](test-report.md#a-reserve-model).
 - An area with `forTests` asks none of this, except for the reserve model.
 
@@ -156,7 +172,7 @@ There are two reasons to do it. One is a report of new tests. The other is a new
 
 Write `state: revoked` to the key, or take it out of the settings, and start the program again. A key of [the page **Studio**](connect-studio.md#the-page-studio) is taken back there, and every running program hears of it within a few seconds. Before any run goes on, it compares every installed release with the keys:
 
-- A release with no trusted key left takes no new runs from this moment, also when it is the active one. The list of problems says so (`release.revoked`) with the number of its open runs, and the record has the event.
+- A release with no trusted key left takes no new runs from this moment, also when it is the active one. The list of problems says so (`release.revoked`) with the number of its open runs, and the record has the event. The entry goes away when the key is trusted again.
 - **Its open runs stop** before their next step, and an operator decides. All operators of the area get an email at once. The program sets one [stop](stops.md) of the release, so there is one decision for all of its runs: take the stop away (`DELETE /stops/<stop>` with a reason) and they go on to their end with the release that they began with, or end them with a stop of the form `end`, `{ "covers": "release", "id": "<release>", "form": "end", "reason": "…" }`. To end only some, cancel these first. What a run has done can be [taken back](gateway.md#taking-an-action-back) meanwhile.
 - **A run that had failed before** is not open, so it asks nobody. When an operator lets its step [try again](console.md#trying-a-failed-step-again), it is an open one again and stops in the same way, unless an operator has let the runs of this release go on since the key was revoked. When the last word was to end them, or the stop ended by itself with the last open run, an operator decides again.
 - With several signatures, one trusted key is enough.

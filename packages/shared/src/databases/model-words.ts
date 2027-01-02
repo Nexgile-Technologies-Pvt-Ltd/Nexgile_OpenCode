@@ -156,6 +156,36 @@ const OF_SEVERAL = /(?<!\p{L})(?:by|per|each|every|(?<!for )which|spread|split|c
 /** Whether a question asks for one number of everything: "what are the open opportunities of our key accounts worth". A line for each region is no answer to it. */
 export const asksForOne = (question: string): boolean => ONE_NUMBER.test(question) && !OF_SEVERAL.test(question)
 
+/** What a question can ask for with a word of its own, and how a query that gives it is written. */
+const WORKED_OUT = [
+  { what: 'median', is: /(?<!\p{L})(?:median\p{L}*|médiane?|median[ao]|mediaan)(?!\p{L})|中央値|중앙값|중간값|中位数|माध्यिका/iu, gives: /\bmedian\s*\(|\bpercentile_cont\b/i },
+  {
+    what: 'so_far', gives: /\bover\s*\(/i,
+    is: /(?<!\p{L})(?:running (?:total|sum)|cumulative(?:ly)?|cumulated|kumulier\p{L}*|kumulativ\p{L}*|aufgelaufen\p{L}*|(?:fort)?laufende[nrs]? (?:summe|gesamt\p{L}*)|cumulée?s?|cumul|acumulad[oa]s?|cumulat[oaie]|progressiv[oaie])(?!\p{L})|累計|累積|누적|累计/iu,
+  },
+  {
+    what: 'average', gives: /\bavg\s*\(|\bmedian\s*\(|\bpercentile_cont\b|\/|average/i,
+    is: /(?<!\p{L})(?:averages?|(?:im )?durchschnitt\p{L}*|im (?:schnitt|mittel)|mittelwert\p{L}*|en moyenne|moyennes?|(?:en )?promedios?|(?:di|in|la) media|(?:em |a )?média|gemiddelde?n?|genomsnitt\p{L}*|średni\p{L}*)(?!\p{L})|平均|평균|औसत/iu,
+  },
+] as const;
+export type WorkedOut = (typeof WORKED_OUT)[number]['what'];
+/** The first of them that a question names and its query does not give: for "the median" an average, for "the running total" the amount of each month. `lines`: what the map says of the numbers in the query. */
+export const notWorkedOut = (question: string, query: string, lines: readonly string[] = []): WorkedOut | null =>
+  WORKED_OUT.find(({ is, gives }) => is.test(question) && ![query, ...lines].some((text) => gives.test(text)))?.what ?? null;
+
+/** Whether a question wants what there is on average. */
+export const asksForAverage = (question: string): boolean => WORKED_OUT[2].is.test(question);
+
+const LONGEST = /(?<!\p{L})(?:oldest|longest|[äa]lteste[nrsm]?|aelteste[nrsm]?|l[äa]ngste[nrsm]?|am l[äa]ngsten|plus (?:ancien(?:ne)?s?|vieu(?:x|x)|vieille|long(?:ue)?s?)|m[áa]s (?:antigu[oa]s?|larg[oa]s?)|pi[ùu] (?:vecchi[oaie]|lung[oaih]+)|mais (?:antig[oa]s?|long[oa]s?)|oudste|langste)(?!\p{L})/iu
+const SHORTEST = /(?<!\p{L})(?:newest|youngest|shortest|neueste[nrsm]?|j[üu]ngste[nrsm]?|k[üu]rzeste[nrsm]?|plus (?:r[ée]cente?s?|courte?s?|jeunes?)|m[áa]s (?:reciente?s?|cort[oa]s?)|pi[ùu] (?:recent[ei]|cort[oaie])|mais (?:recentes?|curt[oa]s?)|nieuwste|jongste|kortste)(?!\p{L})/iu
+const OF_A_SPAN = { min: /\bmin\s*\(\s*(?:days|hours|minutes)_between\s*\(/i, max: /\bmax\s*\(\s*(?:days|hours|minutes)_between\s*\(/i } as const
+/** "How many days old is our oldest invoice?" as the smallest number of days: that is the newest one. What is oldest has the first day, and the most days since. Null: it is the right way round, or both stand there. */
+export function turnedAround(question: string, query: string): 'min' | 'max' | null {
+  const [long, short] = [LONGEST.test(question), SHORTEST.test(question)]
+  const [min, max] = [OF_A_SPAN.min.test(query), OF_A_SPAN.max.test(query)]
+  return long === short || min === max ? null : long && min ? 'min' : short && max ? 'max' : null
+}
+
 const SPLIT_BY = /(?<!\p{L})(?:by|per|for each|je|pro|nach)\s+(?:(?:the|each|every|jede[mnrs]?|de[mnr])\s+)?((?!how(?!\p{L}))\p{L}[\p{L} -]{2,60}?)(?=[,.;:?!]|\s+(?:of|from|for|and|on|im|von|und|am|aus)(?!\p{L})|\s+in\s+(?:\d|the|our|all)|\s+\d|$)/iu
 /** What a question wants a number for each of ("by person in charge"), when nothing in the query is called so. Null: it wants none, or the query has it. Another word for the same is not known here, so this is only asked about. */
 export function splitNotIn(question: string, query: string): string | null {

@@ -129,7 +129,7 @@ export function useDeciding(deciding: GraphDeciding | undefined, at: DecidingAt)
     const key = graphKey(from)
     const isWaiting = decision === 'approve' && entry.state !== 'approved'
     noted([key])
-    setDone({ words: t(isWaiting ? 'studio.map.done.needsMore' : `studio.map.done.${decision}`, { title: nameOf(from) }), key: decision === 'reject' ? null : key })
+    setDone({ words: t(isWaiting ? 'studio.map.done.needsMore' : `studio.map.done.${decision}`, { title: calledOf(key) ?? nameOf(from) }), key: decision === 'reject' ? null : key })
     setGone((before) => new Set([...before, from]))
     if (isWaiting) setLater((before) => [...before.filter((one) => one !== key), key])
     ahead.changed()

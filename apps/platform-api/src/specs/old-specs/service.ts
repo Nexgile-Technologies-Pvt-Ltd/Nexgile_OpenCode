@@ -45,6 +45,7 @@ import { ruleRunsLeft, rulesLeft, type KnownRule, type SortedRules } from './sor
 import { runsLeft, sortFiles, type SortedFile } from './sort.ts'
 import { deletePlanRow, filesNow, insertPlan, listPlans, planOfPlace, readFiles, readPlan, writeFiles, writePlan, type CodePlace, type FileRow, type PlanRow } from './store.ts'
 import { queueWork, sortNow } from './work.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 const L = OLD_SPEC_LIMITS
 const refused = (reason: OldSpecRefusal, message: string, details: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...details } })
@@ -86,7 +87,7 @@ export async function placesOf(tx: OrgTx, projectId: string, userId: string): Pr
     ...sources.map((s): OldSpecPlace => ({ kind: 'source', id: s.id, path: [s.name.slice(0, 400)], organisation: s.organisation, files: s.files })),
   ]
     .filter((p) => p.files > 0)
-    .sort((a, b) => a.kind.localeCompare(b.kind) || Number(a.organisation) - Number(b.organisation) || a.path.join('\n').localeCompare(b.path.join('\n')))
+    .sort((a, b) => a.kind.localeCompare(b.kind) || Number(a.organisation) - Number(b.organisation) || compareNames(a.path.join('\n'), b.path.join('\n')))
     .slice(0, 2_000)
 }
 

@@ -27,6 +27,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { askUntilAnswered } from '@/lib/kept-read'
 import type { AppHost, HostFeatureFlags, HostOrganisation, HostWorkspaceMenu, WorkspaceAccess } from '@/host/types'
 import { mountApp } from '@/mount'
 import { i18n } from '@nexgile/shared/i18n'
@@ -209,10 +210,13 @@ export default function WorkspaceAppPage({ connection, host: givenHost, retryCon
       const creation = props.current.view === 'creation'
       // A personal host handed over by Home already selected its runner workspace.
       if (!host.runnerWorkspaceId || creation || new URLSearchParams(search).has('ws')) {
-        const workspaces = await host.api.getWorkspaces()
+        const { api } = host
+        // A connection that breaks here comes back by itself: the page waits for it, and does not end in an error
+        const sure = <T,>(ask: () => Promise<T>) => askUntilAnswered(ask, { signal, onReconnected: api.onReconnected })
+        const workspaces = await sure(() => api.getWorkspaces())
         if (signal.aborted) return
         const workspaceId = (creation ? pickCreationWorkspace : pickRunnerWorkspace)(workspaces, search)
-        if (workspaceId) await host.api.switchWorkspace(workspaceId)
+        if (workspaceId) await sure(() => api.switchWorkspace(workspaceId))
       }
       await whenWorkspaceActive(signal)
       if (signal.aborted || !appElement.current || entryPath !== currentPath()) return

@@ -163,7 +163,7 @@ function BlockHeading({ id, children, count }: { id: string; children: ReactNode
   return (
     <h2 id={id} className="flex items-center gap-2 text-label-lg font-semibold">
       {children}
-      {count !== undefined && count > 0 && <span className="rounded-full bg-accent/15 px-2 text-label-sm font-medium" data-count="">{count}</span>}
+      {count !== undefined && count > 0 && <span className="rounded-full bg-accent/15 px-2 text-label-sm font-medium" data-count="">{formatNumber(count)}</span>}
     </h2>
   )
 }

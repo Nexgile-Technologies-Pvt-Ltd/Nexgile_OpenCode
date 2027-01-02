@@ -14,13 +14,14 @@ import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { byWords } from './map-feature-words'
 import { KIND_KEYS } from './map-words'
 import { holdsWords } from '../../shell/find-words'
+import { compareNames } from '../by-name'
 
 /** From so many boxes on there is a field to find one. */
 const FIND_FROM = 8
 
 /** The parts in the order of their names, each followed by its pieces, and the pieces that several share. */
 export function boxesToTick(system: DesignMap): Array<{ box: DesignMapBox; isInside: boolean }> {
-  const byName = (a: DesignMapBox, b: DesignMapBox) => a.name.localeCompare(b.name)
+  const byName = (a: DesignMapBox, b: DesignMapBox) => compareNames(a.name, b.name)
   const top = system.boxes.filter((b) => b.parent === null).sort((a, b) => Number(a.level === 'piece') - Number(b.level === 'piece') || byName(a, b))
   return top.flatMap((box) => [{ box, isInside: false }, ...system.boxes.filter((b) => b.parent === box.id).sort(byName).map((piece) => ({ box: piece, isInside: true }))])
 }

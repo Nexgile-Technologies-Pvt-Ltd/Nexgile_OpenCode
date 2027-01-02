@@ -78,8 +78,10 @@ describe('the limits of the commands', () => {
   })
   test('an amount: what a person may type, and what not', () => {
     const problem = (typed: string) => commandFormProblems(form(typed), 25, 'en').budget
-    for (const fine of ['', '   ', '1', '0.01', '25', '2.5', ' 7 ', '５']) expect([fine, problem(fine)]).toEqual([fine, undefined])
-    for (const wrong of ['abc', '1,5', '-1', '1e3', '$5', '0.001', '1.234', 'NaN', '1 000', '٣.٣.٣']) expect([wrong, problem(wrong)?.key]).toEqual([wrong, 'web.settings.git.commands.form.budgetWrong'])
+    for (const fine of ['', '   ', '1', '0.01', '25', '2.5', '2,5', ' 7 ', '５']) expect([fine, problem(fine)]).toEqual([fine, undefined])
+    for (const wrong of ['abc', '-1', '1e3', '$5', '0.001', 'NaN', '٣.٣.٣']) expect([wrong, problem(wrong)?.key]).toEqual([wrong, 'web.settings.git.commands.form.budgetWrong'])
+    // a thousand or a little more than one is asked again, and a thousand is more than one command may cost
+    expect([problem('1.234')?.key, problem('1,500')?.key, problem('1 000')?.key]).toEqual(['common.number.twoWaysWhole', 'common.number.twoWays', 'web.settings.git.commands.form.budgetRange'])
     for (const far of ['0', '0.00', '25.01', '99999999']) expect([far, problem(far)]).toEqual([far, { key: 'web.settings.git.commands.form.budgetRange', values: { min: '$0.01', max: '$25' } }])
   })
   test('somebody else saved meanwhile: theirs, with the own change on top', () => {

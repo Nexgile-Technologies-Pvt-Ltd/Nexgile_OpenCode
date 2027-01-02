@@ -139,7 +139,7 @@ describe('sending', () => {
     expect(msg.html).toContain('&lt;img src=x onerror=alert(1)&gt;')
     expect(msg.html).not.toContain('<img')
     expect(msg.html).toContain(`${w.config.publicUrl}/o/${ctx.orgA.slug}/agents/w/${ws}?route=projects%2Fproject%2Fweb-app`)
-    expect(msg.headers).toEqual({ 'X-Nexgile-Notification': 'thread.needs_you' })
+    expect(msg.headers).toEqual({ 'X-Nexgile-Notification': 'thread.needs_you', 'X-Nexgile-Organisation': ctx.orgA.slug })
     const [row] = await outbox()
     expect(row).toMatchObject({ status: 'sent', attempts: 1, data: null, data_encrypted: null, provider_message_id: 'memory:1', last_error: null })
     expect(msg.idempotencyKey).toBe(row!.id)
@@ -291,6 +291,36 @@ describe("a person's personal space (ADR 0014)", () => {
     const theirs = provider.messages.find((m) => m.html.includes(`/o/${ctx.orgA.slug}/`))!
     expect(theirs.subject).toBe(`${ctx.orgA.name} has used 80% of its monthly runner time`)
     expect(theirs.text).toContain('Your organisation has used 80% of its monthly runner time for this period.')
+  })
+})
+
+describe('whoever works for several organisations', () => {
+  const member = () => ctx.members.A.editor
+  const say = async () => {
+    provider.clear()
+    await thread(await workspace(member()), 'thread.needs_you')
+    expect(await run()).toMatchObject({ sent: 1, failed: 0 })
+    return provider.messages[0]!.from
+  }
+  const several = () => `"${ctx.orgA.name} via Nexgile" <no-reply@nexgile.example>`
+
+  test('reads in the sender which one it is: as a member of both, and as a guest of one. Whoever has one, or one and a space of their own, gets the emails as before', async () => {
+    const [B, userId] = [ctx.orgB.id, member().userId]
+    expect(await say()).toBe(FROM)
+    expect((await w.call(member(), 'POST', '/api/v1/me/personal-space')).status).toBe(200)
+    expect(await say()).toBe(FROM)
+
+    await w.t.admin`insert into memberships (org_id, user_id, role) values (${B}, ${userId}, 'viewer')`
+    expect(await say()).toBe(several())
+    // it ended yesterday, and the clean-up has not been there yet
+    await w.t.admin`update memberships set ends_at = now() - interval '1 day' where org_id = ${B} and user_id = ${userId}`
+    expect(await say()).toBe(FROM)
+    await w.t.admin`delete from memberships where org_id = ${B} and user_id = ${userId}`
+
+    await w.t.admin`insert into org_guests (id, org_id, user_id, email_domain) values (${Bun.randomUUIDv7()}, ${B}, ${userId}, 'guests.test')`
+    expect(await say()).toBe(several())
+    await w.t.admin`delete from org_guests where org_id = ${B} and user_id = ${userId}`
+    expect(await say()).toBe(FROM)
   })
 })
 

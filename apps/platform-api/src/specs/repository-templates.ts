@@ -63,6 +63,7 @@ import { connectRepository, type SpecsChangeActor, type SpecsContext } from './s
 import { workItemsContext } from './work-items/routes.ts'
 import { keyOf } from './work-items/records.ts'
 import { createWorkItem } from './work-items/service.ts'
+import { compareNames, nameOrder } from '../text-search/name-order.ts'
 
 export const REPOSITORY_TEMPLATES_FLAG = 'specs.repository_templates'
 
@@ -137,12 +138,12 @@ export async function repositoryNameRule(tx: OrgTx): Promise<string | null> {
 export async function listTemplates(tx: OrgTx, githubWebUrl: string, who: Who, enabled: boolean): Promise<RepositoryTemplateList> {
   const c = await connectionsOf(tx, githubWebUrl)
   const rows = await tx.named('specs.repository_templates.list')<TemplateRow>`
-    select ${COLUMNS(tx)} from repository_templates where org_id = ${tx.orgId} order by lower(full_name), id`
+    select ${COLUMNS(tx)} from repository_templates where org_id = ${tx.orgId} order by ${nameOrder(tx, tx.fragment`full_name`)}, id`
   const owners: RepositoryOwnerChoice[] = [...c.byId.values()]
     // the token of a single project reaches no other one
     .filter((i) => i.provider === 'github' || i.accountType === 'group')
     .map((i) => ({ installationId: i.id, provider: providerOf(i), host: new URL(webUrlOf(c, i)).host, owner: i.accountLogin }))
-    .sort((a, b) => a.owner.localeCompare(b.owner, 'en'))
+    .sort((a, b) => compareNames(a.owner, b.owner))
   return {
     enabled,
     items: rows.filter((r) => c.byId.has(r.installationId)).map((r) => templateJson(r, c, who)),

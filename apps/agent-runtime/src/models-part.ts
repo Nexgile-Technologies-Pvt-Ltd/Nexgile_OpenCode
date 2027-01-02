@@ -1,9 +1,10 @@
 /** The way to the outside and to the models, with the connections and the keys that the settings name. */
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { clockOutside } from '@nexgile/agent-runtime/clock'
 import type { Clock, ModelClient, Stops } from '@nexgile/agent-runtime/contracts'
 import { NetworkProblem, openNetwork, type Network, type OpenNetwork } from '@nexgile/agent-runtime/http'
-import { askOne, type AzureTokens, connectionsIn, type ConnectionSettings, type CostsBesideRuns, createModelClient, localSecrets, type ModelClientParts, ModelTests, SecretMissing, tellOperators, statesInStore, type KeyPlace, type ModelStates, type SecretSource } from '@nexgile/agent-runtime/models'
+import { askOne, type AzureTokens, connectionsIn, type ConnectionSettings, type CostsBesideRuns, createModelClient, localSecrets, type ModelClientParts, ModelTests, overForOperators, SecretMissing, tellOperators, statesInStore, type KeyPlace, type ModelStates, type ModelVersions, type SecretSource } from '@nexgile/agent-runtime/models'
 import { connectionNotAllowed, type HeldRules, nameNotAllowed, notAllowed } from '@nexgile/agent-runtime/organization-rules'
 import { createPictureModels, type PictureModels } from '@nexgile/agent-runtime/pictures'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
@@ -69,6 +70,8 @@ export interface ModelsBase {
   whyNot: NonNullable<ModelClientParts['whyNot']>
   /** What the rules say about classes such as PROTECTED (GRD-3). */
   classes: NonNullable<ModelClientParts['classes']>
+  /** Which model answers behind each name. */
+  versions: ModelVersions
   clock: Clock
   /** For the signatures that a vendor checks. */
   machineClock: Clock
@@ -115,13 +118,14 @@ function ofEveryCall({ settings, areaSettings, secrets, network, azure, store, s
     classes,
     stops,
     tell: tellOperators({ store, clock }),
-    clock: machineClock,
+    isOver: overForOperators({ store }),
+    clock: clockOutside(machineClock),
     staysAtItsAddress: isOfArea(settings),
   } satisfies Partial<ModelClientParts>
 }
 
 export async function createModels(base: ModelsBase): Promise<ModelClient> {
-  const { settings, areaSettings, secrets, releases, log } = base
+  const { settings, areaSettings, secrets, releases, versions, log } = base
   await warnOfMissing(settings, secrets, log)
   return createModelClient({
     ...ofEveryCall(base),
@@ -129,6 +133,7 @@ export async function createModels(base: ModelsBase): Promise<ModelClient> {
     reserveTested: (question) => releases.reserveTested(question),
     levelsTested: (question) => releases.levelsTested(question),
     states: statesOf(base),
+    versions,
     hasNewWays: (area) => hasFeature(settings, area, 'models'),
     measures: (area) => hasFeature(settings, area, 'models'),
   })
@@ -146,12 +151,14 @@ interface HowToAsk {
   unsaved?: { name: string; connection: ConnectionSettings; secrets: SecretSource }
 }
 /** Asks one model of an area alone, for a test of it. */
-export const asksOneModel = ({ settings, areaSettings, secrets, network, azure, store, stops, whyNot, clock, machineClock, beside }: OfOneModel) => ({ fetch = network.fetch, hears, unsaved }: HowToAsk = {}): ReturnType<typeof askOne> => {
+export const asksOneModel = ({ settings, areaSettings, secrets, network, azure, store, stops, whyNot, versions, clock, machineClock, beside }: OfOneModel) => ({ fetch = network.fetch, hears, unsaved }: HowToAsk = {}): ReturnType<typeof askOne> => {
   const ask = askOne({
     connectionsOf: (area) => (unsaved ? { [unsaved.name]: unsaved.connection } : areaSettings.of(area, 'modelConnections')), secrets: unsaved?.secrets ?? secrets, network: { ...network, fetch }, azure, stops, whyNot,
     // whoever tries what is not saved sees at once what is wrong with it
-    tell: unsaved ? () => Promise.resolve() : tellOperators({ store, clock }), clock: machineClock,
+    tell: unsaved ? () => Promise.resolve() : tellOperators({ store, clock }), ...(!unsaved && { isOver: overForOperators({ store }) }), clock: machineClock,
     hasNewWays: (area) => hasFeature(settings, area, 'models'), staysAtItsAddress: isOfArea(settings), ...(hears && { hears }),
+    // the name of one that is not saved yet can be the name of another one
+    ...(!unsaved && { versions }),
   })
   return (areaId, ...which) => {
     const one = ask(areaId, ...which)

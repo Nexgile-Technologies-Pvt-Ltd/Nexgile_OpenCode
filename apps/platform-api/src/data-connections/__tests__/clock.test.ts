@@ -52,6 +52,8 @@ describe('what a chat reads', () => {
     // ACR-5
     expect(plain(answerInChat('t', card({ ownRows: true }), 'UTC'))).toContain('\n\nOnly the rows that you may see.\n\nCounted in two ways')
     expect([card(), card({ ownRows: true })].map((one) => payloadOf(one).ownRows)).toEqual([undefined, true])
+    const days = card({ kind: 'rows', value: null, points: { of: 'weekday', labels: ['1', '7'], series: [{ name: '', values: ['3', '4'] }], isCut: false } })
+    expect([payloadOf(days).rows.map(({ label }) => label), plain(answerInChat('t', days, 'UTC'))]).toEqual([['Monday', 'Sunday'], expect.stringContaining('Monday: ')])
     expect(plain(answerInChat('t', card({ value: '12.5', unit: 'EUR', change: null, period: null, check: { state: 'differs', statement: null, value: '13', how: null, because: null } }), 'UTC'))).toContain('**€12.50**\n\nasked 4 Jan 2027, 07:00 (UTC)\n\nCounted in two ways that differ: the second one gives €13.')
     // with the name of the other system, when it was counted there (#2461)
     const elsewhere = (state: 'same' | 'differs', value: string) => plain(answerInChat('t', card({ check: { state, statement: null, value, how: null, because: null, sources: ['CRM', 'Support'] } }), 'UTC'))

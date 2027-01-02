@@ -61,7 +61,7 @@ refusals:
     INSUFFICIENT_ACCESS_ON_CROSS_REFERENCE_ENTITY: not_allowed
     NOT_FOUND: not_found
     ENTITY_IS_DELETED: not_found
-    UNABLE_TO_LOCK_ROW: too_many_calls
+    UNABLE_TO_LOCK_ROW: in_use
     SERVER_UNAVAILABLE: too_many_calls
   # one code for two limits: that of a day, and that of long requests at the same time
   unless:
@@ -81,6 +81,12 @@ refusals:
 fields_of:
   docs: https://developer.salesforce.com/docs/platform/api-rest/guide/resources-sobject-describe.html
   right: api
+
+# the one that was given up lies in the recycle bin for 15 days, and names the one that is left
+merged:
+  docs: https://developer.salesforce.com/docs/atlas.en-us.api.meta/api/sforce_api_calls_merge.htm
+  code: merged-into
+  fields: { record: any, contact: any, company: any, lead: any, case: any, customer: any, person: any, people: any, to: any, about: any }
 
 # the headings under which the pages list the actions
 parts:
@@ -3947,3 +3953,27 @@ starts:
     fields: *from_record
     circle: { of: [{ record: record }] }
     ask: { every: 5m, prepare: record-changed, open_end: true, id: "{record}/{changedAt}", time: changedAt, request: *ask, answer: { list: records, next: { link: nextRecordsUrl } } }
+
+  records-merged:
+    version: "1"
+    part: records
+    title: { en: "Two records were made one", de: "Zwei Datensätze wurden zu einem" }
+    about:
+      en: "Somebody has put two records of the same customer together. The number of one of them is gone, and what you keep under it somewhere else belongs to the one that is left."
+      de: "Jemand hat zwei Datensätze desselben Kunden zusammengeführt. Die Nummer des einen gibt es nicht mehr, und was du anderswo unter ihr aufbewahrst, gehört zu dem, der geblieben ist."
+    words:
+      en: [duplicates merged, two contacts merged, customer was there twice, accounts put together]
+      de: [Dubletten zusammengeführt, doppelter Kunde bereinigt, zwei Kontakte zusammengelegt, Konten vereint]
+    docs: https://developer.salesforce.com/docs/atlas.en-us.api.meta/api/sforce_api_calls_merge.htm
+    right: api
+    input: { type: object, properties: { object: { type: string, title: "Kind of record", enum: [Account, Contact, Lead, Case] } }, required: [object] }
+    output:
+      type: object
+      properties:
+        object: { type: string, title: "Kind of record" }
+        gone: { type: string, title: "Number of the record that is gone" }
+        record: { type: string, title: "Number of the record that is left" }
+        name: { type: string, title: "Name of the record that is left", nullable: true }
+        mergedAt: { type: string, format: date-time, title: "Put together at" }
+      required: [object, gone, record, mergedAt]
+    ask: { every: 5m, id: "{gone}/{record}", time: mergedAt, code: records-merged, answer: { list: merges } }

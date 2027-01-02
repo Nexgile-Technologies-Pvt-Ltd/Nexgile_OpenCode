@@ -93,6 +93,29 @@ for (const engine of ['chromium', 'firefox', 'webkit'] as const) {
       }
     }, 60_000)
 
+    test('a form that the browser looks at first says it in the same words, and another fault of it stays with the browser', async () => {
+      await withForm(async (page) => {
+        await page.evaluate(() => { (document.getElementById('form') as HTMLFormElement).noValidate = false; (document.getElementById('day') as HTMLInputElement).min = '2000-01-01' })
+        await type(page, 'day', '02312027')
+        await page.click('#save')
+        await settled(page)
+        expect(await now(page, 'day')).toMatchObject({ wrong: 'true', words: ['Not whole: day.'], at: 'day' })
+        // the year 27 lies before the first day that the form takes
+        await page.evaluate(() => { (document.getElementById('day') as HTMLInputElement).value = '0027-02-03' })
+        await page.click('#save')
+        await settled(page)
+        expect(await now(page, 'day')).toMatchObject({ wrong: 'true', words: ['Not whole: day.'], at: 'day' })
+        await page.fill('#day', '1999-02-03')
+        await page.click('#save')
+        await settled(page)
+        expect(await now(page, 'day')).toMatchObject({ wrong: null, words: [] })
+        expect(await sent(page)).toEqual([])
+        await page.fill('#day', '2027-02-28')
+        await page.click('#save')
+        expect(await sent(page)).toHaveLength(1)
+      })
+    }, 60_000)
+
     test('the sentence goes once the day is whole, and the form is sent with it', async () => {
       await withForm(async (page) => {
         await type(page, 'day', '02312027')
@@ -162,6 +185,28 @@ for (const engine of ['chromium', 'firefox', 'webkit'] as const) {
       })
     }, 60_000)
 
+    test('a field that was folded away after somebody typed in it is unfolded', async () => {
+      await withForm(async (page) => {
+        await page.evaluate(() => {
+          const line = document.getElementById('day')!.parentElement!
+          line.insertAdjacentHTML('beforebegin', '<details id="fold" open><summary id="summary">When</summary></details>')
+          document.getElementById('fold')!.append(line)
+        })
+        await type(page, 'day', '02312027')
+        await page.click('#summary')
+        expect(await page.evaluate(() => (document.getElementById('fold') as HTMLDetailsElement).open)).toBe(false)
+        await page.click('#save')
+        await settled(page)
+        expect(await now(page, 'day')).toMatchObject({ wrong: 'true', words: ['Not whole: day.'], at: 'day' })
+        expect(await page.locator('.said').isVisible()).toBe(true)
+        expect(await sent(page)).toEqual([])
+        // what the page hides together with its fold holds nothing up
+        await page.evaluate(() => { const fold = document.getElementById('fold') as HTMLDetailsElement; fold.open = false; fold.hidden = true })
+        await page.click('#save')
+        expect(await sent(page)).toHaveLength(1)
+      })
+    }, 60_000)
+
     test('the mark of the form itself stays, and the sentence goes with its field', async () => {
       await withForm(async (page) => {
         await type(page, 'day', '02312027')
@@ -175,6 +220,46 @@ for (const engine of ['chromium', 'firefox', 'webkit'] as const) {
         await page.evaluate(() => document.getElementById('day')!.remove())
         await settled(page)
         expect(await page.locator('.said').count()).toBe(0)
+      })
+    }, 60_000)
+
+    test('what the form says of the empty text it was given is not said beside it, and comes back once the field is empty', async () => {
+      await withForm(async (page) => {
+        // as React does: the words come and go with the text, and the attributes are written only when they change
+        await page.evaluate(() => {
+          const field = document.getElementById('day') as HTMLInputElement
+          const draw = () => {
+            const isWrong = field.value === ''
+            document.getElementById('day-error')?.remove()
+            if (isWrong) document.getElementById('hint')!.insertAdjacentHTML('afterend', '<p id="day-error">Choose a day.</p>')
+            if (field.dataset.wrong === String(isWrong)) return
+            field.dataset.wrong = String(isWrong)
+            field.setAttribute('aria-describedby', isWrong ? 'hint day-error' : 'hint')
+            if (isWrong) field.setAttribute('aria-invalid', 'true')
+            else field.removeAttribute('aria-invalid')
+          }
+          field.addEventListener('input', draw)
+          field.addEventListener('blur', draw)
+        })
+        const seen = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('p:not([data-fault-said])')].filter((one) => one.checkVisibility()).map((one) => one.textContent))
+        await type(page, 'day', '02312027')
+        await page.click('#save')
+        await settled(page)
+        expect(await seen()).toEqual(['Not whole: day.', 'Any day.'])
+        expect((await now(page, 'day')).by).toMatch(/^hint half-date-\d+-fault$/)
+        await type(page, 'day', '02282027')
+        await settled(page)
+        expect(await seen()).toEqual(['Any day.'])
+        expect(await now(page, 'day')).toMatchObject({ wrong: null, by: 'hint' })
+
+        await type(page, 'day', '02312027')
+        await page.click('#save')
+        await settled(page)
+        expect(await seen()).toEqual(['Not whole: day.', 'Any day.'])
+        await page.fill('#day', '')
+        await settled(page)
+        expect(await seen()).toEqual(['Any day.', 'Choose a day.'])
+        expect(await now(page, 'day')).toMatchObject({ wrong: 'true', by: 'hint day-error' })
       })
     }, 60_000)
 

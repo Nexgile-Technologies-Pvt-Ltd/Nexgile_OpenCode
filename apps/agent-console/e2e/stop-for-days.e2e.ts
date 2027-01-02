@@ -8,6 +8,7 @@ import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { type AtStop, atStop, LETTERS } from './support/stopped.ts'
+import { atWork } from './support/work.ts'
 
 const main = (page: Page) => page.getByRole('main')
 const dialog = (page: Page) => page.getByRole('dialog')
@@ -97,4 +98,62 @@ test('a case that cannot go on with the version of today stands on the page of t
   await expect.poll(d.answers).toEqual(expect.arrayContaining(['wrong: Letter 1', 'wrong: Letter 2']))
   await page.goto(`${bench.address}/areas/rasp/agents`)
   await expect(main(page).locator('[data-over]')).toHaveCount(0)
+})
+
+test('whoever writes to a stopped agent, or opens a form whose work is stopped, hears it before they write', async ({ bench, context, browser }) => {
+  const { page } = await atWork(bench, context, { area: 'desk-adze', withForms: true })
+  const olga = await browser.newContext()
+  await bench.signInAs(olga, 'Olga Operator', { 'desk-adze': ['operator'] })
+  const stops = `${bench.address}/api/v1/areas/desk-adze/stops`
+  const send = async (method: string, path: string, data: object): Promise<any> => {
+    const answer = await olga.request.fetch(`${stops}${path}`, { method, headers: { origin: new URL(bench.address).origin }, data })
+    expect(answer.ok(), await answer.text()).toBe(true)
+    return answer.status() === 204 ? null : answer.json()
+  }
+  const { stop } = await send('POST', '', { covers: 'area', form: 'pause', reason: 'It names a wrong discount.' })
+
+  await page.goto(`${bench.address}/work/desk-adze/chat`)
+  await expect(main(page)).toContainText('This agent is stopped for now. You can write to it all the same: the answer comes when it goes on.')
+  // why, is for those who look after it
+  await expect(main(page)).not.toContainText('wrong discount')
+  await expectAccessible(page)
+  await fits(page)
+  await page.getByRole('textbox', { name: /^Write to/ }).fill('What are the rules?')
+  await page.getByRole('textbox', { name: /^Write to/ }).press('Enter')
+  // said once: at the answer that waits
+  await expect(main(page)).toContainText('This agent is stopped for now. The answer comes when it goes on.')
+  await expect(main(page)).not.toContainText('You can write to it all the same')
+  const talk = page.url()
+
+  // somebody says until when
+  await send('PUT', `/${stop.stopId}/until`, { until: new Date(Date.now() + 2 * 3_600_000).toISOString(), reason: 'The repair is nearly there.' })
+  await page.goto(`${bench.address}/work/desk-adze/forms`)
+  await main(page).getByRole('listitem').getByRole('link').first().click()
+  await expect(main(page)).toContainText(/The work on this is stopped until [^{}]*\d+:\d\d[^{}]*\. You can send it all the same: it waits, and goes on by itself after that\./)
+  await expect(main(page)).not.toContainText('The work begins as soon as')
+  await expectAccessible(page)
+  await fits(page)
+
+  // the repaired version is there. No case waits, only the conversation: so the operator is asked with which version that goes on
+  await bench.tell('helpDeskRepaired', { area: 'desk-adze' })
+  const agents = await olga.newPage()
+  await agents.goto(`${bench.address}/areas/desk-adze/agents`)
+  await main(agents).getByRole('button', { name: /^Let it go on/ }).click()
+  await expect(dialog(agents)).toContainText('1 open conversation began with an older version.')
+  await expect(dialog(agents).getByRole('radio', { name: /^With version \S+, which new cases take/ })).toBeChecked()
+  await expectAccessible(agents)
+  await fits(agents)
+  await dialog(agents).getByRole('textbox', { name: 'Why may it go on?' }).fill('It is repaired.')
+  await dialog(agents).getByRole('button', { name: 'Take the stop away' }).click()
+  await expect(dialog(agents)).toHaveCount(0)
+
+  // the person does not ask again, and sees one answer, from that version
+  await page.goto(talk)
+  await expect(main(page)).toContainText('Within 30 days.')
+  await expect(main(page)).toContainText(/From here on, version \S+ of this agent answers\./)
+  await expect(main(page).getByText('Within 30 days.')).toHaveCount(1)
+  // the title and the message, and not a second one
+  await expect(main(page).getByText('What are the rules?', { exact: true })).toHaveCount(2)
+  await expect(main(page)).not.toContainText('stopped')
+  await olga.close()
 })

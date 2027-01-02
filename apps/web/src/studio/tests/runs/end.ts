@@ -75,7 +75,7 @@ export function draftOf(end: EndOfRun, choices: Choices | undefined): Draft {
     result: end.result !== undefined ? `result:${end.result}` : `state:${end.state ?? 'done'}`,
     actions: (end.actions ?? []).filter(({ times }) => times > 0).map(({ action, times, with: given = {} }) => {
       const { fields } = actionOf(choices, action)
-      return { action, times: String(times), typed: Object.fromEntries(placesIn(given as Fields).map(([place, value]) => [place, asTyped(value, fields.find(({ id }) => id === place)?.type)])) }
+      return { action, times: String(times), typed: Object.fromEntries(placesIn(given as Fields).map(([place, value]) => [place, asTyped(value, (fields.find(({ id }) => id === place) ?? unknownField(place, value)).type)])) }
     }),
     text: end.text ?? '',
   }
@@ -100,7 +100,7 @@ function valueAt(field: Field, { action, typed }: DraftAction, came: EndOfRun): 
     const was = one.action === action ? new Map(placesIn(one.with ?? {})).get(field.id) : undefined
     if (was !== undefined && asTyped(was, field.type) === text) return was
   }
-  return field.type === 'number' ? (/^-?\d+(?:\.\d+)?$/.test(text.trim()) ? Number(text) : undefined) : typedValue(field, text)
+  return typedValue(field, text)
 }
 /** What the test expects. An empty field is not compared. */
 export function endOfDraft({ result, actions, text }: Draft, choices: Choices | undefined, came: EndOfRun): EndOfRun {

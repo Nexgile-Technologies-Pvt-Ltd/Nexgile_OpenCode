@@ -68,6 +68,8 @@ const Entry = z.object({
   hasSaidYes: z.boolean(),
   /** Of what goes out later: when, and the list is in the order of this time. */
   goesAt: Time.nullable(),
+  /** Something of it is far above the ones before. What, the approval itself says. */
+  isFarAbove: z.boolean(),
   run: Id,
   ...RunNames,
   isTest: z.boolean(),
@@ -237,7 +239,7 @@ export const inboxRoutes = [
       if (view.values !== 'shown') throw new HttpError('forbidden', 'You do not see the values of this approval.')
       const picture = await changePicture(runtime, area, view, query.name, request.signal)
       if (picture === null) throw nothing()
-      return new Response(picture.bytes as Uint8Array<ArrayBuffer>, { headers: { 'content-type': picture.type, 'cache-control': 'private, max-age=86400, immutable', 'content-security-policy': "default-src 'none'; sandbox", 'x-content-type-options': 'nosniff' } })
+      return new Response(picture.bytes as Uint8Array<ArrayBuffer>, { headers: { 'content-type': picture.type, 'content-security-policy': "default-src 'none'; sandbox", 'x-content-type-options': 'nosniff' } })
     },
   }),
   route({
@@ -467,6 +469,6 @@ async function unknownOf(ctx: Context, id: string): Promise<UnknownView> {
   return view
 }
 
-const entryView = ({ kind, id, title, effect, amount, currency, role, standInAsked, askedAt, until, isOwn, hasSaidYes, goesAt, runId }: InboxEntry) => ({
-  kind, id, title, effect, amount: amount === null ? null : { value: amount, currency: currency ?? '' }, role, standInAsked, askedAt, until, isOwn, hasSaidYes, goesAt, run: runId,
+const entryView = ({ kind, id, title, effect, amount, currency, role, standInAsked, askedAt, until, isOwn, hasSaidYes, goesAt, isFarAbove, runId }: InboxEntry) => ({
+  kind, id, title, effect, amount: amount === null ? null : { value: amount, currency: currency ?? '' }, role, standInAsked, askedAt, until, isOwn, hasSaidYes, goesAt, isFarAbove, run: runId,
 })

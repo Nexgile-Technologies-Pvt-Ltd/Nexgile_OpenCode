@@ -14,7 +14,7 @@ import { TextWithSigns } from '@nexgile/ui/hidden-sign'
 import type { MapAnswer, OwnMapAsked, OwnMapCall, OwnMapProblem, OwnMapStep } from '@nexgile/shared/cloud/company-map'
 import { pointInWords } from '@nexgile/shared/databases/point-words'
 import { SignIn } from '@/components/chat-to-cloud/parts'
-import { cannotWords, exampleLabel, exampleQuestion, numberWords, problemWords, refusedWords, stepWords } from '@/components/company-map/asked-words'
+import { cannotWords, exampleLabel, exampleQuestion, problemWords, refusedWords, saidOf, stepWords } from '@/components/company-map/asked-words'
 import { noAnswerWords } from '@/components/databases/no-answer-words'
 import { Button } from '@/components/ui/button'
 
@@ -93,7 +93,6 @@ export function AskedView({ box, now, onAsk, onAgain, onRule, onStopped }: {
   const asked = now.state === 'over' ? now.asked : null
   const question = asked?.question ?? (now.state === 'asking' ? now.question : null)
   const answer = asked && 'answer' in asked.end ? asked.end.answer : null
-  const number = answer?.card ? numberWords(answer.card, i18n.resolvedLanguage ?? i18n.language) : null
   return (
     <div ref={box} tabIndex={-1} role="group" aria-labelledby={name} className="flex min-w-0 flex-col gap-2 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-accent" data-asked={now.id} data-asked-state={answer ? answer.result : asked ? Object.keys(asked.end)[0] : now.state}>
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
@@ -109,7 +108,7 @@ export function AskedView({ box, now, onAsk, onAgain, onRule, onStopped }: {
       {asked && 'refused' in asked.end && <Refused words={refusedWords(asked.end.refused)} onAgain={onAgain} />}
       {asked && 'problem' in asked.end && <Problem problem={asked.end.problem} onAgain={onAgain} onAnew={asked.question === null ? null : () => onAsk(asked.question!, null)} />}
       {asked && answer && <Answer answer={answer} asked={asked} onAsk={onAsk} onAgain={onAgain} />}
-      <p role="status" className="sr-only" data-asked-said="">{now.state !== 'over' || !now.isNew || !answer ? null : number !== null ? t('companyMap.ask.said.number', { number }) : t(answer.card ? 'companyMap.ask.said.rows' : 'companyMap.ask.said.none')}</p>
+      <p role="status" className="sr-only" data-asked-said="">{now.state === 'over' && now.isNew && answer ? saidOf(answer, t, i18n.resolvedLanguage ?? i18n.language) : null}</p>
     </div>
   )
 }

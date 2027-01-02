@@ -109,6 +109,7 @@ describe('the words', () => {
       [{ kind: 'rule_found', from: 'high', atLeast: 1, withinMinutes: 60 }, { about: { ...REFUNDS, what: 'text', rule: 'no-advice' }, found: { name: 'No advice on law', severity: 'high', runs: 2, notLetIn: 1 } }, 'The rule "No advice on law" (high) found something in 2 runs of the agent "clerk" of "refunds", and in a text that was not let in'],
       [{ kind: 'connection_away' }, { about: { connection: 'orders' }, found: { refused: false } }, 'The connection "orders" does not answer'],
       [{ kind: 'connection_away' }, { about: { connection: 'orders' }, found: { refused: true } }, 'The connection "orders" does not take our sign-in'],
+      [{ kind: 'model_changed' }, { about: { connection: 'main', model: 'large', version: 'large-2026-11-20' }, found: { before: 'large-2026-08-01' } }, 'Another model answers behind the name "large" of the connection "main": "large-2026-11-20", and "large-2026-08-01" before'],
       [{ kind: 'approval_waits' }, { about: { role: 'finance-lead' }, found: { waiting: 3, oldest: '2026-11-29T09:00:00Z' } }, '3 approvals for "finance-lead" wait, the first one for 2 days 3 hours'],
       [{ kind: 'schedule_late' }, { about: { schedule: 'nightly' }, found: { due: NOW.toISOString() } }, 'The schedule "nightly" did not start its run'],
       [{ kind: 'queue_long', runs: 100 }, { about: {}, found: { runs: 140 } }, '140 runs wait for their turn'],

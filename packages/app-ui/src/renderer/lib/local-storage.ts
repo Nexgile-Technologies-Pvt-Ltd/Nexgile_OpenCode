@@ -3,6 +3,8 @@
  * Provides type-safe access with consistent key prefixing.
  */
 
+import { peekAppHost } from '../host'
+
 const PREFIX = 'craft-'
 
 /**
@@ -103,12 +105,22 @@ export function sessionSelectionKey(workspaceId: string, scope?: string): string
 }
 
 /**
- * Build the full prefixed key.
+ * The name under which something of this workspace is kept: a path, or an id of the engine's. On a computer it is enough, because each
+ * file is there once. In the cloud every workspace has the same paths (`/workspace/…/README.md`), and a person may work for several
+ * organisations: the host's scope comes before it, with the organisation's id, so that it goes with the organisation too.
+ */
+export function placed(name: string): string {
+  const scope = peekAppHost()?.workspaceMenu?.sessionScope
+  return scope && !name.startsWith(`${scope}/`) ? `${scope}/${name}` : name
+}
+
+/**
+ * Build the full prefixed key. What has a suffix is of one workspace or chat; only the widths of panels are the same in all.
  * Supports dynamic suffixes like 'panel-layout:chat' or 'tabs-workspace123'
  */
 function buildKey(key: string, suffix?: string): string {
   const base = `${PREFIX}${key}`
-  return suffix ? `${base}:${suffix}` : base
+  return suffix ? `${base}:${key === KEYS.panelLayout ? suffix : placed(suffix)}` : base
 }
 
 /**

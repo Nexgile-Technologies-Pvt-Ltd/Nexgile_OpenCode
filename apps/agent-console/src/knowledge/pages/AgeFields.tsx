@@ -4,7 +4,7 @@ import { useTexts } from '../../state/console.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { visible } from '../../ui/outside.ts'
 import { Field } from '../../ui/PageField.tsx'
-import { atPlace, type Days, DAYS, halfText, isOwnAge, isSameName, PLACES, placeOf, withoutDay, type WrittenAge, type WrongAge, wrongAge } from '../age.ts'
+import { ageOf, atPlace, type Days, DAYS, halfText, isOwnAge, isSameName, PLACES, placeOf, withoutDay, type WrittenAge, type WrongAge, wrongAge } from '../age.ts'
 import { LONGEST_NAME } from '../fields.ts'
 
 interface AgeFieldsProps {
@@ -29,7 +29,8 @@ export function AgeFields({ written, wrong, days, more, named, asIs, onChange }:
   const [isOwn, setOwn] = useState(false)
   const place = placeOf(written)
   const isGood = wrongAge(written) === undefined
-  const [after, never] = asIs === undefined && written.counts && wrongAge({ ...written, day: 'changed' }) === undefined ? halfText(texts, { days: Number(written.days), floor: Number(written.floor.replace(',', '.')) }) : ['', '']
+  const ofNumbers = wrongAge({ ...written, day: 'changed' }) === undefined ? ageOf(written) : null
+  const [after, never] = asIs === undefined && ofNumbers ? halfText(texts, ofNumbers) : ['', '']
   const said = asIs ?? (!written.counts ? t('bases.age.not.more') : `${after} ${never}`)
   const showsOwn = isOwn || isOwnAge(written) || wrong?.at === 'days' || wrong?.at === 'floor'
   return (

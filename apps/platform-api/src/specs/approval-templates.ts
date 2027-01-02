@@ -25,6 +25,7 @@ import { eventActor, recordSpecsEvent } from './activity.ts'
 import { basePolicyOf, everyRuleOf, namedInPolicy, patchedPolicy, policyOf, requireOrgMembers, requireReadableStepNames, requireSignatureFlag, requireStepsFlag, stepRulesOf, withoutPerson } from './approval-policy.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from './http.ts'
 import type { SpecsChangeActor, SpecsContext } from './store.ts'
+import { nameOrder } from '../text-search/name-order.ts'
 
 interface TemplateRow {
   id: string
@@ -57,7 +58,7 @@ const templateJson = (r: TemplateRow): ApprovalTemplate => ({
 /** The organisation's templates, by name. */
 export async function listApprovalTemplates(tx: OrgTx): Promise<ApprovalTemplate[]> {
   const rows = await tx.named('specs.approval_templates.list')<TemplateRow>`
-    select ${COLUMNS(tx)} from approval_policy_templates t where t.org_id = ${tx.orgId} order by lower(t.name), t.id limit ${APPROVAL_TEMPLATE_LIMITS.perOrg}`
+    select ${COLUMNS(tx)} from approval_policy_templates t where t.org_id = ${tx.orgId} order by ${nameOrder(tx, tx.fragment`t.name`)}, t.id limit ${APPROVAL_TEMPLATE_LIMITS.perOrg}`
   return rows.map(templateJson)
 }
 

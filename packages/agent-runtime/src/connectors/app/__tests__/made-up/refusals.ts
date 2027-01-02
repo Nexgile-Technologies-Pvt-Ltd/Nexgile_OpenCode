@@ -14,7 +14,7 @@ export interface Refusal {
   headers?: Record<string, string>
   body: Json
   /** What a change that is answered like this ends with. `still_running`: nobody knows yet, so it is looked for later. */
-  means: 'sign_in_needed' | 'not_allowed' | 'not_found' | 'version_changed' | 'too_many_calls' | 'server_refused' | 'day_used_up' | 'still_running'
+  means: 'sign_in_needed' | 'not_allowed' | 'not_found' | 'version_changed' | 'too_many_calls' | 'server_refused' | 'day_used_up' | 'still_running' | 'in_use'
   /** What a question ends with, when that is something else. */
   read?: 'not_found' | 'bad_input'
   /** The action whose "says_no" finds the refusal, where a part of the system says it inside of an answer that is good. */
@@ -79,9 +79,9 @@ const BOX: readonly Line[] = [
   ['access_denied_insufficient_permissions', 'not_allowed', 403, 'Access denied – insufficient permission'], ['insufficient_scope', 'not_allowed', 403, 'The request requires higher privileges than provided by the access token.'], ['forbidden', 'not_allowed', 403],
   ['not_found', 'not_found', 404], ['trashed', 'not_found', 404, 'Item is trashed'], ['not_trashed', 'not_found', 404, 'Item is not trashed'], ['method_not_allowed', 'not_found', 405, 'Method Not Allowed'],
   ['precondition_failed', 'version_changed', 412, 'The resource has been modified. Retrieve the resource again and retry'], ['sync_state_precondition_failed', 'version_changed', 412, 'The resource has been modified. Retrieve the resource again and retry'],
-  ['rate_limit_exceeded', 'too_many_calls', 429, 'Request rate limit exceeded, try again later.'], ['operation_blocked_temporary', 'too_many_calls', 409, 'The operation is blocked by another ongoing operation'],
+  ['rate_limit_exceeded', 'too_many_calls', 429, 'Request rate limit exceeded, try again later.'], ['operation_blocked_temporary', 'in_use', 409, 'The operation is blocked by another ongoing operation'],
   ['name_temporarily_reserved', 'still_running', 409, 'The item name is reserved by another processing item. Wait 60 seconds and then retry the request'],
-  ['access_denied_item_locked', 'server_refused', 403, 'Access denied – item locked'], ['file_size_limit_exceeded', 'server_refused', 403, "File size exceeds the folder owner's file size limit"],
+  ['access_denied_item_locked', 'in_use', 403, 'Access denied – item locked'], ['file_size_limit_exceeded', 'server_refused', 403, "File size exceeds the folder owner's file size limit"],
   ['storage_limit_exceeded', 'server_refused', 403, 'Account storage limit reached'], ['forbidden_by_policy', 'server_refused', 403, 'Access denied – Blocked by Shield Access Policy'],
   ['folder_not_empty', 'server_refused', 400, 'Cannot delete – folder not empty'], ['user_already_collaborator', 'server_refused', 400, 'User is already a collaborator'],
 ]
@@ -93,7 +93,7 @@ const DROPBOX: ReadonlyArray<[code: string, means: Means, status: number, summar
   ['not_found', 'not_found', 409, 'path/not_found/..'], ['invalid_file', 'not_found', 409, 'access_error/invalid_file/.'], ['invalid_id', 'not_found', 409, 'access_error/invalid_id/..'],
   ['too_many_requests', 'too_many_calls', 429, 'too_many_requests/..'], ['too_many_write_operations', 'too_many_calls', 429, 'too_many_write_operations/..'],
   ['conflict', 'server_refused', 409, 'path/conflict/file/..'], ['insufficient_space', 'server_refused', 409, 'path/insufficient_space/...'], ['disallowed_name', 'server_refused', 409, 'path/disallowed_name/..'],
-  ['malformed_path', 'server_refused', 409, 'path/malformed_path/..'], ['team_folder', 'server_refused', 409, 'path_write/team_folder/..'], ['locked', 'server_refused', 409, 'path/locked/.'],
+  ['malformed_path', 'server_refused', 409, 'path/malformed_path/..'], ['team_folder', 'server_refused', 409, 'path_write/team_folder/..'], ['locked', 'in_use', 409, 'path/locked/.'],
   ['restricted_content', 'server_refused', 409, 'path/restricted_content/..'], ['email_unverified', 'server_refused', 409, 'access_error/email_unverified/..'], ['insufficient_plan', 'server_refused', 409, 'insufficient_plan/..'],
   ['cant_share_outside_team', 'server_refused', 409, 'cant_share_outside_team/.'], ['upload_traffic_limit_reached', 'server_refused', 409, 'upload_traffic_limit_reached/..'],
 ]
@@ -119,7 +119,7 @@ const DOCUSIGN: readonly Line[] = [
   ['RECIPIENT_LIMIT_EXCEEDED', 'server_refused', 400, 'You have reached the maximum number of recipients allowed for a single transaction.'], ['DOCUMENT_LIMIT_EXCEEDED', 'server_refused', 400, 'You have reached the maximum number of documents.'],
   ['DOCUMENT_SIZE_LIMIT_EXCEEDED', 'server_refused', 400, 'You have reached the maximum upload limit allowed for a single transaction.'], ['PLAN_ITEM_NOT_ENABLED', 'server_refused', 400, 'A request plan item is not enabled for this account.'],
   ['ENVELOPE_CANNOT_VOID_INVALID_STATE', 'server_refused', 400, "Only envelopes in the 'Sent' or 'Delivered' states may be voided."], ['ENVELOPE_INVALID_STATUS', 'server_refused', 400, 'Invalid envelope status. The envelope is not in draft state.'],
-  ['EDIT_LOCK_NOT_LOCK_OWNER', 'server_refused', 400, 'The user is not the owner of the lock. The envelope is locked by another user or in another application.'], ['EDIT_LOCK_ENVELOPE_ALREADY_LOCKED', 'server_refused', 400, 'The envelope is already locked.'],
+  ['EDIT_LOCK_NOT_LOCK_OWNER', 'in_use', 400, 'The user is not the owner of the lock. The envelope is locked by another user or in another application.'], ['EDIT_LOCK_ENVELOPE_ALREADY_LOCKED', 'in_use', 400, 'The envelope is already locked.'],
   ...['HOURLY_APIINVOCATION_LIMIT_EXCEEDED', 'BURST_APIINVOCATION_LIMIT_EXCEEDED', 'HOURLY_ENVELOPE_POLLING_LIMIT_EXCEEDED', 'BURST_ENVELOPE_POLLING_LIMIT_EXCEEDED', 'Hourly_APIInvocation_Envelope_Limit_Exceeded', 'Burst_APIInvocation_Envelope_Limit_Exceeded']
     // before the summer of 2026 it was 400
     .map((code): Line => [code, 'too_many_calls', 400, 'Please try again later.']),
@@ -131,9 +131,10 @@ const SALESFORCE: readonly Line[] = [
   ['API_DISABLED_FOR_ORG', 'not_allowed', 403, 'The REST API is not enabled for this Organization.'], ['API_CURRENTLY_DISABLED', 'not_allowed', 403, 'API is currently disabled for this user.'],
   ['INSUFFICIENT_ACCESS', 'not_allowed', 403, 'insufficient access rights on object id'], ['INSUFFICIENT_ACCESS_OR_READONLY', 'not_allowed', 400, 'insufficient access rights on object id'],
   ['INSUFFICIENT_ACCESS_ON_CROSS_REFERENCE_ENTITY', 'not_allowed', 400, 'insufficient access rights on cross-reference id'], ['NOT_FOUND', 'not_found', 404, 'The requested resource does not exist'], ['ENTITY_IS_DELETED', 'not_found', 400, 'entity is deleted'],
-  ['UNABLE_TO_LOCK_ROW', 'too_many_calls', 400, 'unable to obtain exclusive access to this record or 1 records'], ['SERVER_UNAVAILABLE', 'too_many_calls', 503, 'Server Unavailable'],
+  ['UNABLE_TO_LOCK_ROW', 'in_use', 400, 'unable to obtain exclusive access to this record or 1 records'], ['SERVER_UNAVAILABLE', 'too_many_calls', 503, 'Server Unavailable'],
 ]
 const salesforce = (status: number, errorCode: string, message: string): Pick<Refusal, 'status' | 'body'> => ({ status, body: [{ message, errorCode }] })
+const sap = (status: number, code: string, value: string): Pick<Refusal, 'status' | 'body' | 'means'> => ({ status, body: { error: { code, message: { lang: 'en', value } } }, means: 'in_use' })
 /** https://shopify.dev/docs/api/admin-graphql/latest#status-and-error-codes */
 const shopify = (code: string, message: string): Pick<Refusal, 'status' | 'body'> => ({ status: 200, body: { errors: [{ message, extensions: { code } }] } })
 const stripe = (status: number, code: string, message: string, type = 'invalid_request_error'): Pick<Refusal, 'status' | 'body'> => ({ status, body: { error: { type, code, message, doc_url: `https://docs.stripe.com/error-codes/${code.replaceAll('_', '-')}` } } })
@@ -225,7 +226,7 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
     { entry: 'codes.restricted_resource', ...notion(403, 'restricted_resource', 'API token does not have access to this resource.'), means: 'not_allowed' },
     // a row is read with the fields of its database, so there it is the input that names a database which is not there
     { entry: 'codes.object_not_found', ...notion(404, 'object_not_found', 'Could not find page with ID: 0. Make sure the relevant pages and databases are shared with your connection.'), means: 'not_found', read: 'bad_input' },
-    { entry: 'codes.conflict_error', ...notion(409, 'conflict_error', 'Conflict occurred while saving. Please try again.'), means: 'too_many_calls' },
+    { entry: 'codes.conflict_error', ...notion(409, 'conflict_error', 'Conflict occurred while saving. Please try again.'), means: 'in_use' },
     { entry: 'codes.rate_limited', ...notion(429, 'rate_limited', 'You have been rate limited. Please try again later.', { additional_data: { rate_limit_reason: 'public_api_request_rate_limit', retry_after: '1' } }), means: 'too_many_calls' },
     { entry: 'public_api_request_blocked', ...notion(429, 'rate_limited', 'This connection\'s API access has been restricted.', { additional_data: { rate_limit_reason: 'public_api_request_blocked' } }), means: 'not_allowed' },
   ],
@@ -265,7 +266,7 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
     { entry: 'codes.ACCESS_DENIED', status: 403, body: { status: 403, code: 'ACCESS_DENIED', message: 'Not enough permissions to access: partnerApiPostsExternal.CREATE' }, means: 'not_allowed' },
     { entry: 'codes.EMPTY_ACCESS_TOKEN', status: 401, body: { status: 401, code: 'EMPTY_ACCESS_TOKEN', message: 'Empty oauth2 access token' }, means: 'sign_in_needed' },
     { entry: 'codes.NOT_FOUND', status: 404, body: { status: 404, code: 'NOT_FOUND', message: 'Could not find entity' }, means: 'not_found' },
-    { entry: 'codes.CONFLICT', status: 409, body: { status: 409, code: 'CONFLICT', message: 'A write conflict occurred. Retry the request.' }, means: 'too_many_calls' },
+    { entry: 'codes.CONFLICT', status: 409, body: { status: 409, code: 'CONFLICT', message: 'A write conflict occurred. Retry the request.' }, means: 'in_use' },
     { entry: 'throttle limit for calls', status: 429, body: { status: 429, code: 'TOO_MANY_REQUESTS', message: 'Resource level throttle limit for calls to this resource is reached.' }, means: 'day_used_up' },
   ],
   // https://docs.x.com/fundamentals/response-codes-and-errors, the kinds of problems at the end of https://docs.x.com/x-api/posts/create-post, and https://docs.x.com/x-api/fundamentals/rate-limits
@@ -346,6 +347,12 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
   'sap-s4hana': [
     { entry: 'codes./IWFND/MED/170', status: 403, body: { error: { code: '/IWFND/MED/170', message: { lang: 'en', value: "No service found for namespace '', name 'API_SUPPLIERINVOICE_PROCESS_SRV', version '0001'" } } }, means: 'not_allowed' },
     { entry: 'statuses.428', status: 428, body: { error: { code: '/IWBEP/CM_MGW_RT/042', message: { lang: 'en', value: 'Precondition required' } } }, means: 'version_changed' },
+    // the messages with their numbers: https://www.sapdatasheet.org/abap/msag/v1-042.html, https://userapps.support.sap.com/sap/support/knowledge/en/2464775, https://www.erplingo.com/sap-error-messages/en/m3/m3024
+    ...[400, 409].flatMap((status): Refusal[] => [
+      { entry: `${status} being processed`, ...sap(status, 'V1/042', 'Sales document 4711 is currently being processed (by user MILLER)') },
+      { entry: `${status} already processing`, ...sap(status, 'ME/006', 'User MILLER already processing purchase order 4500000001') },
+      { entry: `${status} locked by`, ...sap(status, 'M3/024', 'Valuation data for material 100 is locked by the user MILLER') },
+    ]),
   ],
   successfactors: [{ entry: 'codes.NotFoundException', status: 404, body: { error: { code: 'NotFoundException', message: { lang: 'en-US', value: 'Requested entity could not be found.' } } }, means: 'not_found' }],
   workday: [
@@ -375,7 +382,7 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
   // https://docs.stripe.com/error-codes
   stripe: [
     { entry: 'codes.resource_missing', ...stripe(404, 'resource_missing', "No such charge: 'ch_0'"), means: 'not_found' },
-    { entry: 'codes.lock_timeout', ...stripe(429, 'lock_timeout', "This object can't be accessed right now because another API request or Stripe process is currently accessing it."), means: 'too_many_calls' },
+    { entry: 'codes.lock_timeout', ...stripe(429, 'lock_timeout', "This object can't be accessed right now because another API request or Stripe process is currently accessing it."), means: 'in_use' },
     { entry: 'codes.rate_limit', ...stripe(429, 'rate_limit', 'Too many requests hit the API too quickly.'), means: 'too_many_calls' },
     { entry: 'codes.api_key_expired', ...stripe(401, 'api_key_expired', 'Expired API Key provided'), means: 'sign_in_needed' },
     { entry: 'codes.charge_already_refunded', ...stripe(400, 'charge_already_refunded', 'Charge ch_0 has already been refunded.'), means: 'server_refused' },
@@ -387,6 +394,7 @@ export const REFUSALS: Readonly<Record<string, readonly Refusal[]>> = {
     { entry: 'statuses.409', ...stripe(409, 'idempotency_key_in_use', 'There is currently another in-progress request using this Idempotent Key.', 'idempotency_error'), means: 'still_running' },
   ],
   shopify: [
+    { entry: 'statuses.423', status: 423, body: { errors: 'Locked' }, means: 'server_refused' },
     { entry: 'codes.ACCESS_DENIED', ...shopify('ACCESS_DENIED', 'Access denied for orders field.'), status: 403, means: 'not_allowed' },
     { entry: 'codes.THROTTLED', ...shopify('THROTTLED', 'Throttled'), status: 429, means: 'too_many_calls' },
     { entry: 'says_no.ACCESS_DENIED', ...shopify('ACCESS_DENIED', 'Access denied for orders field. Required access: `read_orders` access scope.'), means: 'not_allowed' },

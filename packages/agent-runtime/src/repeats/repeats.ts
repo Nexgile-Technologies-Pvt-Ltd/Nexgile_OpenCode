@@ -19,7 +19,7 @@ import { type CheckedWorkflow, differsBefore, keyOfPlace, placeOfKey, takenOver 
 import type { StoredRunRecord } from '../record/index.ts'
 import { innerRunId } from '../runs/inner-runs.ts'
 import {
-  addRun, addStart, type AreaTx, FINAL_RUN_STATES, findActiveDigest, findReleaseByDigest, getRelease, getRun, giveCaseTo, holdRelease, holdRun, holdRunsBefore, isRunDeleted, type Kept, listRuns, listSameWork, listTriggers, releaseForNewRun, type ReleaseRow,
+  addRun, addRunWebhook, addStart, type AreaTx, FINAL_RUN_STATES, findActiveDigest, findReleaseByDigest, getRelease, getRun, giveCaseTo, holdRelease, holdRun, holdRunsBefore, isRunDeleted, type Kept, listRuns, listRunWebhooks, listSameWork, listTriggers, releaseForNewRun, type ReleaseRow,
   type RepeatOf, type RunRow, type RunState, RUNTIME_FULL, startOfRun, stepsThatLeft,
 } from '../store/index.ts'
 import { classByWorkflow } from '../triggers/checked-start.ts'
@@ -194,6 +194,8 @@ interface Beginner {
   accessKey: string | null
   /** Since when it stands in the line of its start: a try has the place of the first run. */
   askedAt: Date | null
+  /** What the rules have let in already. Left out: nobody has looked yet. */
+  input?: ContentNote & { value: JsonObject }
   /** Somebody asked for the same one before. */
   isThere(tx: AreaTx): Promise<boolean>
   /** Its first events, and what stands beside the run. False: another program was faster. */
@@ -284,12 +286,16 @@ export class Repeats {
     const wanted = (asked.release === 'today' ? releases.find(({ isSame }) => !isSame) : undefined) ?? releases.find(({ isSame }) => isSame)!
     if (wanted.whyNot) return { kind: 'refused', ...wanted.whyNot }
     const from = look && look.from
-    const first = (await this.workflow(areaId, wanted.digest, outer.workflow))?.workflow.steps[0]?.id
+    const workflow = (await this.workflow(areaId, wanted.digest, outer.workflow))?.workflow
+    const first = workflow?.steps[0]?.id
     if (first === undefined) return refused('release_unusable', 'The release of this run cannot be read any more.')
+    // before its run ends: a case that the rules do not let in any more waits for a person
+    const input = await this.inputFor(areaId, outer, workflow!.input, wanted.digest)
+    if ('kind' in input) return input
     const runId = Bun.randomUUIDv7()
     if (!isOver(outer.state)) await asked.end({ runId: outer.id })
     return this.begin(areaId, found, wanted, {
-      runId, from, startedBy: outer.startedBy, personId: start.forPerson ?? (outer.startedBy.kind === 'person' ? outer.startedBy.id : null), accessKey, askedAt: outer.repeats?.origin.at ?? outer.createdAt, isThere: () => Promise.resolve(false),
+      runId, from, input, startedBy: outer.startedBy, personId: start.forPerson ?? (outer.startedBy.kind === 'person' ? outer.startedBy.id : null), accessKey, askedAt: outer.repeats?.origin.at ?? outer.createdAt, isThere: () => Promise.resolve(false),
       note: async (tx, scope, before) => {
         if (!(await asked.alsoWrite(tx, { from: outer.id, to: runId }))) return false
         const actor = { kind: 'person', id: by } as const
@@ -304,16 +310,15 @@ export class Repeats {
 
   /** The run with its input is written down, and begins or waits in its line. `taken`: `Beginner.isThere`, or another program was faster. */
   private async begin(areaId: string, { outer, start, levels }: Pick<Found, 'outer' | 'start' | 'levels'>, wanted: RepeatRelease, beginner: Beginner): Promise<TryResult> {
-    const { store, clock, content, budgets } = this.options
+    const { store, clock, budgets } = this.options
     const { runId, from, startedBy, personId, accessKey } = beginner
     if (wanted.whyNot) return { kind: 'refused', ...wanted.whyNot }
     const pkg = await this.options.releases.load(areaId, wanted.digest)
     const checked = await this.workflow(areaId, wanted.digest, outer.workflow)
     if (!pkg || !checked) return refused('release_unusable', 'The release of this run cannot be read any more.')
-    const before = (await store.load(areaId, outer.input)) as JsonObject
-    // the rules of the area may be others by now, and another release has its own
-    const { value: input, ...note } = await this.check(areaId, outer, checked.workflow.input, before, wanted.digest)
-    if (note.verdict === 'refuse') return refused('content_refused', 'The rules of the area do not let the input of this run in any more.')
+    const taken = beginner.input ?? (await this.inputFor(areaId, outer, checked.workflow.input, wanted.digest))
+    if ('kind' in taken) return taken
+    const { value: input, ...note } = taken
 
     const at = clock.now()
     const deadlineAt = new Date(at.getTime() + checked.deadlineMs)
@@ -346,6 +351,8 @@ export class Repeats {
       await addStart(tx, {
         runId, triggerId: start.triggerId, forPerson: start.forPerson, accessKey, content: (saysSomething(note) ? note : null) as unknown as Json, at: beginner.askedAt ?? at, begunAt: at, waits: isInLine || (budgets?.stops(areaId) ?? false),
       })
+      // whoever asked with the start to be called for the run before is called for this one too
+      for (const webhook of await listRunWebhooks(tx, [outer.id])) await addRunWebhook(tx, { ...webhook, runId })
       await classByWorkflow(tx, this.options.classes, pkg, { runId, caseId: outer.caseId, workflow: outer.workflow, input, at })
       await giveCaseTo(tx, outer.caseId, { from: await listSameWork(tx, outer.id), to: runId })
       const scope: RunScope = { areaId, runId, caseId: outer.caseId, releaseDigest: release.digest }
@@ -519,6 +526,12 @@ export class Repeats {
   }
 
   /** As every input that comes in. The number of a file says nothing about anybody. */
+  /** The input of the run before, as the rules let it in now: those of the area may be others by now, and another release has its own. */
+  private async inputFor(areaId: string, outer: RunRow, form: ObjectData, release: string): Promise<(ContentNote & { value: JsonObject }) | RepeatRefused> {
+    const taken = await this.check(areaId, outer, form, (await this.options.store.load(areaId, outer.input)) as JsonObject, release)
+    return taken.verdict === 'refuse' ? refused('content_refused', 'The rules of the area do not let the input of this run in any more.') : taken
+  }
+
   private async check(areaId: string, { caseId, workflow }: RunRow, form: ObjectData, input: JsonObject, release: string): Promise<ContentNote & { value: JsonObject }> {
     const ids = new Map(filePlaces(form, input).map(({ path, id }) => [JSON.stringify(path), id]))
     const { value, ...note } = await this.options.content.check({ areaId, caseId, release, place: 'input', value: ids.size === 0 ? input : withFilesAs(form, input, () => 'file'), about: { workflow } })

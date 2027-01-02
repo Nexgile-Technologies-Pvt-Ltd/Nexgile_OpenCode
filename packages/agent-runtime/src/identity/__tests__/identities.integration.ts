@@ -91,7 +91,11 @@ describe('an identity', () => {
     expect((await identities.list('finance')).shared).toEqual(shared)
     const [trouble] = await t.store.inArea('finance', (tx) => listTroubles(tx))
     expect(trouble).toMatchObject({ code: 'identity.shared_account', about: { connection: 'ledgerly' }, message: expect.stringContaining('The same account of "ledgerly" is used by the agent "refund-agent" of "refunds" and the agent "second-agent" of "refunds".') })
+    // as long as it is so, it stands there
+    await identities.round('finance')
+    expect(await troubles()).toEqual(['identity.shared_account'])
     expect(await put({ id: 'second-agent', connections: { ledgerly: 'ledgerly-of-agent' } })).toEqual({ kind: 'kept', shared: [] })
+    expect(await troubles()).toEqual([])
     // two names of one package for one account are one user
     expect(await put({ connections: { ledgerly: 'ledgerly', mail: 'ledgerly' } })).toEqual({ kind: 'kept', shared: [] })
   })
@@ -125,7 +129,8 @@ describe('when the sponsor leaves', () => {
       expect([await stops(), await stateOf()]).toEqual([['pause agent refund-agent server:identities'], 'paused'])
       await back()
       await after(0)
-      expect([await stops(), await stateOf()]).toEqual([[], 'active'])
+      // what is over stands in nobody's list any more
+      expect([await troubles(), await stops(), await stateOf()]).toEqual([[], [], 'active'])
       // the next time counts from the beginning
       await go()
       await after(10)
@@ -139,8 +144,9 @@ describe('when the sponsor leaves', () => {
     await after(0)
     await after(20)
     expect(await stops()).toHaveLength(1)
+    expect(await troubles()).toEqual(['identity.sponsor_gone'])
     await put({ sponsor: 'bob' })
-    expect([await stops(), await stateOf()]).toEqual([[], 'active'])
+    expect([await troubles(), await stops(), await stateOf()]).toEqual([[], [], 'active'])
     // it was gone for ann, and not for bob
     await leave('bob')
     await after(0)
@@ -184,6 +190,10 @@ describe('the last day', () => {
     expect([await stops(), await stateOf()]).toEqual([[], 'active'])
     const [again] = await t.store.inArea('finance', (tx) => listTroubles(tx))
     expect(again).toMatchObject({ code: 'identity.ends_soon', times: 2 })
+
+    // a day that is far away: nothing ends soon
+    await put()
+    expect(await troubles()).toEqual([])
   })
 
   test('of a workflow holds the workflow', async () => {

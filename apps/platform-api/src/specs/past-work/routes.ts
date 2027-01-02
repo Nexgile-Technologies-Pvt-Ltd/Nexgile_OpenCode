@@ -25,6 +25,7 @@ import { itemOf, itemsPage, leftOutPage, yearsOf } from './reads.ts'
 import { deleteReading, pastWorkJson, readingFor, startReading, stopReading } from './service.ts'
 import { readPastWork } from './store.ts'
 import { takeBack, takeOver, type Taken } from './taking-over.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 type R = typeof SPECS_PAST_WORK_ROUTES
 type In = { orgId: string; projectId: string }
@@ -32,7 +33,7 @@ type In = { orgId: string; projectId: string }
 /** Some of those who may take it over, by name: whom a person asks who may not. */
 async function approversOf(tx: OrgTx, project: NonNullable<Awaited<ReturnType<typeof findLiveProject>>>): Promise<string[]> {
   const names = [...(await projectPeople(tx, project)).values()].flatMap((p) => (p.name && p.actions.has('workItem.write') ? [p.name] : []))
-  return names.sort((a, b) => a.localeCompare(b)).slice(0, PAST_WORK_LIMITS.approvers)
+  return names.sort(compareNames).slice(0, PAST_WORK_LIMITS.approvers)
 }
 
 /** What somebody else changed since is deleted only by who may delete work items. */

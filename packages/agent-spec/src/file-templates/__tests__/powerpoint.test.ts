@@ -87,7 +87,7 @@ describe('slides from a text', () => {
 
   test('go on on the next one when there is no room, with the same title', () => {
     const { lines } = slidesOf(`## Many\n\n${Array.from({ length: 30 }, (_, index) => `- entry ${index + 1}`).join('\n')}\n\n| a |\n|-|\n${'| x |\n'.repeat(25)}`)
-    expect(lines.map((all) => [all[0], all.length - 1])).toEqual([['Many', 12], ['Many', 12], ['Many', 6], ['Many', 13], ['Many', 13], ['Many', 2]])
+    expect(lines.map((all) => [all[0], all.length - 1])).toEqual([['Many', 13], ['Many', 13], ['Many', 4], ['Many', 12], ['Many', 12], ['Many', 4]])
   })
 
   test('of an empty text, a heading alone and a text without one are slides too', () => {

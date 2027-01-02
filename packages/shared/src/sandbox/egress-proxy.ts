@@ -123,7 +123,7 @@ export interface EgressProxyOptions {
   onClosed?(closed: EgressClosed): void;
   /** The upstream refused a connection (an answer other than 200 to CONNECT, or a refusal page for plain HTTP), or was not reached. */
   onUpstreamRefused?(refusal: EgressUpstreamRefusal): void;
-  /** RUN-17: targets reached over a stream of the caller's, not the network (`limits` still apply). */
+  /** RUN-17: targets reached over a stream of the caller's, not the network (`limits` still apply, but for `isUncounted`). */
   route?: EgressPortRoute;
 }
 
@@ -157,6 +157,8 @@ export interface EgressPortRouteOther {
 export interface EgressPortRoute {
   /** Whether host:port is this route's: checked after `authorize`, in place of `isAllowed` and `checkAddress`. */
   matches(host: string, port: number): boolean;
+  /** MCH-11: `limits` do not count its targets, so what the others have open never holds them up. */
+  isUncounted?: boolean;
   /** A stream to the target, or the answer to give instead. A throw is answered 502. */
   open(target: EgressPortRouteTarget): Promise<Duplex | EgressPortRouteAnswer | EgressPortRouteOther>;
 }
@@ -501,6 +503,10 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
     };
     const refused = routed ? null : refusedByList(host, port, req);
     if (refused) return refuse(refused);
+    if (routed && options.route!.isUncounted) {
+      report({ host, port, allowed: true, kind });
+      return { ok: true, addresses: null, release: () => {} };
+    }
     const at = now();
     while (recent.length && recent[0]! <= at - 1000) recent.shift();
     if ((limits.maxOpen !== undefined && totals.open >= limits.maxOpen)

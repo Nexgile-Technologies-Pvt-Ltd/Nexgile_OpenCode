@@ -56,7 +56,7 @@ export { fieldNameOf } from '../names.ts'
 export { signsOf } from './x.ts'
 export * from './fields.ts'
 
-export { BadInput, ChangedThere, KeptClosed, NotAllowed, NotDone, NotInAnswer, NotReady, NotYet, StillAtWork, TookLonger } from '../calls/fill.ts'
+export { BadInput, ChangedThere, InUse, KeptClosed, NotAllowed, NotDone, NotInAnswer, NotReady, NotYet, StillAtWork, TookLonger } from '../calls/fill.ts'
 export { isNotThere } from './common.ts'
 export { inParts, wholeOf } from './files.ts'
 export { type AppShows, MOST_SHOWN, type Show, type ShownBefore, type ShownPart, type ShowParts } from './shown.ts'
@@ -177,6 +177,8 @@ export interface FunctionParts {
   agreed?: ShownBefore
   /** Somebody has seen `agreed` and has said yes to it. Without it, nobody was asked. */
   isAgreed?: true
+  /** A model wrote text of the input that is longer than a line. An email says so (`DISCLOSURE`). */
+  aiWords?: true
   /** What this action has written down with the same key before. Null: nothing. */
   known: JsonObject | null
   /**

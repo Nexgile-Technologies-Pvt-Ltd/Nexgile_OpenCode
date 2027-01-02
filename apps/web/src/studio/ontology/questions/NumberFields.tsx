@@ -4,7 +4,7 @@ import type { StudioAsked } from '@nexgile/platform-client'
 import { serverNow } from '../../../server-clock'
 import { useMapText } from '../map-text'
 import { FIELD } from '../parts'
-import { formulaText, SIMPLE_FORMULAS, simpleFormula, type SimpleFormula } from './conditions'
+import { fitsFormula, formulaText, SIMPLE_FORMULAS, simpleFormula, type SimpleFormula } from './conditions'
 import { AmountField, comparable, ConditionField, fieldsOf, INPUT, itemsOf, Labelled, textOf, TEXT_BUTTON, withField, WordsField, type Fields } from './form-parts'
 import type { AskedFieldsProps } from './TableFields'
 
@@ -29,7 +29,7 @@ export function NumberFields({ content, disabled, onChange, asked, fields, table
   const set = (name: string, value: unknown) => onChange(withField(content, name, value))
   const isOwn = asText || (textOf(formula) !== '' && !isKnownColumn)
   const how: SimpleFormula = simple?.how ?? 'sum'
-  const fitting = (one: SimpleFormula) => columns.filter(({ isAmount, may }) => (one === 'sum' || one === 'average' ? isAmount && may.includes('add_up') : one === 'count_different' ? may.length > 0 : may.length > 0))
+  const fitting = (one: SimpleFormula) => columns.filter((column) => fitsFormula(one, column))
   const choose = (next: SimpleFormula) => { const some = fitting(next); set('formula', formulaText(next, some.some(({ name }) => name === simple?.column) ? simple!.column : some[0]?.name ?? null)) }
   const answer = fieldsOf(known)
   const hasAnswer = known !== undefined

@@ -21,6 +21,7 @@ import type { ContractsEnv } from '../contracts/compare.ts'
 import { callsAnswer, type CallsAnswer } from './answer.ts'
 import { questionFor, type Question } from './question.ts'
 import { openLook, setLookStatus, writeLook, type LookMissing, type LookRepository } from './store.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 export const API_LOOK_JOB = 'specs.api_callers.look'
 /** The runner reads for 45 s at most, after a wait of 5. */
@@ -79,7 +80,7 @@ export async function lookForCallers(env: ApiLookEnv, orgId: string, lookId: str
     async (tx) => {
       const look = await openLook(tx, lookId)
       if (!look) return null
-      const repositories = (await connectedCode(tx, look.projectId)).sort((a, b) => (a.fullName < b.fullName ? -1 : 1))
+      const repositories = (await connectedCode(tx, look.projectId)).sort((a, b) => compareNames(a.fullName, b.fullName))
       const asked = []
       for (const repo of repositories) asked.push({ repo, machine: repo.removed ? null : await machineOf(tx, look.projectId, repo.gitRepositoryId, env.onDemand(orgId)) })
       return { look, asked }

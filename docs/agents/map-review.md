@@ -173,7 +173,7 @@ All of them are under `/api/v1/orgs/:orgId/studio/projects/:projectId/map`. Ever
 | --- | --- |
 | `GET /` | the entries, the riskiest first, with filters: `state`, `kind`, `risk`, `owner`, `source`, `search`; up to 100 a page, `after` for the next one |
 | `PATCH /` | how many people approve an action that cannot be taken back |
-| `GET /reviewers` | who approved, rejected and changed how many, and when somebody was very fast |
+| `GET /reviewers` | who approved, rejected and changed how many, and when somebody was very fast. Where the organisation [shows nobody what single people do](members.md#show-what-single-people-do), the sum of all, and of people only whoever asks |
 | `GET /entries/:kind/:entryId` | one entry with its source, what is open, what changed since the approval, its last 50 decisions (`history`, and `olderHistory` when there are more), and why the reader cannot approve it |
 | `GET /entries/:kind/:entryId/history` | older decisions, 50 at a time: `before` is the id of the last one that is there |
 | `POST /entries/:kind/:entryId` | a decision |

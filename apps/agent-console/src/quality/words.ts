@@ -74,7 +74,9 @@ export function warningText({ t, language }: Texts, warning: Warning, days: read
   const marked = days.findLast(({ warned }) => warned === warning.why)?.day
   const what = warning.why === 'under'
     ? t('quality.warned.under', { days: warning.days, score: scoreIn(language, warning.average), limit: scoreIn(language, warning.limit) })
-    : t('quality.warned.fell', { by: scoreIn(language, warning.average - warning.before, { isChange: true }), version: visible(warning.version) })
+    : warning.model === null
+      ? t('quality.warned.fell', { by: scoreIn(language, warning.average - warning.before, { isChange: true }), version: visible(warning.version) })
+      : t(warning.model.judges ? 'quality.warned.fell.judges' : 'quality.warned.fell.model', { by: scoreIn(language, warning.average - warning.before, { isChange: true }), version: visible(warning.model.version), model: visible(warning.model.model) })
   const told = warning.toolTitle === null ? what : t('quality.warned.ofTool', { tool: visible(warning.toolTitle), what })
   return marked === undefined ? t('quality.warned.now', { what: told }) : t('quality.warned.on', { day: nearDayIn(language, daysLater(marked, 1), today), what: told })
 }

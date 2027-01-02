@@ -9,7 +9,7 @@
  *
  * It knows no key against repeats. So the number of rows is written down before new ones come, and the next try looks for them behind that place.
  */
-import { BadInput } from '../../calls/fill.ts'
+import { BadInput, InUse } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { each, refusalIn, sent } from '../asking.ts'
@@ -18,7 +18,7 @@ import { zoneIn } from '../clock.ts'
 import { isText, versionOf } from '../common.ts'
 import { lineOf } from './excel-tables.ts'
 import { below } from './files.ts'
-import { type Area, areaOfSheet, areaOfTable, type Book, bookIn, bookToChange, cellsIn, cellsOf, columnsOfTable, LEAP, MOST_BYTES, MOST_CELLS, MOST_SIGNS, seenAll, sheetNamed, sheetsOf, shownAs, tableNamed, tablesOf, type Value } from './workbook.ts'
+import { ALONE, type Area, areaOfSheet, areaOfTable, type Book, bookIn, bookToChange, cellsIn, cellsOf, columnsOfTable, isOpenThere, LEAP, MOST_BYTES, MOST_CELLS, MOST_SIGNS, seenAll, sheetNamed, sheetsOf, shownAs, tableNamed, tablesOf, type Value } from './workbook.ts'
 
 export { areaOf, shownAs } from './workbook.ts'
 
@@ -127,8 +127,9 @@ const addRows: AppFunction = async (parts) => {
   const values = wanted.map((row) => row.map(asTyped))
   const size = new TextEncoder().encode(JSON.stringify(values)).length
   if (size > MOST_BYTES - 100_000) throw new BadInput(`These rows have ${Math.ceil(size / 100_000) / 10} MB, and Excel takes less than 5 MB at once. Add fewer of them.`)
-  const { status } = await sent(parts, 'POST', below(book.place, '/workbook/tables/{table}/rows'), { values: { ...book.place.values, table: table.name }, body: { index: null, values }, how: { takes: [409, 423] } })
-  if (status === 409 || status === 423) throw new BadInput('Excel does not take these rows now. Somebody can have the workbook open alone, or something stands right below the table. Try it again later.')
+  const { status, value } = await sent(parts, 'POST', below(book.place, '/workbook/tables/{table}/rows'), { values: { ...book.place.values, table: table.name }, body: { index: null, values }, how: { takes: [409, 423] } })
+  if (status >= 400 && isOpenThere(status, value)) throw new InUse(ALONE)
+  if (status === 409) throw new BadInput('Excel does not take these rows. Something stands right below the table, so it has no room there.')
   const now = await areaOfTable(book, table.name)
   const there = await ours({ ...data, bottom: now.bottom - (table.showTotals === true ? 1 : 0) })
   if (there === null) {

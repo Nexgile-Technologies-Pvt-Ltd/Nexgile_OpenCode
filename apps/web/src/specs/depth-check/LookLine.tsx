@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { CircleCheck, CirclePause, TriangleAlert, type LucideIcon } from 'lucide-react'
 import type { DepthCheck, DepthCheckDetail } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
+import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { agentProblem, type AgentProblem } from '../agent/model'
 import { GoesOn } from '../agent/chat/TodoCard'
@@ -97,7 +98,7 @@ function LookQuestions({ check, read, count }: { check: DepthCheck; read(check: 
   }
   return (
     <details onToggle={(event) => event.currentTarget.open && void load()} aria-busy={isReading || undefined} data-depth-look-questions="">
-      <summary className="w-fit cursor-pointer rounded-sm text-foreground/80 outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11">{t('specs.depthCheck.questions.show', { count, number: count })}</summary>
+      <summary className="w-fit cursor-pointer rounded-sm text-foreground/80 outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11">{t('specs.depthCheck.questions.show', { count, number: formatNumber(count) })}</summary>
       {isReading && <p role="status" className="pt-1">{t('specs.depthCheck.questions.reading')}</p>}
       {problem && (
         <div className="flex flex-col items-start gap-1.5 pt-1" role="alert" data-depth-look-questions-problem="">

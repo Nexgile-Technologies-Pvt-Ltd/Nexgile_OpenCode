@@ -13,6 +13,7 @@ import { commentAuthor } from '../comments/model'
 import { isNotTheirs, notRead } from '../components/choices'
 import { dayWords, hasColumn, rowName, tableName } from '../config-tables/model'
 import { shortened } from './model'
+import { byName, byTitle } from '../by-name'
 import type { SourcesClient } from './store'
 import { holdsWords } from '../../shell/find-words'
 
@@ -97,7 +98,7 @@ export async function fileChoices(client: SourcesClient, at: { orgId: string; pr
   const items = read.flatMap((list) =>
     list.items.map((f): FileChoice => ({ id: f.id, text: f.name, version: f.currentVersion, note: t(f.projectId === null ? 'specs.sources.add.fileOfOrg' : 'specs.sources.add.fileOfProject', { version: f.currentVersion }) })),
   )
-  return { items, more: read.some((list) => list.more), ...unreadOf(lists, items.length === 0) }
+  return { items: byName(items, (file) => file.text), more: read.some((list) => list.more), ...unreadOf(lists, items.length === 0) }
 }
 
 /**
@@ -161,17 +162,16 @@ const SPEC_PAGES = 10
 
 /** The documents of the specs whose name or address holds every word of `query`: a document's text need not say what its spec is called. */
 async function documentsOfNamedSpecs(client: SourcesClient, at: { orgId: string; projectId: string }, query: string): Promise<{ documents: Choice[]; more: boolean }> {
-  const named: Choice[] = []
+  const named: Spec[] = []
   let cursor: string | null = null
   for (let page = 0; page < SPEC_PAGES; page++) {
     const specs: { items: Spec[]; nextCursor: string | null } = await client.call('specs.specs.list', { params: at, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
-    for (const spec of specs.items) {
-      if (holdsWords(query, spec.title, spec.slug)) named.push(...spec.documents.map((d) => ({ id: d.id, text: d.title, note: spec.slug })))
-    }
+    named.push(...specs.items.filter((spec) => holdsWords(query, spec.title, spec.slug)))
     cursor = specs.nextCursor
     if (cursor === null) break
   }
-  return { documents: named, more: cursor !== null || named.length > PER_LIST }
+  const documents = byTitle(named).flatMap((spec) => spec.documents.map((d): Choice => ({ id: d.id, text: d.title, note: spec.slug })))
+  return { documents, more: cursor !== null || documents.length > PER_LIST }
 }
 
 /**

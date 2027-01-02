@@ -10,7 +10,7 @@ import { dayAfter, dayOf, END_NOTICE_DAYS } from '../ledger/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { nameOf, type StopSwitches } from '../stops/index.ts'
 import {
-  addTrouble, type AreaActor, type AreaTx, claimEndNotice, type ConnectionRow, deleteIdentity, getArea, getPersonInArea, type IdentityKey, type IdentityRow, isOfPeople, listConnections, listIdentities, lockReleases, noteSponsorGone, putIdentity, type Store,
+  addTrouble, type AreaActor, type AreaTx, claimEndNotice, type ConnectionRow, deleteIdentity, endTroubles, getArea, getPersonInArea, type IdentityKey, type IdentityRow, isOfPeople, listConnections, listIdentities, lockReleases, noteSponsorGone, putIdentity, type Store,
 } from '../store/index.ts'
 
 /** For so long an agent goes on after its sponsor has left. */
@@ -103,15 +103,17 @@ export class Identities {
 
   /**
    * Looks after sponsors and last days: once an hour, and after each change. Several programs may do it at the same moment. The operators
-   * hear of each thing once.
+   * hear of each thing once, and it goes from their list when it is over.
    */
   async round(areaId: string): Promise<void> {
     const { store, clock, switches } = this.deps
     const at = clock.now()
     const wanted = await store.inArea(areaId, async (tx) => {
       const today = await this.today(tx)
+      const isNear = ({ until }: IdentityRow) => until < dayAfter(today, END_NOTICE_DAYS)
       const pauses = new Map<string, Pick<IdentityKey, 'kind' | 'id'> & { reason: string }>()
-      for (const row of await listIdentities(tx)) {
+      const rows = await listIdentities(tx)
+      for (const row of rows) {
         if (row.sponsorIsHere) {
           if (row.sponsorGoneAt !== null) await noteSponsorGone(tx, row, null)
           row.sponsorGoneAt = null
@@ -125,10 +127,13 @@ export class Identities {
         if (state === 'paused') {
           const reason = row.until < today ? `The last day of ${wordsFor(row)} was ${row.until}. Give it a new one if it is still needed.` : `Nobody has answered for ${wordsFor(row)} for ${SPONSOR_DAYS} days. Name somebody.`
           if (!pauses.has(`${row.kind}/${row.id}`)) pauses.set(`${row.kind}/${row.id}`, { kind: row.kind, id: row.id, reason })
-        } else if (row.until < dayAfter(today, END_NOTICE_DAYS) && (await claimEndNotice(tx, row))) {
+        } else if (isNear(row) && (await claimEndNotice(tx, row))) {
           await addTrouble(tx, { code: 'identity.ends_soon', about: detailsOf(row), message: `${row.until} is the last day of ${wordsFor(row)}. After it, its runs wait. Give it a new one if it is still needed.`, at })
         }
       }
+      await endTroubles(tx, 'identity.sponsor_gone', rows.filter(({ sponsorGoneAt }) => sponsorGoneAt !== null).map(detailsOf))
+      await endTroubles(tx, 'identity.ends_soon', rows.filter(isNear).map(detailsOf))
+      await endTroubles(tx, 'identity.shared_account', sharedIn(rows, await listConnections(tx)).map(({ account }) => ({ connection: account })))
       return pauses
     }, 'identities.round')
 

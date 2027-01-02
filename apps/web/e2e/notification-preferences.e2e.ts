@@ -145,6 +145,20 @@ test('api_token.expiring: the email switch is on and disabled with the reason; a
   await expect(toggle(page, 'api_token.expiring', 'email')).toBeDisabled()
 })
 
+test('two kinds with the same title: whoever hears the page is told by each switch what its kind is about', async ({ page, org }) => {
+  await openTab(page, org)
+  const switches = await tab(page).getByRole('switch').evaluateAll(all => all.map(one => ({
+    of: one.getAttribute('data-preference-switch')!,
+    name: one.getAttribute('aria-label')!,
+    description: (one.getAttribute('aria-describedby') ?? '').split(' ').map(id => document.getElementById(id)?.textContent ?? '').join(' '),
+  })))
+  const name = (type: string) => switches.find(one => one.of === `${type}:email`)
+  expect(name('guest.invitation_received')!.name).toBe(name('specs.document.shared')!.name)
+  const said = switches.map(one => `${one.name} ${one.description}`)
+  expect(said.filter((one, i) => said.indexOf(one) !== i)).toEqual([])
+  expect(switches.filter(one => !one.description.trim())).toEqual([])
+})
+
 test('one organisation\'s own settings: a change there says so, and "Reset to my default" removes them', async ({ page, org }) => {
   await openTab(page, org)
   await chooseScope(page, org.name)

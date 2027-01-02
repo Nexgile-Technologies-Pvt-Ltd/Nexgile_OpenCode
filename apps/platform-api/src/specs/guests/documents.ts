@@ -13,6 +13,7 @@ import { readGuestSigning, type GuestSigning } from '../approvals.ts'
 import { actionsOfGuestRole, type SpecsActor } from '../authz.ts'
 import { aroundOf, isOnePage, linksToOwn, placesOf, type Placed } from './places.ts'
 import { lastDayOf } from './store.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 /** The organisations somebody is a guest of now. */
 export async function readGuestOrgs(db: Db, userId: string): Promise<GuestOrgs> {
@@ -24,7 +25,7 @@ export async function readGuestOrgs(db: Db, userId: string): Promise<GuestOrgs> 
     const theirs = projects.filter((p) => p.orgId === orgId).map(({ orgId: _orgId, ...p }) => p).slice(0, 100)
     if (org) items.push({ ...org, ...(theirs.length > 0 ? { projects: theirs } : {}) })
   }
-  return { items: items.sort((a, b) => a.name.localeCompare(b.name) || a.orgId.localeCompare(b.orgId)) }
+  return { items: items.sort((a, b) => compareNames(a.name, b.name) || a.orgId.localeCompare(b.orgId)) }
 }
 
 interface TextRow {

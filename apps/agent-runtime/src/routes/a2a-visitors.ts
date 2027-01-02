@@ -90,7 +90,7 @@ export const a2aVisitorRoutes = [
     who: { kind: 'anyone', why: WHY },
     summary: 'Talks with an opened agent over JSON-RPC, as A2A 1.0 says: SendMessage, SendStreamingMessage, GetTask, ListTasks of one context, CancelTask and SubscribeToTask. Nobody signs in: the `contextId` of the first answer says who goes on.',
     errorsAs: 'json-rpc',
-    answer: { own: 'An answer of JSON-RPC, also for every error of the protocol; or a line that stays open (`text/event-stream`).', type: ANSWER_TYPES.line, or: OR },
+    answer: { own: 'An answer of JSON-RPC, also for every error of the protocol; or a line that stays open (`text/event-stream`).', type: ANSWER_TYPES.rpc, or: OR },
     handle: (ctx) => rpc(ctx),
   }),
   http({ id: 'a2a_visitors.send', method: 'POST', path: '/message:send', summary: 'Says something to the agent, proves who the visitor is, or leaves a message for a person of the company.', gives: '`{ "task" }` when the answer is there, or after 50 seconds, at once with `returnImmediately`; or `{ "message" }` when nothing has to be waited for.', handle: (ctx) => overHttp(ctx, 'SendMessage', 'body') }),

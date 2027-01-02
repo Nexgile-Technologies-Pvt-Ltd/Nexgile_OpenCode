@@ -197,8 +197,8 @@ export const CODES = codes({
   },
   UNKNOWN_OBJECT_FIELD: {
     group: 'names', severity: 'error',
-    says: 'A link, an action, a thing or the currency of an amount names a field that the object does not have.',
-    why: 'The program could not compare it, and nobody would know in which currency an amount is.',
+    says: 'A link, an action, a thing, the currency of an amount or the unit of a number names a field that the object does not have.',
+    why: 'The program could not compare it, and nobody would know in which currency an amount is or in what a number is counted.',
   },
   WRONG_CONNECTION: {
     group: 'names', severity: 'error',
@@ -1088,6 +1088,7 @@ export const EXPRESSION_CODES = {
   wrong_value: 'A fixed value is not possible here.',
   wrong_currency: 'Amounts in two currencies are compared or added.',
   wrong_tax: 'An amount with the tax in it and one without it are put together.',
+  wrong_unit: 'Numbers in two units, such as kilograms and pieces, are added or compared.',
   never_equal: 'A field is compared with a value that it never has.',
   not_allowed: 'A formula or a condition over the rows of a table uses something that is not possible there, or a column that agents may not use for it.',
   unknown_function: 'There is no function with this name.',

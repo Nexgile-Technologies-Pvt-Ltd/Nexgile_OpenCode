@@ -44,10 +44,9 @@ export interface ResultsTableProps {
 }
 
 export function ResultsTable({ results, problem, isRetrying, onRetry, current, sort, onSort, hrefOf, headingRef, shown = RESULT_NUMBERS }: ResultsTableProps) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const id = useId()
-  const locale = i18n.language || 'en'
-  const projects = results ? sortProjects(results.projects, sort, locale) : []
+  const projects = results ? sortProjects(results.projects, sort) : []
   const columns: ReadonlyArray<ResultSort['by']> = ['name', ...shown]
   const wordsOf = (by: ResultSort['by']) => t(by === 'name' ? 'specs.results.table.project' : COLUMN_WORDS[by])
   return (

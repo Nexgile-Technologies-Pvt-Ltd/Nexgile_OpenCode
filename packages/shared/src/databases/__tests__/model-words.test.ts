@@ -1,6 +1,6 @@
 /** USE-10: what of a model's words may stand on a card, and which numbers a statement may bring along. */
 import { describe, expect, test } from 'bun:test'
-import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, splitNotIn, thisOneIn, yearOverIn, timeIn, unseenIn, unseenLeftOut } from '../model-words.ts'
+import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, notWorkedOut, partOf, shown, splitNotIn, thisOneIn, turnedAround, yearOverIn, timeIn, unseenIn, unseenLeftOut } from '../model-words.ts'
 
 const known = () => new Known().add('How many customers had an order in November 2026?', 'sales.orders', 'customer_no, order_date')
 
@@ -50,6 +50,21 @@ describe('words of a model on a card', () => {
   test('a question asks for a share with a word for it', () => {
     for (const question of ['What share of our orders came over the web?', 'For what share of the parcels did we get a claim, by carrier?', 'By how many percent did our turnover change?', 'Welcher Anteil der Rechnungen wurde zu spät bezahlt?', 'Um wie viel Prozent ist der Umsatz gestiegen?', 'Turnover from key accounts in %', 'Quel pourcentage des commandes ?', '¿Qué porcentaje de los pedidos?']) expect([question, asksForShare(question)]).toEqual([question, true])
     for (const question of ['How many shares did we sell?', 'Who shares an address with a customer?', 'How many orders did we get in November?', 'Anteilseigner nach Land', 'What did our parcels cost?']) expect([question, asksForShare(question)]).toEqual([question, false])
+  })
+  test('a median, a sum so far and an average have a word of their own, and a query without them is another number', () => {
+    const PLAIN = "SELECT date_trunc('month') AS month, turnover FROM order GROUP BY 1"
+    for (const [question, what] of [
+      ['What is the median order value?', 'median'], ['Wie hoch ist der Median der Bestellwerte?', 'median'], ['Quelle est la médiane des commandes ?', 'median'], ['注文金額の中央値は?', 'median'],
+      ['Show the running total of turnover in 2026 by month', 'so_far'], ['Cumulative orders by week', 'so_far'], ['Kumulierter Umsatz 2026 nach Monat', 'so_far'], ['Chiffre d’affaires cumulé par mois', 'so_far'],
+      ['What was our average monthly turnover?', 'average'], ['How many orders do we get a day on average?', 'average'], ['Wie viel Umsatz machen wir im Schnitt pro Monat?', 'average'], ['¿Cuál es el promedio mensual?', 'average'], ['Qual è la media per mese?', 'average'],
+      ['What was our turnover by month?', null], ['Accumulated leave is not ours', null], ['Which social media campaign sold most?', null], ['Umsatz nach Monat', null],
+    ] as const) expect([question, notWorkedOut(question, PLAIN)]).toEqual([question, what])
+    for (const [question, query] of [
+      ['What is the median order value?', 'SELECT median(net_amount) FROM order'], ['Cumulative orders by week', 'SELECT sum(orders) OVER (ORDER BY week) FROM order GROUP BY week'],
+      ['What was our average monthly turnover?', `SELECT avg(turnover) FROM (${PLAIN})`], ['How many pieces on average?', 'SELECT sum(pieces) / orders FROM order'], ['What is the average order value?', 'SELECT average_order FROM order'],
+    ] as const) expect([question, notWorkedOut(question, query)]).toEqual([question, null])
+    // the number of the company is one already, whatever it is called
+    expect(notWorkedOut('How long do we take on average?', 'SELECT delivery_time FROM parcel', ['- delivery_time: Delivery time. avg(days_between(sent, arrived))'])).toBeNull()
   })
   test('one number is asked for, or one for each of several', () => {
     for (const question of ['What are the open opportunities of our key accounts worth?', 'How many stars did clients give us on average for the claims of 2026?', 'For how many returns have we not paid the money back yet?', 'What are the orders worth for which a claim is open?', 'With how many customers did we win something?', 'Wie viele Kunden haben eine offene Reklamation?', 'Was haben unsere Pakete im Dezember gekostet?', 'Für wie viele Rechnungen kam kein Geld?']) expect([question, asksForOne(question)]).toEqual([question, true])
@@ -207,5 +222,20 @@ describe('a year in a name that the statement gives itself chooses no days', () 
   test('the time below the number comes from no such name either', () => {
     const statement = 'select sum(amount) as turnover_2022 from orders'
     expect(shown('2022', 120, 'time', new Known().add('Turnover?', daysIn(statement)))).toBeNull()
+  })
+})
+
+describe('the oldest one', () => {
+  const AGE = (how: string) => `SELECT ${how}(days_between(invoiced_on, today())) FROM invoice WHERE is_missing(paid_on)`
+  test('has the most days and not the fewest', () => {
+    for (const question of ['How many days old is our oldest unpaid invoice?', 'How long is the longest open claim open?', 'Wie viele Tage alt ist unsere älteste offene Rechnung?', 'Quelle est la plus ancienne facture impayée, en jours ?', '¿Cuántos días tiene la factura más antigua?', 'Quanti giorni ha la fattura più vecchia?']) {
+      expect([question, turnedAround(question, AGE('min')), turnedAround(question, AGE('max'))]).toEqual([question, 'min', null])
+    }
+    for (const question of ['How many days old is our newest invoice?', 'What was the shortest time to a payment?', 'Wie alt ist die jüngste Rechnung?']) expect([question, turnedAround(question, AGE('max')), turnedAround(question, AGE('min'))]).toEqual([question, 'max', null])
+  })
+  test('is left alone where the day itself is asked, where both stand there, and where nobody says which', () => {
+    const OLDEST = 'How many days old is our oldest unpaid invoice?'
+    for (const query of ['SELECT min(invoiced_on) FROM invoice', 'SELECT min(days_between(a, b)), max(days_between(a, b)) FROM invoice', 'SELECT avg(days_between(a, b)) FROM invoice', '']) expect([query, turnedAround(OLDEST, query)]).toEqual([query, null])
+    for (const question of ['How many days did a payment take at least?', 'What are the longest and the shortest time to a payment?', '']) expect([question, turnedAround(question, AGE('min'))]).toEqual([question, null])
   })
 })

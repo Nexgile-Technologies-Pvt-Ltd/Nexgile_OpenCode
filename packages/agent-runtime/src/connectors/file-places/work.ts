@@ -5,11 +5,11 @@
  */
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import type { CallMemory, FoundWrite, Json, JsonObject, PlacedFile, SentFile, ToolCall, ToolOutcome } from '../../contracts/index.ts'
-import { placeOfFile } from '../../contracts/index.ts'
+import { placeOfFile, STILL_AT_WORK } from '../../contracts/index.ts'
 import { type Arrived, arriving, placeOfOneFile } from '../coming-files.ts'
 import { CallFailure } from '../failure.ts'
 import { fitted } from '../output.ts'
-import { type Keeper, NameTaken, type There } from './keeper.ts'
+import { type Keeper, NameTaken, stillWritten, type There } from './keeper.ts'
 import { isCalled, nameThere, numbered } from './names.ts'
 import type { FileWork } from './operation.ts'
 
@@ -21,6 +21,7 @@ export interface AtWork {
   now(): Date
 }
 
+const EMPTY = 'empty_file'
 /** After so many names with a number, somebody has to tidy up. */
 const MOST_NUMBERS = 200
 
@@ -31,6 +32,8 @@ const known = (file: There, more: Record<string, Json> = {}): JsonObject => ({
   ...(file.mediaType !== null && { type: file.mediaType }), ...(file.size !== null && { size: file.size }), ...(file.folder !== null && { folder: file.folder }),
   ...(file.address !== null && { address: file.address }), ...(file.changedAt !== null && { changed_at: file.changedAt }), ...(file.version !== null && { version: file.version }), ...more,
 })
+/** The same of a file that is read. */
+const seen = (file: There, more: Record<string, Json> = {}): JsonObject => known(file, { whole: file.unfinished === undefined, ...more })
 /** Only what the package names: a file has more than most packages ask for. */
 const only = (schema: DataSchema, value: JsonObject): JsonObject => (schema.type === 'object' ? Object.fromEntries(Object.entries(value).filter(([name]) => Object.hasOwn(schema.properties, name))) : value)
 
@@ -41,27 +44,57 @@ export async function readFiles(work: Extract<FileWork, { do: 'list' | 'fetch' }
   const files: Arrived['file'][] = []
   const fetched = async (file: There, field: DataSchema | null): Promise<Json> => {
     const place = placeOfOneFile(field, mostOfAFile)
-    if (!place) return field ? only(field, known(file)) : known(file)
+    if (!place) return field ? only(field, seen(file)) : seen(file)
     const came = await keeper.open(file, (coming) => arriving(coming, { most: place.most, system: keeper.system, ...(takeFile && { takeFile }) }))
-    if (!came) throw new CallFailure('unusable', 'empty_file', `The file "${file.name}" of ${keeper.system} is empty.`)
+    if (!came) throw new CallFailure('unusable', EMPTY, `The file "${file.name}" of ${keeper.system} is empty.`)
     files.push({ ...came.file, name: file.name })
     const here = placeOfFile(files.length - 1)
-    return place.inObject ? only(field!, { ...known(file), size: came.size, sha256: came.sha256, file: here }) : here
+    return place.inObject ? only(field!, { ...seen(file), size: came.size, sha256: came.sha256, file: here }) : here
   }
-  const done = (output: Json, more = false): Done => ({ kind: 'done', output: fitted(schema, output, keeper.system), at, version: null, more, notes: [], ...(files.length > 0 && { files }) })
+  const done = (output: Json, { more = false, notes = [] }: { more?: boolean; notes?: string[] } = {}): Done => ({ kind: 'done', output: fitted(schema, output, keeper.system), at, version: null, more, notes, ...(files.length > 0 && { files }) })
+  const takesBytes = (field: DataSchema | null): boolean => placeOfOneFile(field, mostOfAFile) !== null
+  const asksWhole = (field: DataSchema | null): boolean => field?.type === 'object' && Object.hasOwn(field.properties, 'whole')
+  /** Whoever takes the file, or asks whether it is whole, waits for a second look. */
+  const lookedAt = async (those: readonly There[], field: DataSchema | null): Promise<readonly There[]> => (takesBytes(field) || asksWhole(field) ? ((await keeper.lookAgain?.(those)) ?? those) : those)
 
   if (work.do === 'fetch') {
     const file = await keeper.one(work.file, work.from)
     if (!file) throw refused('not_found', `There is no such file in ${work.from ? keeper.say(work.from) : keeper.system}, or the account may not read it.`)
-    return { ...done(await fetched(file, schema)), version: file.version }
+    const [now = file] = await lookedAt([file], schema)
+    if (now.unfinished !== undefined && takesBytes(schema)) throw stillWritten(now.unfinished)
+    return { ...done(await fetched(now, schema)), version: now.version }
   }
-  const all = (await keeper.list(work.place)).filter(({ name }) => work.named === null || isCalled(name, work.named)).sort(newestFirst)
   const item = schema?.type === 'array' ? schema.items : null
+  const all = (await keeper.list(work.place)).filter(({ name }) => work.named === null || isCalled(name, work.named)).sort(newestFirst)
+  // one that is not whole is not there yet, unless the package wants to see that
+  const showsAll = asksWhole(item) && !takesBytes(item)
+  const left: string[] = []
+  const isTaken = ({ unfinished }: There): boolean => {
+    if (unfinished === undefined || showsAll) return true
+    left.push(unfinished)
+    return false
+  }
+  const there = all.filter(isTaken)
   const found: Json[] = []
   // one after the other: each can be as large as the package takes
-  for (const file of all.slice(0, work.limit)) found.push(await fetched(file, item))
-  return done(found, all.length > work.limit)
+  for (const file of (await lookedAt(there.slice(0, work.limit), item)).filter(isTaken)) {
+    try {
+      found.push(await fetched(file, item))
+    } catch (error) {
+      // one that somebody has begun and forgotten holds up none of the others
+      if (!(error instanceof CallFailure) || (error.code !== STILL_AT_WORK && error.code !== EMPTY)) throw error
+      left.push(error.message)
+    }
+  }
+  return done(found, { more: there.length > work.limit, notes: notesOf(left) })
 }
+
+/** So many files that were left out are named, each with its reason. */
+const MOST_NAMED = 5
+const notesOf = (left: readonly string[]): string[] => [
+  ...left.slice(0, MOST_NAMED).map((why) => `Left out: ${why}`),
+  ...(left.length > MOST_NAMED ? [`Left out: ${(left.length - MOST_NAMED).toLocaleString('en-US')} more, which are not whole yet or empty.`] : []),
+]
 
 const newestFirst = (a: There, b: There): number => (b.changedAt ?? '').localeCompare(a.changedAt ?? '') || a.name.localeCompare(b.name, 'en') || (a.id < b.id ? -1 : 1)
 
@@ -76,8 +109,8 @@ export async function changeFiles(work: Extract<FileWork, { do: 'put' | 'folder'
   if (work.do === 'remove') {
     const file = await beforehand(() => keeper.one(work.file, work.from))
     if (!file) return said({ id: work.file }, ['The file was not there any more.'])
-    await keeper.remove(file)
-    return { ...said(known(file)), takenAway: file.id }
+    const notes = await keeper.remove(file)
+    return { ...said(known(file), notes), takenAway: file.id }
   }
 
   const { file, place, whenThere } = work
@@ -86,10 +119,11 @@ export async function changeFiles(work: Extract<FileWork, { do: 'put' | 'folder'
   const wanted = nameThere(work.name, keeper.names)
   const notes = wanted === work.name.normalize('NFC') ? [] : [`The file has another name there: "${wanted}". The system does not take the name as it is here.`]
   /** `isMine`: this call has put it there. `was`: another file stood there before under this name. */
-  const labelled = async (there: There, { isMine, was, more = [] }: { isMine: boolean; was: boolean; more?: string[] }): Promise<Done> => ({
-    ...said(known(there, { sha256: file.digest, is_new: isMine }), [...notes, ...more], there.version),
-    placed: await placedAt(keeper, work, there, isMine && !was),
-  })
+  const labelled = async (there: There, { isMine, was, more = [] }: { isMine: boolean; was: boolean; more?: string[] }): Promise<Done> => {
+    // last, and after a lost answer once more: whoever waits for the sign takes the file as soon as it is there
+    await keeper.sign?.put(there)
+    return { ...said(known(there, { sha256: file.digest, is_new: isMine }), [...notes, ...more], there.version), placed: await placedAt(keeper, work, there, isMine && !was) }
+  }
 
   let remembered = memory?.known ?? null
   const { name: leftAs, draft: left } = remembered ?? {}
@@ -177,7 +211,8 @@ export async function findDone(work: FileWork, { keeper, schema }: AtWork, memor
   if (memory && !remembered) return { kind: 'not_found' }
   const wanted = isText(remembered?.['name']) ? remembered['name'] : nameThere(work.name, keeper.names)
   const there = await sameOf(keeper, await keeper.called(work.place, wanted), work.file, remembered)
-  return there ? found(known(there, { sha256: work.file.digest, is_new: true }), { placed: await placedAt(keeper, work, there, !isText(remembered?.['before'])) }) : { kind: 'not_found' }
+  // without its sign nobody takes it, so the rest of the work is still to be done
+  return there && (await keeper.sign?.isThere(there)) !== false ? found(known(there, { sha256: work.file.digest, is_new: true }), { placed: await placedAt(keeper, work, there, !isText(remembered?.['before'])) }) : { kind: 'not_found' }
 }
 
 /** That it was done must not be lost with an answer that does not fit. */

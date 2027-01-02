@@ -4,6 +4,7 @@
  */
 import type { WorkKind } from '@nexgile/agent-spec/work-kinds'
 import type { KindDayRow, QualityDayRow } from '../store/index.ts'
+import type { ModelChange } from './model-changes.ts'
 import type { LotOfSetting } from './setting.ts'
 
 /** All judges are brought to this scale, so that an agent can have several of them, and have others next month. */
@@ -68,8 +69,8 @@ export const DAYS_LOOKED_AT = DAYS_BEFORE + DAYS_AFTER
 export type QualityWarning =
   /** The average of the last `days` days is under the limit of the settings. One of these days can be over it. */
   | { why: 'under'; day: string; version: string; days: number; judged: number; average: number; limit: number }
-  /** Since this release, whose first day was `since`, the work is worse than it was. */
-  | { why: 'fell'; day: string; version: string; since: string; judged: number; average: number; before: number; beforeVersion: string }
+  /** Since this release, whose first day was `since`, the work is worse than it was. With `model` it is the same release, and since that day another model answers behind a name. */
+  | { why: 'fell'; day: string; version: string; since: string; judged: number; average: number; before: number; beforeVersion: string; model?: Omit<ModelChange, 'at' | 'day'> }
 
 const dayNumber = (day: string): number => Date.parse(`${day}T00:00:00Z`) / 86_400_000
 export const round1 = (score: number): number => Math.round(score * 10) / 10
@@ -107,6 +108,9 @@ export function isUnder(rows: readonly DayOfAgent[], limit: number): Extract<Qua
   return null
 }
 
+/** By more than what nobody would notice, and by more than chance makes. */
+const isLess = (before: Average, after: Average): boolean => before.mean - after.mean > FALLS_BY && before.mean - after.mean > SURE.fell * Math.hypot(before.error, after.error)
+
 /** Whether the work became worse with a release that is still at work. */
 export function fellAfterRelease(rows: readonly DayOfAgent[]): QualityWarning | null {
   if (rows.length === 0) return null
@@ -125,18 +129,37 @@ export function fellAfterRelease(rows: readonly DayOfAgent[]): QualityWarning | 
     const after = averageOf(rows.filter((row) => row.version === version))
     const before = averageOf(rows.filter((row) => earlier.has(row.version) && dayNumber(row.day) >= first - DAYS_BEFORE && dayNumber(row.day) <= first))
     if (!after || !before || after.judged < LEAST_JUDGED || before.judged < LEAST_JUDGED) continue
-    const fell = before.mean - after.mean
-    if (fell <= FALLS_BY || fell <= SURE.fell * Math.hypot(before.error, after.error)) continue
+    if (!isLess(before, after)) continue
     const day = (number: number): string => new Date(number * 86_400_000).toISOString().slice(0, 10)
     return { why: 'fell', day: day(last), version, since: day(first), judged: after.judged, average: after.mean, before: before.mean, beforeVersion: inOrder[index - 1]!.version }
   }
   return null
 }
 
-/** Both can be true, and each of them is a problem of its own. */
-export function warningsOf(rows: readonly DayOfAgent[], { warnUnder }: { warnUnder?: number | undefined }): QualityWarning[] {
+/**
+ * Whether the work became worse since another model answers for the agent, or judges it. Only releases that worked on both sides of that day say it: what came with a new one is the doing of the
+ * release. The day itself has answers of both models, and says nothing.
+ */
+export function fellAfterModel(rows: readonly DayOfAgent[], changes: readonly ModelChange[]): QualityWarning | null {
+  if (rows.length === 0) return null
+  const newest = dayNumber(rows.at(-1)!.day)
+  for (const { at: _, day, ...model } of changes.toReversed()) {
+    const change = dayNumber(day)
+    if (change > newest || newest - change >= DAYS_AFTER) continue
+    const [early, late] = [rows.filter((row) => dayNumber(row.day) < change && dayNumber(row.day) >= change - DAYS_BEFORE), rows.filter((row) => dayNumber(row.day) > change)]
+    const worksOn = new Set(early.filter(({ version }) => late.some((row) => row.version === version)).map(({ version }) => version))
+    const [before, after] = [averageOf(early.filter(({ version }) => worksOn.has(version))), averageOf(late.filter(({ version }) => worksOn.has(version)))]
+    if (!before || !after || after.judged < LEAST_JUDGED || before.judged < LEAST_JUDGED || !isLess(before, after)) continue
+    const last = late.findLast(({ version }) => worksOn.has(version))!
+    return { why: 'fell', day: last.day, version: last.version, since: day, judged: after.judged, average: after.mean, before: before.mean, beforeVersion: last.version, model }
+  }
+  return null
+}
+
+/** Both can be true, and each of them is a problem of its own. Of a release and a model that came close to each other, the model is named: about it the same release was asked before and after. */
+export function warningsOf(rows: readonly DayOfAgent[], { warnUnder, changes = [] }: { warnUnder?: number | undefined; changes?: readonly ModelChange[] | undefined }): QualityWarning[] {
   const done = finishedDays(rows)
-  return [warnUnder === undefined ? null : isUnder(done, warnUnder), fellAfterRelease(done)].filter((one) => one !== null)
+  return [warnUnder === undefined ? null : isUnder(done, warnUnder), fellAfterModel(done, changes) ?? fellAfterRelease(done)].filter((one) => one !== null)
 }
 
 /** Runs and answers are in one lot, and so are their numbers, as they were before there were kinds. */
@@ -147,9 +170,9 @@ export interface WarningOfLot {
   warning: QualityWarning
 }
 /** What somebody has to know about the work of one lot. `together`: the days of runs and answers; `apart`: those of each kind and tool. Both of one agent, and without today. */
-export function warningsOfLot(lot: Pick<LotOfSetting, 'kind' | 'covers' | 'warnUnder'>, { together, apart }: { together: readonly DayOfAgent[]; apart: readonly KindDayRow[] }): WarningOfLot[] {
+export function warningsOfLot(lot: Pick<LotOfSetting, 'kind' | 'covers' | 'warnUnder'>, { together, apart, changes }: { together: readonly DayOfAgent[]; apart: readonly KindDayRow[]; changes?: readonly ModelChange[] }): WarningOfLot[] {
   const { kind, warnUnder } = lot
-  const inThese = (rows: readonly DayOfAgent[], about: WarningOfLot['about']) => warningsOf(rows, { warnUnder }).map((warning) => ({ about, warning }))
+  const inThese = (rows: readonly DayOfAgent[], about: WarningOfLot['about']) => warningsOf(rows, { warnUnder, changes }).map((warning) => ({ about, warning }))
   if (isTogether(lot)) return inThese(together, {})
   const its = apart.filter((row) => row.kind === kind)
   // each tool stands for itself: one that is used rarely would be lost among the others

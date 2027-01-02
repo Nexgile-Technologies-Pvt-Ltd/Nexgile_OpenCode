@@ -60,6 +60,7 @@ check: { read: look-at-ticket, with: { ticket: "${input.ticket}", name: "Compari
 | `address` | yes | yes | Where a person opens it. Not over SFTP |
 | `type`, `changed_at` | yes | | |
 | `version` | yes | yes | In SharePoint |
+| `whole` | yes | | `false`: somebody over there [still writes it](#a-file-that-is-still-being-written). In ServiceNow and in SharePoint it is always `true` |
 | `is_new` | | yes | `false`: the same file was there already |
 
 `types` and `max_bytes` of the field hold for a file that comes. Without `max_bytes` it is 25 MB, and it is never more than [as much as the area takes](files.md#how-large-files-can-be): 50 MB until somebody changes it. Large files go part by part in both directions and do not fill the memory of the Runtime.
@@ -124,7 +125,7 @@ contracts:
 - To write, the application at Microsoft needs the **delegated** permission `Sites.ReadWrite.All` or `Files.ReadWrite.All`. The person still gets no more rights than they have. Without `may_write`, a scope that could write is refused.
 - A file goes up in parts of 5 MB ([Microsoft Graph](https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession), read on 28 December 2026). It stands in the folder only when the last part is there, so nobody finds half a file.
 - SharePoint writes the fields of a library into Word, Excel and PowerPoint files that arrive. Such a file has other bytes there than here, and a note says so.
-- A file that somebody has open or has checked out is not replaced: the step says that it is locked.
+- A file that somebody has open or has checked out is not replaced. The case [waits until they are done](gateway.md#when-somebody-has-it-open), for a day at most.
 
 ## SFTP
 
@@ -142,6 +143,9 @@ archive:
     folder: /claims
     may_write: true              # without it, files are only listed and fetched
     at_once: 4                   # calls at the same time; without it, 4
+    done_sign: "{name}.ok"       # the three below: see "A file that is still being written"
+    unfinished: [.part, .writing]
+    quiet_seconds: 120
   secret: { file: /run/secrets/archive-key }
 ```
 
@@ -155,6 +159,32 @@ archive:
 - **To replace a file**, OpenSSH puts the new one in its place in one step. A server that cannot do that gets the old one named `….old` for a moment, and the next try sets it back when the line broke there.
 - The line goes straight to the server, as the one to a [database](databases.md) does. The proxy of the setting `network` is only for HTTP.
 - The commands of SSH are not used: there is no shell, no `scp` and no port that is passed on.
+
+### A file that is still being written
+
+A bank, a cash register or an old system for orders often writes a file part by part in its place. For 40 MB over a slow line that takes minutes. A server for SFTP shows such a file from its first byte on, with the size of that moment, and says nowhere that more is coming. Whoever fetches it then gets the first 600 of 1,000 payments, and nothing looks wrong. So a file is taken only when it is whole.
+
+**Without any setting, the Runtime looks twice.** A file that was changed in the last ten minutes is looked at again after three seconds, and every file once more when its last byte has come. When its size or its time has changed, nothing of it is used.
+
+**Better is what the two sides agree.** Ask whoever writes the files what they do, and say it in the settings of the connection:
+
+| Setting | What it says | When it is right |
+| --- | --- | --- |
+| `done_sign` | The name of a second file that comes behind the first one and says that it is whole. `{name}.ok` is `payments.csv.ok` for `payments.csv`, and `{stem}.ok` is `payments.ok` | Always, when the other side can do it. It is the only way that also notices a program that broke off in the middle |
+| `unfinished` | The endings that a file has until it is whole. Without this setting, these are `.filepart`, `.part`, `.partial` and `.tmp`. An empty list, `[]`, means that there are none | When the other side gives a file its right name at the end, as most programs for SFTP can |
+| `quiet_seconds` | For so many seconds nobody may have changed a file, 5 to 86,400 | When the other side can do neither. Take more than the longest break that it makes. The clocks of the two machines should not differ by more |
+
+**What happens with a file that is not whole:**
+
+- **`fetch` waits.** The step has not failed: the case asks again after some seconds, then every minute, and after an hour every 2.5 to 5 minutes, for 7 days at most. That uses up none of the tries of `retry`. The page of the run says what it waits for. A `deadline` of the workflow makes the wait shorter.
+- **`files_in` leaves it out**, and a note of the step names it with its reason. A workflow that goes over all files of a folder takes the others, and this one the next time. A list with the field `file` leaves out an empty file in the same way, so one that somebody has forgotten there holds up none of the others.
+- **With the field `whole` in the output**, a list without `file` shows it too, with `whole: false`. Without `whole` and `file`, a list goes only by what the settings say, and does not look twice.
+
+**The sign of a file** is in no list, and it goes together with its file: `remove_file` takes the sign away first and then the file. A sign that stays alone would say of the next file with this name that it is whole from its first byte on. For the same reason a sign that is older than its file counts as none. When `{stem}.ok` belongs to `payments.csv` and `payments.pdf`, it goes with the last of the two.
+
+**A file that is put there** gets its sign too, after its own name, and it is an empty file. So the other side can wait for it in the same way, and a package needs no action of its own for that.
+
+Three things stay open. Without any of the settings, a program that stands still for longer than three seconds while the Runtime looks, and that writes nothing until the last byte was fetched, is not noticed. Neither is one that has died in the middle. And `remove_file` takes away what has the name then, also when the other side has just put a new file there: let it give each file a name of its own.
 
 ## In the kits
 

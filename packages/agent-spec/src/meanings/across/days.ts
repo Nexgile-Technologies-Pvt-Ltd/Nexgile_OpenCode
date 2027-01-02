@@ -5,6 +5,7 @@ import type { PackageNumber } from '../../schema/numbers.ts'
 import { LENGTH_OF_TIME } from '../../schema/values.ts'
 import type { FieldAt, NumberPart } from './number.ts'
 import type { MapForReach } from './reach.ts'
+import { isCycle } from './splits.ts'
 import type { DaySpan, DaySplit, WantedOf } from './wanted.ts'
 
 const own = <T>(record: Readonly<Record<string, T>>, id: string): T | undefined => (Object.hasOwn(record, id) ? record[id] : undefined)
@@ -51,7 +52,8 @@ export function daysOfPart({ looksBack }: LooksBack, days: readonly DaySpan[] | 
  * group its rows by months: each line is asked for by itself. Null: it does not look back, or nobody wants it by time. One more than there may be stands for all others.
  */
 export function linesBack({ looksBack }: LooksBack, { day, days }: Pick<WantedOf, 'day' | 'days'>, today: string): { word: string; to: string }[] | null {
-  if (looksBack === undefined || day === null) return null
+  // (of all Mondays together there is no last day, and whoever reads the question says so)
+  if (looksBack === undefined || day === null || isCycle(day)) return null
   const lines = new Map<string, string>()
   for (const span of days ?? []) {
     const last = endOf(span, today)

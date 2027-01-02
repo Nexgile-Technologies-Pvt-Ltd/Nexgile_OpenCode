@@ -41,6 +41,8 @@ export interface InboxSnapshot {
   items: InboxItem[]
   /** The unread count of the scope (null until known). */
   unread: number | null
+  /** Of one organisation: how many are unread in all others of the person, as the stream tells for all of them (END-5). */
+  elsewhere?: number
   hasMore: boolean
   loadingMore: boolean
   /** No email reaches the person any more, so what stands here comes nowhere else. */
@@ -98,6 +100,8 @@ export class InboxStore {
   private countSeq = 0
   private countInFlight = false
   private countAgain = false
+  /** What the stream said last for all organisations, until the count of this one is read beside it. */
+  private everywhere: number | null = null
   private emailIsHeldBack = false
   /** What came while the list was being read: its answer may have been written before. */
   private readonly arrived = new Map<string, InboxItem>()
@@ -351,7 +355,9 @@ export class InboxStore {
   }
 
   private countIs(count: number): void {
-    this.set({ unread: count })
+    const everywhere = this.everywhere
+    this.everywhere = null
+    this.set({ unread: count, ...(this.scope.orgId !== null && everywhere !== null ? { elsewhere: Math.max(0, everywhere - count) } : {}) })
     if (this.snap.status === 'ready' && !this.loading && this.isOff()) void this.reload()
   }
 
@@ -375,6 +381,7 @@ export class InboxStore {
         return
       }
       case 'unread':
+        this.everywhere = event.count
         if (this.snap.status === 'idle') return
         this.isTold = this.loading !== null
         // none in any organisation is none in this one: the stream says so when it opens, on nearly every page

@@ -58,7 +58,7 @@ The number stands at the end of the address that the browser shows: `https://app
 | Look who has a file | The people, and whether the whole company or everybody with the link can open it. Whoever may only read a file does not see who else can. The step gives `reach: unknown` then |
 | Read a file | The bytes as they are, for a step that reads documents. Of a file that has just come, Box says "still working on it" for some seconds |
 | Make a folder, put a file there | See above. Without `folder`, it lies in what the account has for itself, where nobody else sees it |
-| Put a new version there | The versions before it stay at Box, and a person can bring one back. A file that a colleague has locked is refused |
+| Put a new version there | The versions before it stay at Box, and a person can bring one back. For a file that a colleague has locked [the case waits](gateway.md#when-somebody-has-it-open) |
 | Put into the bin, take out of the bin | A folder goes only when nothing is in it. The company sets at Box how long the bin keeps something, and it can be set to keep nothing. So an agent should ask a person first |
 | Share with somebody | To read or to change. Box sends a mail about it. Who had the right before keeps it, also when the action is taken back. A mail address without an account at Box gets an invitation |
 | Share with the whole company | A link that only people of the company can open, once they have signed in. When the settings of the company hold links to those who are invited, the step says so |
@@ -110,7 +110,7 @@ In a company with a team space, paths begin at the root of the team: `/Finance/I
 | Look who has a file | The people and groups. Of links, Dropbox shows an account only those that it has made itself. So a file that says `reach: people` can have a link that somebody else has made |
 | Read a file | The bytes as they are. A document of Dropbox Paper is no file, and comes in the form in which Dropbox gives it out, such as Markdown |
 | Make a folder, put a file there | See above. Without `folder`, it lies in the own folder of the account. A folder that is gone in the meantime is not made again |
-| Put a new version there | Dropbox keeps the versions before it for [30, 180 or 365 days](https://help.dropbox.com/delete-restore/version-history-overview), depending on the plan, and a person can bring one back. A file that a colleague has locked is refused |
+| Put a new version there | Dropbox keeps the versions before it for [30, 180 or 365 days](https://help.dropbox.com/delete-restore/version-history-overview), depending on the plan, and a person can bring one back. For a file that a colleague has locked [the case waits](gateway.md#when-somebody-has-it-open) |
 | Delete, bring back | A folder goes only when nothing is in it and nobody else has it. To bring something back, a step needs the path at which it was. A folder is made again and has another number then |
 | Share with somebody | To read or to change. Dropbox sends a mail about it. A folder becomes a shared folder by that. For a large one this takes a while, and the step goes on when it is done. Who has access to a folder of the whole team, only an administrator changes at Dropbox |
 | Share with the whole company | A link that only people of the team can open, once they have signed in. It needs an account that belongs to a team. When a link for fewer people is there already, it is opened for the team, and taking it back makes it what it was. When the settings of the team hold links to fewer people, the step says so |

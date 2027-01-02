@@ -78,8 +78,8 @@ describe('finding a space', () => {
   })
 
   test('the parts of the list become one by name, each space once', () => {
-    expect(byName([place('Z', 'beta'), place('A', 'Alpha'), place('Z', 'beta'), place('B', 'Alpha')], 'en').map((p) => p.id)).toEqual(['A', 'B', 'Z'])
-    expect(byName([...many].reverse(), 'en')).toHaveLength(5000)
+    expect(byName([place('Z', 'beta'), place('A', 'Alpha'), place('Z', 'beta'), place('B', 'Alpha')]).map((p) => p.id)).toEqual(['A', 'B', 'Z'])
+    expect(byName([...many].reverse())).toHaveLength(5000)
   })
 
   test(`the list holds ${SHOWN_PLACES} of 5,000 and says so`, () => {
@@ -166,7 +166,7 @@ describe('the choice', () => {
 
   test('only connections that something can be chosen from, by name', () => {
     const c = (kind: KnowledgeConnection['kind'], name: string) => ({ kind, name }) as KnowledgeConnection
-    expect(choosable([c('confluence_cloud', 'wiki'), c('sharepoint', 'Sites'), c('jira_cloud', 'Tickets'), c('confluence_datacenter', 'Old wiki'), c('google_drive', 'Drives'), c('figma', 'Designs'), c('relay', 'Head office')], 'en').map((x) => x.name)).toEqual(['Drives', 'Head office', 'Old wiki', 'Sites', 'wiki'])
+    expect(choosable([c('confluence_cloud', 'wiki'), c('sharepoint', 'Sites'), c('jira_cloud', 'Tickets'), c('confluence_datacenter', 'Old wiki'), c('google_drive', 'Drives'), c('figma', 'Designs'), c('relay', 'Head office')]).map((x) => x.name)).toEqual(['Drives', 'Head office', 'Old wiki', 'Sites', 'wiki'])
   })
 
   test("only the organisation's Owners and Admins may choose", () => {

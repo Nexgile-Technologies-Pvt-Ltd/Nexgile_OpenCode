@@ -189,11 +189,13 @@ const COUNTED = new RegExp(String.raw`^(?:${MONTH}|quartal|halbjahr|platz|rang|s
 
 /** Where the first sentence ends, with the room behind it. 0: nobody knows yet. */
 function endOfSentence(text: string, isWhole: boolean): number {
-  for (const found of text.matchAll(/(?<![.!?…。！？])[.!?…。！？]+[)\]"'”’»*_`]{0,20}(\s+|(?<=[。！？][)\]"'”’»*_`]{0,20}))(?=\S)/gu)) {
+  for (const found of text.matchAll(/(?<![.!?…。！？।؟۔])[.!?…。！？।؟۔]+[)\]"'”’»*_`]{0,20}(\s+|(?<=[。！？][)\]"'”’»*_`]{0,20}))(?=\S)/gu)) {
     const before = text.slice(0, found.index + 1);
     const end = found.index + found[0].length;
     const next = text.slice(end);
-    if (SHORT.test(before.trimStart()) || /^[\p{Ll}\d]/u.test(next)) continue;
+    if (SHORT.test(before.trimStart())) continue;
+    // "でした。11月は" and "입니다. 11월은" begin a sentence, and "ca. 11" and "2026. 12. 26." do not
+    if (/^[\p{Ll}\d]/u.test(next) && !/(?:[。！？।؟۔]|\p{Script=Hangul}\.)$/u.test(before)) continue;
     if (/(?<![\d.,])\d{1,2}\.$/.test(before)) {
       if (!isWhole && /^\p{L}*$/u.test(next)) return 0;
       if (COUNTED.test(next)) continue;

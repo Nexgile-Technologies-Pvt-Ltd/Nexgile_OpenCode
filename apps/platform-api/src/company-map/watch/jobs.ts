@@ -1,6 +1,6 @@
 /**
  * CMP-8 (#2440): `company_map.watch_due`, once a minute: looks at each source whose tables were read since the last look, or whose entries changed (look.ts), and has one read again where a second
- * look has to decide. It asks no database itself. `company_map.count_keys` counts for one entry which keys find their partner in another source (count.ts). With `cloud.company_map` off for an
+ * look has to decide. It asks no database itself. `company_map.count_keys` counts for one entry which keys find their partner in another source (count.ts), and for an object how many rows have the words by which numbers choose them (count-words.ts). With `cloud.company_map` off for an
  * organisation nothing is looked at, nothing is counted and nothing is stopped. With the sources it looks at the documents of Knowledge on which entries rest (../papers/changes, DRF-3).
  */
 import type { OrgTx, Tx } from '@nexgile/db'
@@ -15,6 +15,7 @@ import type { SourceWay } from '../sources/ways.ts'
 import type { WatchEnv } from './env.ts'
 import { type Looked, lookAtSource, wayToLookAt } from './look.ts'
 import { countEntry } from './count.ts'
+import { countWords } from './count-words.ts'
 import { countsDue, lockWatch, organisationsWithMaps, readLook, setNextLook, sourceOfConnection, sourcesDue, takeCount } from './store.ts'
 
 export const WATCH_DUE_JOB = 'company_map.watch_due'
@@ -134,9 +135,9 @@ export function registerMapWatchJobs(registry: JobRegistry, envOf: () => WatchEn
     places: { most: (concurrency) => Math.max(1, Math.floor(concurrency / 8)) },
     handler: unlessHalted(async ({ kind, id }, ctx) => {
       const env = envOf()
-      if (!ctx.orgId || (kind !== 'thing' && kind !== 'link' && kind !== 'match') || typeof id !== 'string' || !env.isOn(ctx.orgId)) return
-      const outcome = await countEntry(env, ctx.orgId, { kind, id }, ctx.signal)
-      ctx.log.info('The keys of an entry of the company map were counted', { event: COUNT_JOB, outcome })
+      if (!ctx.orgId || (kind !== 'thing' && kind !== 'link' && kind !== 'match' && kind !== 'object') || typeof id !== 'string' || !env.isOn(ctx.orgId)) return
+      const outcome = kind === 'object' ? await countWords(env, ctx.orgId, id, ctx.signal) : await countEntry(env, ctx.orgId, { kind, id }, ctx.signal)
+      ctx.log.info(kind === 'object' ? 'The words of an object of the company map were counted' : 'The keys of an entry of the company map were counted', { event: COUNT_JOB, outcome })
     }),
   })
   registerFieldJobs(registry, envOf)

@@ -88,12 +88,16 @@ export function whenNext(texts: Texts, { per, end }: Pick<Budget, 'per' | 'end'>
   return whenAt(texts, at, per === 'day' || (per !== 'week' && per !== 'month' && dayOf(Date.parse(at), timeZone) === dayOf(now, timeZone)), timeZone)
 }
 
+/** In place of an amount, when there is nobody to name: nothing was used, or so many have used something and the limit holds none of them back. */
+export const usedByNobody = ({ t }: Pick<Texts, 't'>, { for: whom, each }: Pick<Budget, 'for' | 'each'>): string =>
+  each !== null && each.count > 0 && (whom === 'person' || whom === 'access_key') ? t(`budgets.each.${whom}`, { count: each.count }) : t('budgets.nobody')
+
 /** Below the bar: `USD 1,230.10 · warned on 26 Dec`, `USD 20.00 · 14 runs wait`, `600 runs · used up, room again at 10:14`. */
 export function stateOf(texts: Texts, budget: Budget, timeZone: string, now = serverNow()): string {
   const { t, language } = texts
   const amount = (value: string): string => amountIn(texts, budget.what, value)
   const part = highestOf(budget)
-  if (part === null) return t('budgets.nobody')
+  if (part === null) return usedByNobody(texts, budget)
   const waiting = waitingIn(budget)
   const said = [part.subject === null ? amount(part.used) : t('budgets.highest', { name: subjectName(texts, part), amount: amount(part.used) })]
   if (Number(part.held) > 0) said.push(t('budgets.held', { amount: amount(part.held) }))

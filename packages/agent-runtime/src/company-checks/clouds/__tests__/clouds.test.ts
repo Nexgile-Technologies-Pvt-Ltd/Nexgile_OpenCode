@@ -247,6 +247,19 @@ describe.each(services)('%s', (_name, of) => {
       expect(await again('ask')).toMatchObject({ verdict: 'ask', checks: [{ check: 'Cloud', says: 'ask', isAway: true }] })
     })
 
+    test('when it answers again the operators read no more of it, and what is known of a text from before is no answer', async () => {
+      const { server } = of()
+      const { look, troubles } = setUp(server, { check: { away: 'go_on' } })
+      await look('The first one')
+      vendors.always = () => new Response('', { status: 500 })
+      await look('The second one')
+      await look('The first one')
+      expect(troubles).toEqual(['sales checks.back', 'sales checks.away'])
+      vendors.reset()
+      await look('The second one')
+      expect(troubles).toEqual(['sales checks.back', 'sales checks.away', 'sales checks.back'])
+    })
+
     test('an answer that is not as it is described is none', async () => {
       const { server, wrong } = of()
       for (const answer of wrong) {

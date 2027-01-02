@@ -51,16 +51,26 @@ test('an action is proven not to have happened, and the same request may be made
   expect(w.finance.writes).toHaveLength(5)
 })
 
-test('a day whose calls are used up is the same, and the record says each of the two once', async () => {
+test('a day whose calls are used up, and a record that somebody has open there, are the same, and the record of the run says each of the three once', async () => {
   const request = book(scope, { invoiceId: 'inv-day', amount: '20.00' })
-  w.finance.next = ['is_full', 'day_is_over', 'day_is_over', 'is_full']
+  w.finance.next = ['is_full', 'day_is_over', 'day_is_over', 'is_full', 'is_open', 'is_open']
   const codes: unknown[] = []
-  for (let time = 0; time < 5; time++) {
+  for (let time = 0; time < 7; time++) {
     const result = await w.gateway.act(request)
     codes.push('code' in result ? [result.kind, result.code] : result.kind)
   }
-  expect(codes).toEqual([['failed', 'too_many_calls'], ['failed', 'day_used_up'], ['failed', 'day_used_up'], ['failed', 'too_many_calls'], 'done'])
-  expect(await endsOf(request)).toEqual(['action.failed', 'action.failed', 'action.done'])
+  expect(codes).toEqual([['failed', 'too_many_calls'], ['failed', 'day_used_up'], ['failed', 'day_used_up'], ['failed', 'too_many_calls'], ['failed', 'in_use'], ['failed', 'in_use'], 'done'])
+  expect(await endsOf(request)).toEqual(['action.failed', 'action.failed', 'action.failed', 'action.done'])
+})
+
+test('a worker that says that somebody has it open is asked again with an attempt of its own each time, and it happens once', async () => {
+  const request = book(scope, { invoiceId: 'inv-worker', amount: '5.00' })
+  w.finance.next = ['is_open_at_worker', 'is_open_at_worker']
+  for (let time = 0; time < 2; time++) expect(await w.gateway.act(request)).toEqual({ kind: 'failed', code: 'in_use', message: 'Mia Ott has the order open.' })
+  expect(await w.gateway.act(request)).toMatchObject({ kind: 'done' })
+  // a worker gives a repeat of an attempt the answer of the first one: with one number it would have it open for ever
+  expect(new Set(w.finance.writes.map(({ attemptId }) => attemptId)).size).toBe(3)
+  expect(await endsOf(request)).toEqual(['action.failed', 'action.done'])
 })
 
 test.each([FULL, { ...FULL, code: 'day_used_up' }, { ...FULL, code: 'still_at_work', message: 'Run 7 is not over yet.' }])('a read has failed and was not refused: $code', async (full) => {
@@ -91,6 +101,17 @@ test('a second look at a system that does not answer is told apart from every ot
   // the system has answered with an error, or a bug has thrown one
   w.finance.readsFail = { kind: 'not_known', code: 'http_500', message: 'Internal error' }
   expect(await w.gateway.act(request)).toEqual(CHECK_FAILED)
+  w.finance.readsFail = null
+  expect(await w.gateway.act(request)).toMatchObject({ kind: 'done' })
+  expect(w.finance.writes).toHaveLength(1)
+})
+
+test('a second look at a record that somebody has open says nothing about it: nothing is written, and nobody hears that it is gone', async () => {
+  const OPEN = { kind: 'refused', code: 'in_use', message: 'Ben Ott has this invoice open in Ledgerly.' } as const
+  const request = await rested('10.00')
+  w.finance.readsFail = OPEN
+  expect(await w.gateway.act(request)).toEqual({ kind: 'refused', code: 'unavailable', message: `${OPEN.message} Nothing was done now. Try it again later.`, isAway: true })
+  expect(w.finance.writes).toEqual([])
   w.finance.readsFail = null
   expect(await w.gateway.act(request)).toMatchObject({ kind: 'done' })
   expect(w.finance.writes).toHaveLength(1)

@@ -124,8 +124,7 @@ export const runComputerRoutes = [
       const { runtime, area, params: { run, digest } } = ctx
       const bytes = (await computersOf(ctx, run)).length === 0 ? null : await runtime.computers.picture(area, run, digest)
       if (bytes === null) throw nothing()
-      // the same digest is the same picture, and it is for this person alone
-      return new Response(bytes as Uint8Array<ArrayBuffer>, { headers: { 'content-type': 'image/webp', 'cache-control': 'private, max-age=86400, immutable' } })
+      return new Response(bytes as Uint8Array<ArrayBuffer>, { headers: { 'content-type': 'image/webp' } })
     },
   }),
   route({

@@ -48,6 +48,7 @@ import { firstDocumentKind, pageOfProposal, sourcesOfProposals, type DocumentPro
 import { sourceInUse, type AgentChatEnv } from './service.ts'
 import { ownChat } from './store.ts'
 import { isWrittenPage } from './with-text.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 export interface PagesEnv {
   flagEnabled: AgentChatEnv['flagEnabled']
@@ -312,7 +313,7 @@ async function takers(tx: OrgTx, userId: string, projectId: string): Promise<Pic
   if (areas || guest) return { mayTake: false, whoMay: [] }
   const people = [...(await projectPeople(tx, project)).values()].filter((p) => p.name && p.actions.has('spec.create'))
   const rank = { editor: 0, admin: 1, owner: 2, commenter: 3, viewer: 4 } as const
-  return { mayTake: false, whoMay: people.sort((a, b) => rank[a.role] - rank[b.role] || a.name!.localeCompare(b.name!)).slice(0, L.names).map((p) => p.name!) }
+  return { mayTake: false, whoMay: people.sort((a, b) => rank[a.role] - rank[b.role] || compareNames(a.name, b.name)).slice(0, L.names).map((p) => p.name!) }
 }
 
 /** A page of a run waits for the person whose answer it stands in, and for whoever it was sent to: beside such pages nobody else is named. */

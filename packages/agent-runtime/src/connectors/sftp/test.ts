@@ -34,7 +34,7 @@ export async function testSftp(options: SftpConnectorOptions, { areaId, connecti
     })
     sheet.set('sign_in', saidYes('The server takes the account.'))
     now.at = 'can_read'
-    const files = await RemoteFiles.open({ settings, system, signal: deadline.signal, leaves: () => {} }, session)
+    const files = await RemoteFiles.open({ settings, system, signal: deadline.signal, leaves: () => {}, now: () => new Date(), betweenLooks: () => Promise.resolve() }, session)
     const { length: count } = await files.list({ folder: [] })
     sheet.set('can_read', saidYes(`The folder opens. It has ${count === 0 ? 'no files' : count === 1 ? 'one file' : `${count.toLocaleString('en-US')} files`}.`, { count }))
     return sheet.result()

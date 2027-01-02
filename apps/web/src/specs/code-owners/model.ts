@@ -5,6 +5,7 @@
 import type { CodeCoverageError, CodeOwner, CodeOwnerRepository, CodeOwners, RecoveryArea, SpecCodeOwners } from '@nexgile/platform-client'
 import { codeOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { compareNames } from '../by-name'
 
 /** The same owner written in another case. */
 export const ownerKey = (name: string): string => name.toLowerCase()
@@ -24,7 +25,7 @@ export function ownersOfArea({ paths }: Pick<RecoveryArea, 'paths'>): OwnedFiles
       else by.set(ownerKey(name), { name, files })
     }
   }
-  return [...by.values()].sort((a, b) => b.files - a.files || (a.name < b.name ? -1 : 1))
+  return [...by.values()].sort((a, b) => b.files - a.files || compareNames(a.name, b.name))
 }
 
 /** What an owner has in a run. */

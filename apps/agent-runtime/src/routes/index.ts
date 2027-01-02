@@ -10,6 +10,7 @@ import { apiFileRoute } from './api-file.ts'
 import { areaAccountRoutes } from './area-accounts.ts'
 import { areaSettingRoutes } from './area-settings.ts'
 import { changesOverviewRoutes } from './changes-overview.ts'
+import { askedOftenRoutes } from './asked-often.ts'
 import { askedRoutes } from './asked.ts'
 import { boxRoutes } from './box.ts'
 import { brokenPageRoutes } from './broken-pages.ts'
@@ -235,6 +236,7 @@ export const ROUTES: readonly Route[] = [
   ...runRoutes,
   ...findRunRoutes,
   ...recheckRoutes,
+  ...askedOftenRoutes,
   ...runRowRoutes, ...runFileRoutes,
   ...runQuestionRoutes,
   ...runPictureRoutes,

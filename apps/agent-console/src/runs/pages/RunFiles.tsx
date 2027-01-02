@@ -210,7 +210,7 @@ export function RunFiles({ area, what, filter, words, look, count, timeZone, onC
           {failure?.error instanceof Lost ? (
             <NoAnswer text="runs.files.unsure" at={known.at} lost={failure.error} />
           ) : (
-            (failure !== null || own?.state === 'failed') && <Notice kind="bad">{failure === null ? t('runs.files.failed') : failure.error.reason === 'too_many_files' ? t('runs.files.tooMany') : <ErrorWords error={failure.error} />}</Notice>
+            (failure !== null || own?.state === 'failed') && <Notice kind="bad">{failure === null ? t('runs.files.failed') : failure.error.reason === 'people' ? t('runs.find.people') : failure.error.reason === 'too_many_files' ? t('runs.files.tooMany') : <ErrorWords error={failure.error} />}</Notice>
           )}
         </div>
       </div>

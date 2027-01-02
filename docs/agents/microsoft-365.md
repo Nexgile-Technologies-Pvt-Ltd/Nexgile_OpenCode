@@ -276,8 +276,8 @@ An event without the secret is refused, and the operators read it as `event.refu
 | `accessDenied` for a file | `not_allowed`, with the right and where it is given | Let the site say yes to the app, or give the person access to the site |
 | `itemNotFound` | `not_found` | Somebody moved or deleted it, or this account may not see it. Microsoft does not say which |
 | `resourceModified` (412) | `version_changed` | Read the file again |
-| `resourceLocked` (423) | The step was not done: somebody has the file open | Try it again later |
-| A file is checked out (423) | The step was not done, and names who has it | They check it in, or an administrator of the site takes the check-out back |
+| `resourceLocked` (423) | `in_use`: somebody has the file open | The case [waits until they have closed it](gateway.md#when-somebody-has-it-open), for a day at most |
+| A file is checked out (423) | `in_use`, with the name of who has it | The case waits too. They check it in, or an administrator of the site takes the check-out back |
 | `notAllowed`, or a file held for legal reasons | The step was not done: the file is locked | A person looks at its label for keeping |
 | "Unsupported app only token" of SharePoint | It needs another way to sign in | Give the program a certificate in place of its secret |
 | `quotaLimitReached` (507) | `server_refused`, with the words of Microsoft | Somebody makes room in the drive |
