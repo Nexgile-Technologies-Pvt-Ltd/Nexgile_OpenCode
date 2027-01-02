@@ -1443,6 +1443,8 @@ if (sandboxForced) {
       docker: hasContainers(docker.status), packages: packages.status === 'ready' || packages.status === 'working',
       phones: phones?.facts() ?? null,
       databases: sideServices!.running()?.map(one => ({ ...one, name: `${one.name} ${one.version}` })) ?? null,
+      // the platform calls every workspace so in which an agent alone works, and gives none of them the organisation's secrets
+      secrets: session?.registration.workspace.kind === 'specs_agent' ? 'never' : Object.keys(getExtraCommandEnv()).length > 0 ? 'some' : 'none',
     }
   })
   // The editor in the browser is a program for Linux

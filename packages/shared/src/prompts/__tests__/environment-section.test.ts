@@ -4,6 +4,7 @@ import { environmentPromptSection, type EnvironmentFacts } from '../environment-
 import { getSystemPrompt } from '../system.ts'
 import { shellProfileNote, type TerminalProfile } from '../../terminal/profiles.ts'
 import { ensureConfigDir } from '../../config/storage.ts'
+import en from '../../i18n/locales/en.json'
 
 // getSystemPrompt reads preferences (the browser tool), which need the test config folder set up,
 // as system.test.ts does: without it this file fails whenever it runs before one that sets it up
@@ -188,6 +189,26 @@ describe('## Environment', () => {
     expect(environmentPromptSection(facts({ sandboxEnabled: true }))).toMatch(line)
     expect(environmentPromptSection(facts({ platform: 'linux', release: '6.8.0', sandboxEnabled: false }))).not.toMatch(line)
     expect(environmentPromptSection(facts({ platform: 'darwin', release: '24.1.0', sandboxEnabled: true }))).not.toMatch(line)
+  })
+
+  // An agent ran a script that wanted SUPPLIER_KEY, and looked for it with 25 commands: in `git fsck --unreachable`, in /data/home, in the app's files, at /user/repos
+  it('says where the keys of a cloud workspace are, and that one that is not set is nowhere else', () => {
+    const cloud = { platform: 'linux' as const, release: '6.8.0', sandboxEnabled: true, cloudHosts: ['github.com'] }
+    for (const section of [environmentPromptSection(facts(cloud)), environmentPromptSection(facts({ ...cloud, ownSystem: 'windows' }))]) {
+      expect(section).toContain('- Keys, passwords and tokens that people entered for this workspace are environment variables of your commands: `[ -n "$NAME" ]')
+      expect(section).toContain('is nowhere else here: do not look for it, and make none up')
+      // as the page calls it
+      expect(section).toContain(`Settings > Secrets with "${en['web.settings.secrets.share']}"`)
+    }
+    const machine = { docker: false, packages: false, databases: null }
+    expect(environmentPromptSection(facts({ ...cloud, cloudMachine: { ...machine, secrets: 'some' } }))).toBe(environmentPromptSection(facts({ ...cloud, cloudMachine: machine })))
+    const empty = environmentPromptSection(facts({ ...cloud, cloudMachine: { ...machine, secrets: 'none' } }))
+    expect(empty).toContain('- Nobody has entered a key, password or token for this workspace. Those that people enter are environment variables of your commands: `[ -n "$NAME" ]')
+    expect(empty).toContain('Settings > Secrets')
+    const without = environmentPromptSection(facts({ ...cloud, cloudMachine: { ...machine, secrets: 'never' } }))
+    expect(without).toContain('This workspace gets none of the keys')
+    expect(without).not.toContain('Settings > Secrets')
+    expect(environmentPromptSection(facts({ platform: 'linux', release: '6.8.0', sandboxEnabled: true }))).not.toMatch(/secrets|none of the keys/i)
   })
 
   describe('a workspace on a machine of the organisation without a container (MCH-11)', () => {

@@ -167,6 +167,15 @@ function ownSystemLines(system: OwnSystem, phones: WorkspaceMachineFacts['phones
   ];
 }
 
+/** docs/cloud/organisation-settings.md, "Secrets". Says also when there are none: an agent that only heard where such a thing would be went on looking for it. */
+function secretsLine(there: WorkspaceMachineFacts['secrets']): string {
+  if (there === 'never') return '- This workspace gets none of the keys, passwords and tokens of the organisation, on purpose, and none is in it: do not look for one, and make none up. Say what could not be tried without it.';
+  const known = there === 'none'
+    ? 'Nobody has entered a key, password or token for this workspace. Those that people enter are environment variables of your commands'
+    : 'Keys, passwords and tokens that people entered for this workspace are environment variables of your commands';
+  return `- ${known}: \`[ -n "$NAME" ] && echo set\` says whether one is there, without showing it. One that is not set is nowhere else here: do not look for it, and make none up. Tell the user its exact name, and that an owner or admin of the organisation adds it in Settings > Secrets with "Give to every workspace in this organisation", or the workspace's owner on the Secrets tab of the Workspaces page. New commands have it about half a minute later.`;
+}
+
 /**
  * What a cloud workspace has and reaches. Without these lines an agent asked to run a Java project's tests spent 80
  * commands on finding out that there is no root, no JDK and no way to Maven's repository, and was about to take the
@@ -195,6 +204,8 @@ function cloudWorkspaceLines({ cloudHosts: hosts = [], cloudFolders: folders, cl
       `- All chats and threads of this workspace share its ${Math.max(1, Math.round(memoryMb / 1024))} GB of memory; \`free\` may show the memory of the machine around it, which is more. When a command ends with "Killed" or exit code 137, or a build says that its daemon or compiler disappeared, the memory was used up, mostly because other threads build at the same time. Do not run the same command again as it was: let it use less (one worker, a smaller heap, no second daemon, only the tests you need), or wait a few minutes. If it still does not fit, say so: a larger size of the workspace helps.`,
     ] : []),
     `${HOSTS_LINE}${named}${more}. Every other address is refused (403 from the proxy). Do not search for a way around that, such as a mirror or someone's copy of the packages: tell the user which hosts the task needs, and that an owner or admin of the organisation adds them in Settings > Network access, after which the workspace has to be stopped and started.`,
+    // A script wanted a key that nobody had entered. Its agent looked for it with 25 commands: in old commits, in the home folder, in the app's own files and at other repositories
+    secretsLine(machine?.secrets),
     // An agent asked to delete a source tried a dozen commands: `rm` in the shell met a read-only folder, and as a dev
     // server, which does not see the folder at all, it "succeeded" while the source was still there.
     ...(folders ? [
