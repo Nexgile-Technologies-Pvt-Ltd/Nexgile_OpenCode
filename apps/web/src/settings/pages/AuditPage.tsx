@@ -223,6 +223,8 @@ export default function AuditPage() {
     {
       key: 'when',
       header: t('web.settings.audit.column.when'),
+      // the day on one line and the time on the next
+      className: 'lg:min-w-27',
       cell: e => <time dateTime={e.occurredAt} className="text-caption text-secondary">{formatShortDateTime(e.occurredAt, locale) ?? ''}</time>,
     },
     {
@@ -247,7 +249,8 @@ export default function AuditPage() {
     {
       key: 'target',
       header: t('web.settings.audit.column.target'),
-      className: 'text-caption lg:w-[18%]',
+      // what it is about is what people look for: of a name they read words, never single letters
+      className: 'text-caption lg:w-[18%] lg:min-w-44',
       wideOnly: 'lg',
       cell: e => <AuditTarget event={e} />,
     },
@@ -255,13 +258,15 @@ export default function AuditPage() {
     {
       key: 'summary',
       header: t('web.settings.audit.column.details'),
-      wideOnly: 'lg',
+      // the record as it is stored stands in "Details" too, so it gives way first
+      wideOnly: 'xl',
       className: 'max-w-[18rem] text-caption lg:w-[18%]',
       cell: e => <span className="line-clamp-2 break-all font-mono text-foreground/70" data-audit-summary="">{detailsPreview(e.details)}</span>,
     },
     {
       key: 'open',
       header: <span className="sr-only">{t('web.settings.audit.column.open')}</span>,
+      className: 'max-lg:justify-self-end',
       cell: e => (
         <SecondaryButton onClick={() => setDetails(e)} aria-label={t('web.settings.audit.detailsOf', { action: e.action })} className="!px-3 !text-label-sm" data-audit-details="">
           {t('web.settings.audit.details')}

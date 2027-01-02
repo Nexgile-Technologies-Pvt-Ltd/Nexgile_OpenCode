@@ -100,6 +100,10 @@ test('on a telephone each line has the name and the place, in both themes', asyn
     await expect(row(page, 'specs.comment.thread_created')).toContainText('in “Pay by card or voucher: Requirements”')
     await expectNoSidewaysScroll(page, `the audit log at ${width} px`)
   }
+  await page.setViewportSize({ width: 390, height: 844 })
+  const line = row(page, 'specs.test_case.deleted')
+  const right = async (what: string) => { const box = (await line.locator(what).boundingBox())!; return Math.round(box.x + box.width) }
+  expect(await right('[data-audit-details]'), '"Details" ends where the word above it ends').toBe(await right('[data-audit-outcome]'))
   await shot(page, 'phone-light', LIST)
   await page.emulateMedia({ colorScheme: 'dark' })
   await expectNoSeriousViolations(page)
@@ -107,4 +111,23 @@ test('on a telephone each line has the name and the place, in both themes', asyn
   await shot(page, 'phone-dark', LIST)
   await page.setViewportSize({ width: 1440, height: 900 })
   await shot(page, 'desk-dark', LIST)
+})
+
+test('on a small desk a name is read in words, and the day stays on one line', async ({ browser, specsTeam }) => {
+  const s = await specsTeam(browser, [...team.members])
+  await work(s)
+  const { page } = s.owner
+  await page.goto(`/o/${s.orgSlug}/settings/audit`)
+  for (const width of [1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 800 })
+    const thing = row(page, 'specs.test_case.deleted').locator('td [data-audit-named]').last()
+    await expect(thing).toContainText('TC-1 A card is refused')
+    const cell = (await thing.locator('xpath=ancestor::td[1]').boundingBox())!
+    expect(cell.width, `the column with the names at ${width} px`).toBeGreaterThanOrEqual(170)
+    const when = (await row(page, 'specs.test_case.deleted').locator('time').boundingBox())!
+    expect(when.height, `the day and the time at ${width} px`).toBeLessThan(45)
+    await expectNoSidewaysScroll(page, `the audit log at ${width} px`)
+  }
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await shot(page, 'desk-small', LIST)
 })
