@@ -72,7 +72,7 @@ const namedIn = (text: string): string[] =>
   [...text.matchAll(/\bout: '([a-z_]+)'|\b(?:fetchOut|leave|isClosed)\('([a-z_]+)'/g)].map((found) => (found[1] ?? found[2])!)
 
 const files = (await Promise.all(
-  [...new Bun.Glob('**/*.ts').scanSync(SRC)].filter((file) => !/__tests__|\.test\.|\.integration\./.test(file)).map(async (file) => ({ file, text: code(await Bun.file(join(SRC, file)).text()) })),
+  [...new Bun.Glob('**/*.ts').scanSync(SRC)].map((file) => file.replaceAll('\\', '/')).filter((file) => !/__tests__|\.test\.|\.integration\./.test(file)).map(async (file) => ({ file, text: code(await Bun.file(join(SRC, file)).text()) })),
 )).filter(({ file, text }) => !ITSELF.has(file) && isCalling(text))
 
 describe('every call says to whom it goes', () => {

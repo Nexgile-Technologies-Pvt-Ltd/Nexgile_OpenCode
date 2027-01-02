@@ -80,7 +80,8 @@ function world({ updates = {}, own = false, folder = join(root, String(n++)), no
   mkdirSync(folder, { recursive: true })
   const file = join(folder, 'settings.json')
   writeFileSync(file, JSON.stringify({ server: platform.url.origin, updates: { releaseKeys: [ours.publicKey], ...updates }, ...(own ? { image: 'company/runner:1' } : {}) }))
-  const settings = readSettings(file, folder, 'linux')
+  // the folder of a test may have a longer path than a person may choose: on Windows it is below AppData
+  const settings = { ...readSettings(file, null, 'linux'), folder }
   const w: World = { settings, programs: new Programs(folder), docker: [], logs: [], left: 0, busy: 0, broken: null, gone: new Set() } as unknown as World
   const say = (event: string, fields?: LogFields) => void w.logs.push({ event, ...fields })
   const log = { info: say, warn: say }

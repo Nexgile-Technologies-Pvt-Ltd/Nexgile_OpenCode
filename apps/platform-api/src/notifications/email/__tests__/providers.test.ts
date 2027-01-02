@@ -177,13 +177,15 @@ describe('smtp provider', () => {
 
   test('a server that has the message and does not say yes yet: a page takes it for sent, and one that never said a word is not', async () => {
     const s = start()
-    s.thinksMs = 400
+    s.thinksMs = 1_000
     const p = createSmtpProvider({ url: s.url, requireTls: false })
     cleanups.push(() => void p.close?.())
-    expect(await p.send(msg(), AbortSignal.timeout(200)).then(() => null, (e) => e)).toBeInstanceOf(EmailUnansweredError)
-    await sendForPage(p, msg(), AbortSignal.timeout(200))
+    expect(await p.send(msg(), AbortSignal.timeout(500)).then(() => null, (e) => e)).toBeInstanceOf(EmailUnansweredError)
+    // the same once more, and the yes to the first one comes while the page waits: that is not the end of the second one
+    await sendForPage(p, msg(), AbortSignal.timeout(750))
     expect(s.messages).toHaveLength(2)
     // with more time it hears the yes
+    s.thinksMs = 50
     expect((await p.send(msg(), signal())).providerMessageId).toContain(msg().idempotencyKey)
 
     const silent = startFakeSmtp({ isSilent: true })

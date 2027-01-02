@@ -25,8 +25,10 @@ for await (const line of console) {
   } else {
     if (text.startsWith('slow')) await Bun.sleep(300)
     const v = new Float32Array(LENGTH)
-    v[0] = text === 'environment' ? Object.keys(process.env).filter(foreign).length : text.length
+    v[0] = text.length
     v[1] = process.pid
+    // the names of its environment that are not its own, one number for each letter
+    if (text === 'environment') v.fill(0).set(Array.from(Object.keys(process.env).filter(foreign).join(' ').slice(0, LENGTH), (letter) => letter.charCodeAt(0)))
     say({ id, vector: Buffer.from(v.buffer).toString('base64') })
   }
 }
