@@ -23,7 +23,7 @@ test('whoever is asked reads what is open in the letter, and writes it right', a
   await expect(title).toBeVisible()
   await expect(main.getByText('text: “[Customer Name]” is a gap that nobody has filled in.')).toBeVisible()
   await expect(main.getByText('text speaks of an attachment, and nothing is attached: “Please find the return label attached.”')).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Why you are asked' })).toContainText('Something in the text of this request is open, does not add up, belongs to somebody else, is in another language or confirms a promise, so a person looks at it before it goes out.')
+  await expect(page.getByRole('region', { name: 'Why you are asked' })).toContainText('Something in the text of this request is open, does not add up, belongs to somebody else, is for colleagues, is in another language or confirms a promise, so a person looks at it before it goes out.')
   const change = main.getByRole('button', { name: 'Change the text' })
   expect((await title.boundingBox())!.y).toBeLessThan((await change.boundingBox())!.y)
   for (const colorScheme of ['dark', 'light'] as const) {
@@ -131,6 +131,40 @@ test('whoever is asked reads what the agent has worked out wrongly, with what co
   await expect(page.getByText('the agent has your text')).toBeVisible()
   const said = await page.request.get(`${bench.address}/api/v1/areas/${AREA}/approvals/${asked.id}`)
   expect(await said.json()).toMatchObject({ state: 'refused', unfinished: [{ kind: 'sum', is: '149.70' }, { kind: 'weekday', is: '5' }], decisions: [{ answer: 'no', wanted: { text: right, invoiceId: 'INV-3' } }] })
+})
+
+test('whoever is asked reads that the letter asks for what the customer has written, and puts it right', async ({ context, bench }) => {
+  const role = `writers-${crypto.randomUUID().slice(0, 8)}`
+  const text = 'Dear Anna,\n\nwe are sorry that your lamp came broken. Please tell us your order number.\n\nKind regards\nYour lamp shop'
+  const unfinished = [{ kind: 'known', path: '/text', written: 'Please tell us your order number.', read: 'K-4711' }]
+  const asked = await bench.tell('ask', { role, caseKey: 'L-9', title: 'Write to the customer L-9', input: { text, invoiceId: 'INV-3' }, amount: null, limits: [], agent: 'writer', askedBy: 'action:write-to-customer', because: null, unfinished })
+  await bench.signInAs(context, 'Mia Meyer', { [AREA]: ['approver', role] })
+  const page = await context.newPage()
+  const main = page.getByRole('main')
+  await page.goto(`${bench.address}/areas/${AREA}/inbox/${asked.id}`)
+  const title = main.getByText('It asks for something that they have written already', { exact: true })
+  await expect(title).toBeVisible()
+  await expect(main.getByText('text asks: “Please tell us your order number.” They have written “K-4711”.')).toBeVisible()
+  if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/known-request.png`, fullPage: true })
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectAccessible(page)
+  }
+  await page.getByLabel('Language').selectOption('de')
+  await expect(main.getByText('text fragt: „Please tell us your order number.“ Geschrieben wurde schon „K-4711“.')).toBeVisible()
+  await fits(page)
+  await page.setViewportSize({ width: 360, height: 740 })
+  await fits(page)
+  if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/known-request-phone.png`, fullPage: true })
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.getByLabel('Sprache').selectOption('en')
+  await main.getByRole('button', { name: 'Change the text' }).click()
+  const right = text.replace('Please tell us your order number.', 'We look into your order K-4711.')
+  await main.getByRole('textbox', { name: 'text', exact: true }).fill(right)
+  await main.getByRole('button', { name: 'Give the agent this text' }).click()
+  await expect(page.getByText('the agent has your text')).toBeVisible()
+  const said = await page.request.get(`${bench.address}/api/v1/areas/${AREA}/approvals/${asked.id}`)
+  expect(await said.json()).toMatchObject({ state: 'refused', unfinished: [{ kind: 'known', read: 'K-4711' }], decisions: [{ answer: 'no', wanted: { text: right, invoiceId: 'INV-3' } }] })
 })
 
 test('whoever is asked reads whose account stands in the letter, beside the gap in it', async ({ context, bench }) => {

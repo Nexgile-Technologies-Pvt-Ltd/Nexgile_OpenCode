@@ -96,6 +96,28 @@ test('a number that the agent has read nowhere: in a letter a person reads it fi
   expect(world.letters).toEqual([right])
 })
 
+test('it asks for the order number that stands in their message: the agent hears it, and nobody is asked because of it', async () => {
+  const [asks, better] = ['Dear Dora, we are sorry. Could you tell us your order number?', 'Dear Dora, we are sorry. A new lamp for your order K-4711 is on its way.']
+  const told: string[] = []
+  const wants = 'Please answer the customer of INV-3, who writes: "Hello, my lamp from order K-4711 came broken. Dora"'
+  writes = [asks, (heard) => (told.push(...heard.answers), better)]
+  await emma.answer(await emma.begin(wants))
+  expect(world.letters).toEqual([better])
+  expect(told.join('\n')).toContain('asks “Could you tell us your order number?”, and “K-4711” stands in what you have read')
+  // it insists: a question too many is no reason to wait for a person
+  const again = `${asks} Thank you.`
+  writes = [again, again]
+  await emma.answer(await emma.begin(wants))
+  expect(world.letters).toEqual([better, again])
+  // in a conversation the person gets the better answer alone
+  const script = world.script
+  let count = 0
+  world.script = () => (count++ === 0 ? { pieces: ['I am sorry. ', 'Please tell me ', 'your order ', 'number.'], everyMs: 60 } : 'I am sorry. I look for your order K-4711 now.')
+  const { parts } = await emma.answer(await emma.begin('My lamp from order K-4711 came broken. What now?'))
+  world.script = script
+  expect(parts).toEqual([{ kind: 'text', text: 'I am sorry. I look for your order K-4711 now.' }])
+})
+
 test('a number that it makes up in a conversation, the person never gets', async () => {
   const script = world.script
   const asked: string[] = []

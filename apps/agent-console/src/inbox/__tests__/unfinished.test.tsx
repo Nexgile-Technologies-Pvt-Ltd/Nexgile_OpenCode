@@ -63,6 +63,16 @@ test('a promise that the text confirms and that nobody of the company has made s
   expect(read('en', open(confirms, { kind: 'gap', path: ['text'], written: '[date]' }))).toMatch(/^The text confirms a promise .* The text is not finished /u)
 })
 
+test('a question that they have answered already stands there with what they have written', () => {
+  const asks = { kind: 'known' as const, path: ['text'], written: 'Please tell us your order number.', read: 'K-4711' }
+  expect(read('en', open(asks))).toBe('It asks for something that they have written already The letter asks: “Please tell us your order number.” They have written “K-4711”. Change the text, or say no and write what stands in their message. Then the agent can write it anew.')
+  expect(read('de', open(asks))).toStartWith('Der Text fragt nach etwas, das schon geschrieben wurde The letter fragt: „Please tell us your order number.“ Geschrieben wurde schon „K-4711“.')
+  // whoever may not read values reads that there is one
+  expect(read('en', open({ kind: 'known', path: ['text'], written: asks.written }))).toContain('The letter asks for something that they have written already: “Please tell us your order number.”')
+  expect(read('en', { ...open(asks), agent: null })).toEndWith('They have written “K-4711”.')
+  expect(read('en', open(asks, { kind: 'gap', path: ['text'], written: '[date]' }))).toStartWith('The text is not finished ')
+})
+
 test('something for colleagues stands by itself, with where the agent has read it', () => {
   const price = { kind: 'for_colleagues' as const, path: ['text'], written: '31.20 EUR', read: 'purchase_price', inField: true }
   const march = { kind: 'for_colleagues' as const, path: ['text'], written: 'the batch of March was faulty', read: 'do not tell customers', inField: false }

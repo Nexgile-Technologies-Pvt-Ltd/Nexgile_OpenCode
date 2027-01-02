@@ -13,6 +13,7 @@ So a program looks at each text before an action sends it. No model is asked, so
 | **A way to somebody that stands nowhere** | A telephone number, a bank account, an email address or a link that stands in nothing that the agent was given: see [below](#what-the-agent-has-read-nowhere) |
 | **Mr or Ms** where nothing says it | "Sehr geehrter Herr Kim", "Dear Mr Weber", "Chère Andrea": see [below](#how-somebody-is-addressed) |
 | **What does not add up** | "3 × 49.90 EUR, that is 139.70 EUR", a total that its lines do not make, "Tuesday, 8 January 2027", which is a Friday: see [below](#what-does-not-add-up) |
+| **A question that they have answered already** | "Please tell us your order number", and it stands in their letter: see [below](#what-they-have-written-already) |
 | **Words of the model** for whoever works with it | "Sure! Here is the email to the customer:" above the letter, "Let me know if you want it shorter" below it, a subject line inside of the text, a fence of three backticks around the whole |
 
 Whether the letter is [in the language of whoever reads it](their-language.md), and whether a word in other letters stands in the middle of it, is looked at in the same way.
@@ -104,10 +105,33 @@ Let a [rule](decision-tables.md) or [code](calculate.md) do the sums that matter
 
 **In the answer to a person in a conversation** it is looked at too, as with the number that stands nowhere: the agent hears of it once, and nobody reads the wrong sum while it is written.
 
+## What they have written already
+
+"We are sorry that your lamp came broken. Please tell us your order number." The number stands in the first line of their letter. They write it a second time, wait another day, and think that nobody has read what they wrote.
+
+So a program looks at what a letter asks for: the number of an order, an invoice, a customer, a contract, a booking, a parcel, a device or a case, a telephone number, an account, or an email address. It knows the words in English, German, French, Spanish, Italian, Dutch, Portuguese and Polish. When people have written exactly one of this kind in the case, the agent hears it, with the value:
+
+> "text" asks “Please tell us your order number.”, and “K-4711” stands in what you have read
+
+It is told to use it, to look it up, and, when nothing is found for it, to name it in the letter and to say what is wrong with it. "We find no order K-4711. Could you look at the number once more?" is a good question, and nobody has to guess whether their letter was read.
+
+**No person is asked because of it.** A question too many costs a day and nobody's money. So when the agent asks the same again, the letter goes out. Whoever is asked about the letter for another reason reads it there.
+
+It says nothing when the question can be a fair one:
+
+- they have written two different ones, and the question is which;
+- the letter names the number, or asks for the right, the new or another one;
+- the number stands only in a record of your systems. Sometimes it is what proves who somebody is, and a person has to say it;
+- "Have your order number ready when you call us", "give your order number with the payment", "you find your order number on the invoice".
+
+It does not see other questions, such as "When did you buy it?" or "Which colour?", and a number that stands in a picture or in a file that is attached and that the agent was not given as text.
+
+**In the answer to a person in a conversation** it is the same, and the person does not read the question while it is written.
+
 ## What happens then
 
 1. **The agent hears it first.** Nothing is done, and it reads which place is open and what it can do: fill it in with what the case says, look it up, or write the text so that it does not need it. Of a sum it reads what comes out, and that the mistake can be in the numbers before it just as well. It is told never to make it up. That costs nobody anything. In the record it is the refusal `not_finished`. All letters of one answer are told at once, and for one action in one step that happens three times at most.
-2. **What it sends again all the same, a person reads**, except a [form of address that it has only guessed](#how-somebody-is-addressed). The request says at the top what is open, and for a sum both numbers. The role is the one that the action names for its approval, or the owner of the action where it asks nobody.
+2. **What it sends again all the same, a person reads**, except a [form of address that it has only guessed](#how-somebody-is-addressed) and [a question that they have answered already](#what-they-have-written-already). The request says at the top what is open, and for a sum both numbers. The role is the one that the action names for its approval, or the owner of the action where it asks nobody.
 3. **The person changes the text, says no, or says yes.** With "Change the text" they write what belongs there, and the agent sends that. A letter that is right as it stands goes out with the yes.
 
 **A step of the workflow** writes no text anew. So when an agent writes a letter and a step behind it sends it, the agent hears of a gap in its answer once, and may write the answer again. When the gap is still there, or the number that stands nowhere, or the sum that is wrong, a person is asked before the step sends it. Where the limits of the step or a budget leave no room for another answer, the first one counts, and the step does not fail because of it. Of an attachment nothing is said to the agent here, because nobody knows yet what goes along with the letter.
@@ -133,6 +157,7 @@ Fields for queries, code, addresses and choices are not looked at, and neither i
 
 - `salutationsIn(text)` finds how somebody is addressed, and `new Given(texts).people.holds(form, names)` says whether something says so, or the other. Its words stand in `salutations.ts`.
 - `contactsIn(text)` finds the telephone numbers, accounts, addresses and links. `new Given(texts).holds(contact)` says whether one stands in what the agent was given. What it insists on goes to the gateway as `nowhere` of the request, because only the step of the agent knows what it has read.
+- `asksAgain(text, letters)` finds what a text asks for although it stands in what people have written. Its words stand in `asks-again-words.ts`, one list for each language: what has a number, how somebody asks for it, and the words with which it is no question, such as "ready" or "correct". `new Given(texts, ofCase)` has both: all that the agent was given, and only what belongs to this case, without the examples in its instructions.
 - `textsOfInput(action, schema, input)` of `@nexgile/agent-spec/unfinished` says which fields are texts, whether a file goes along, and whether the gaps are meant. `unfinishedIn(texts, around)` finds what is open. `workedOutWrongly(text, today)` finds the sums and the days of the week, each with `is`, what comes out.
 - The agent hears it in `packages/agent-runtime/src/agent-step/unfinished-text.ts`. The gateway asks a person with `UnfinishedTexts` in `packages/agent-runtime/src/gateway/unfinished.ts`, and keeps what it found as `unfinished` of the request. `askedBy` is `letter-check` when this is the only reason.
 - A new word for a gap, or another language, belongs into the lists in `packages/agent-spec/src/unfinished`, with one example that is found and one honest letter that is not.

@@ -439,6 +439,18 @@ describe('what stands on a card', () => {
     ])
   })
 
+  test('whoever is asked reads on the card what the text asks for although they have written it', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const id = await askApproval(program, {
+      run: await openRun(program), role, input: { text: 'We are sorry. Please tell us your order number.' },
+      unfinished: [{ kind: 'known', path: '/text', written: 'Please tell us your order number.', read: 'K-4711' }, { kind: 'known', path: '/text', written: 'Please tell us your order number.' }],
+    })
+    const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /^text/u.test(note))
+    expect(await notes('en')).toEqual(['text asks “Please tell us your order number.” They have written it already: “K-4711”.', 'text asks for something that they have written already: “Please tell us your order number.”'])
+    expect(await notes('de')).toEqual(['text fragt: „Please tell us your order number.“ Das wurde schon geschrieben: „K-4711“.', 'text fragt nach etwas, das schon geschrieben wurde: „Please tell us your order number.“'])
+  })
+
   test('whoever is asked reads on the card in which language the text is, and in which one it belongs', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })

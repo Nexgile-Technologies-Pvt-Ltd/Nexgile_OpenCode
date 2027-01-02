@@ -155,13 +155,14 @@ export interface UnfinishedText {
    * 2027", and that is a Friday. `of_another`: it was read in a record of somebody who does not get the text. `language`: the text is in another language than the
    * one of whoever gets it (docs/agents/their-language.md). `letters`: a word in other letters than the rest. `promised`: it says that we have promised
    * something, and only whoever wants it says so (docs/agents/said-to-be-promised.md). `for_colleagues`: it was read where it says that it is for colleagues, and somebody outside gets the text (docs/agents/for-colleagues.md).
+   * `known`: it asks them for something that they have written already. No person is asked because of it.
    */
-  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere' | 'salutation' | 'sum' | 'weekday' | 'of_another' | 'language' | 'letters' | 'promised' | 'for_colleagues'
+  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere' | 'salutation' | 'sum' | 'weekday' | 'of_another' | 'language' | 'letters' | 'promised' | 'for_colleagues' | 'known'
   /** `/text`, `/lines/1/note` */
   path: string
   /** As it stands in the text, with the signs for hidden values. A long sentence is cut. For `language`, how the text begins. */
   written: string
-  /** For `salutation`: what the agent was given and that says the other, such as "gender: female". Left out: nothing says anything, and no person is asked because of it. For `of_another`: whose it is, such as "Ben Weber (K-815)". For `for_colleagues`, where it stood. Left out: whoever decides may not read that. */
+  /** For `salutation`: what the agent was given and that says the other, such as "gender: female". Left out: nothing says anything, and no person is asked because of it. For `of_another`: whose it is, such as "Ben Weber (K-815)". For `for_colleagues`, where it stood. Left out: whoever decides may not read that. For `known`: what they have written. */
   read?: string
   /** Of a sum what comes out, as the text writes its numbers. Of a day of the week the number of the right one, from 1 for Monday on. Null: nobody can say. */
   is?: string | null

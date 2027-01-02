@@ -6,6 +6,7 @@
 import { promisesConfirmed } from '../claims/confirmed.ts'
 import { sentencesOf, type Stretch } from '../claims/sentences.ts'
 import { type WorkedOut, wronglyWorkedOut } from './adds-up.ts'
+import { asksAgain } from './asks-again.ts'
 import { speaksOfAttachments } from './attachments.ts'
 import { type Contact, contactsIn, type Given } from './contacts.ts'
 import { gapsIn, isQuoted, withoutCode } from './gaps.ts'
@@ -14,11 +15,12 @@ import { saidToUs } from './to-us.ts'
 import { strayLettersIn } from '../written-in/letters.ts'
 
 export { type WorkedOut } from './adds-up.ts'
+export { asksAgain } from './asks-again.ts'
 export { type Contact, contactBeginsAt, contactsIn, Given } from './contacts.ts'
 export { salutationBeginsAt } from './salutations.ts'
 export { type ActionWithTexts, type InputTexts, textsOfInput } from './fields.ts'
 
-export const UNFINISHED_KINDS = ['gap', 'attachment', 'to_us', 'nowhere', 'salutation', 'sum', 'weekday', 'of_another', 'language', 'letters', 'promised', 'for_colleagues'] as const
+export const UNFINISHED_KINDS = ['gap', 'attachment', 'to_us', 'nowhere', 'salutation', 'sum', 'weekday', 'of_another', 'language', 'letters', 'promised', 'for_colleagues', 'known'] as const
 export type UnfinishedKind = (typeof UNFINISHED_KINDS)[number]
 
 export interface WrittenText {
@@ -36,6 +38,7 @@ export interface Unfinished {
   /**
    * For `salutation`: what stands in what the writer was given, when that says the other, such as "gender: female". Left out: nothing there says anything.
    * For `of_another`, which `ofSomebodyElse` of `../claims` finds: whose it is. For `for_colleagues`, which `forColleagues` finds there: where it stood.
+   * For `known`: what they have written already, and the text asks them for it.
    */
   read?: string
   /** Of a sum what comes out, in the way of the text. Of a day of the week the number of the right one, from 1 for Monday on. Null: nobody can say. */
@@ -131,8 +134,18 @@ export const confirmedIn = (texts: readonly WrittenText[]): Unfinished[] =>
     const own = withoutOlder(text)
     return isTemplate ? [] : promisesConfirmed(own).map(({ start, end }): Unfinished => ({ kind: 'promised', path, written: cut(own.slice(start, end).replace(/\s+/gu, ' ').trim()) }))
   }).slice(0, MOST_UNFINISHED)
-/** Whether a person is asked because of it, when nobody asks for another reason. */
-export const asksPerson = ({ kind, read }: Pick<Unfinished, 'kind' | 'read'>): boolean => kind !== 'salutation' || read !== undefined
+/**
+ * Where a text asks whoever gets it for something that people have written in this case already: "Please tell us your order number", and it stands in their
+ * letter (docs/agents/unfinished-letters.md#what-they-have-written-already).
+ */
+export const knownIn = (texts: readonly WrittenText[], given: Pick<Given, 'ofCase'>): Unfinished[] =>
+  texts.flatMap(({ path, text, isTemplate }) => {
+    const own = withoutOlder(text)
+    return isTemplate ? [] : asksAgain(own, given.ofCase).map(({ start, end, known }): Unfinished => ({ kind: 'known', path, written: cut(own.slice(start, end).trim()), read: cut(known) }))
+  }).slice(0, MOST_UNFINISHED)
+
+/** Whether a person is asked because of it, when nobody asks for another reason. A question too many costs a day, and nobody's money. */
+export const asksPerson = ({ kind, read }: Pick<Unfinished, 'kind' | 'read'>): boolean => kind !== 'known' && (kind !== 'salutation' || read !== undefined)
 
 /** Words in other letters than the rest of a letter, which its writer has read nowhere: "Please send us the 订单号" (docs/agents/their-language.md#a-word-in-other-letters). */
 export const strayIn = (texts: readonly WrittenText[], given: Pick<Given, 'texts'>): Unfinished[] =>

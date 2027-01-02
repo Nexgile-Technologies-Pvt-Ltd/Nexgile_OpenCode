@@ -99,6 +99,32 @@ describe('an answer in a conversation', () => {
     expect(shown.filter((one) => /Mr?$|Ki$/u.test(one) || (second === WHOLE && one.includes('Mr')))).toEqual([])
   })
 
+  describe('what the person has written already', () => {
+    const LOST = { text: 'My lamp from order K-4711 has not come. You can reach me on 0171 234 56 78.' }
+    const AGAIN = 'I am sorry to hear that. Could you tell me your order number?'
+    const LOOKED = 'I am sorry to hear that. I find no order K-4711. Could you look at the number once more?'
+
+    test('the agent hears that it stands there, and nobody reads the question while it is written', async () => {
+      const { said, times, model } = await talk([says(AGAIN), says(LOOKED)], LOST)
+      expect([said, times]).toEqual([LOOKED, 2])
+      expect(lastOf(model)).toStartWith('Your answer asks “Could you tell me your order number?”, and “K-4711” stands in what you have read. Do not ask for what stands there already')
+      const shown: string[] = []
+      const reader = { enough: new AbortController().signal, begins: () => Promise.resolve(), tell: () => Promise.resolve(), show: (one: { text: string }) => (shown.push(one.text), Promise.resolve()) } as unknown as AnswerReader
+      expect((await talk([says(AGAIN), says(LOOKED)], { ...LOST, reader })).said).toBe(LOOKED)
+      expect(shown.filter((one) => one.includes('order number'))).toEqual([])
+    })
+
+    test('once: what it asks again all the same, the person reads', async () => {
+      expect(await talk([says(AGAIN), says(AGAIN)], LOST)).toMatchObject({ said: AGAIN, times: 2 })
+    })
+
+    test.each([
+      ['they have not written it', 'My lamp has not come.', AGAIN],
+      ['they have two, and it asks which', 'My orders are late: order K-4711 and order K-4712.', AGAIN],
+      ['it stands only in what the agent was told of itself', 'Where is my lamp?', 'Could you tell me your telephone number?'],
+    ])('a fair question: %s', async (_why, text, answer) => expect(await talk([says(answer)], { text, agent: { instructions: 'Say it so: "You can reach me on 0800 123 4567", or "my order K-9999".' } as never })).toMatchObject({ said: answer, times: 1 }))
+  })
+
   describe('what it has worked out wrongly', () => {
     const WRONG = 'Three lamps are 3 × 49.90 EUR, that is 139.70 EUR. We come on Tuesday, 12 January.'
     const WELL = 'Three lamps are 3 × 49.90 EUR, that is 149.70 EUR. We come on Tuesday, 12 January.'
@@ -160,6 +186,16 @@ describe('an answer that other steps use', () => {
     const request = stepRequest({ tools: [readInvoice], ...answers })
     expect(await run(request, [letter(MADE_UP), letter(RIGHT)])).toMatchObject({ output: { letter: RIGHT }, nowhere: [], times: 2 })
     expect(await run(request, [letter(MADE_UP), letter(MADE_UP)])).toMatchObject({ output: { letter: MADE_UP }, nowhere: ['0800 765 4321'], times: 2 })
+  })
+
+  test('a letter for another step that asks for what the customer has written', async () => {
+    const request = { ...stepRequest({ tools: [], ...answers }), input: { mail: 'Hello, my lamp from order K-4711 is broken. Anna Miller' } }
+    const [asks, better] = [letter('Dear Anna Miller, we are sorry. Please tell us your order number.'), letter('Dear Anna Miller, we are sorry. We look into your order K-4711.')]
+    const { output, times, model } = await run(request, [asks, better])
+    expect([output, times]).toMatchObject([{ letter: 'Dear Anna Miller, we are sorry. We look into your order K-4711.' }, 2])
+    expect(lastOf(model)).toStartWith('Your answer is used as it stands, and it asks for something that has been written already:\n- "letter" asks “Please tell us your order number.”, and “K-4711” stands in what you have read')
+    // it insists, and the workflow hears nothing of it: no person is asked because of a question
+    expect(await run(request, [asks, asks])).toMatchObject({ nowhere: [], times: 2 })
   })
 
   test('it says to the workflow how it has addressed somebody all the same', async () => {
