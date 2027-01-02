@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
-import { COMPANY_MAP_DECISIONS, COMPANY_MAP_KINDS, type CompanyMapEntry, type CompanyMapKind } from '@nexgile/platform-client'
+import { COMPANY_MAP_DECISIONS, COMPANY_MAP_KINDS, COMPANY_MAP_OWNER_GONE, type CompanyMapEntry, type CompanyMapKind } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { platform } from '../../shell/platform'
 import { Decisions } from '../../studio/ontology/Decisions'
@@ -322,6 +322,20 @@ describe('the forms', () => {
 test('whoever writes one entry more than the map can have reads that it is full, and what to do', () => {
   const full = { status: 409, code: 'limit_reached', message: '', details: { limit: 'company_map_entries', max: 20_000 } }
   expect(textOf(html(<Problem error={full} />))).toContain('The map is full. First take out some entries that nobody needs.')
+})
+
+test('the filter calls people by their name, and nobody who is here "no longer here"; from an old link nobody reads an id', async () => {
+  const list = new MapStore<CompanyFilters>(callsOf(madeUpMap(), ADAM), 0, ALL)
+  await list.read(ALL)
+  const { about, ...rest } = list.getSnapshot()
+  const [anna, ben] = ['person:01990000-0000-7000-8000-00000000000a', 'person:01990000-0000-7000-8000-00000000000b'] as const
+  const owners = [{ value: anna, count: 3, name: 'Anna Example' }, { value: COMPANY_MAP_OWNER_GONE, count: 2 }, { value: null, count: 1 }]
+  const filter = (owner: string | null) => textOf(html(<FiltersBar snapshot={{ ...rest, filters: { ...ALL, owner }, about: { ...about!, facets: { ...about!.facets, owners } } }} onFilters={() => {}} />))
+  const gone = (text: string) => text.split('Somebody who is no longer here').length - 1
+  expect(filter(null)).toContain('Anna Example (3)')
+  expect(filter(null)).toContain('Somebody who is no longer here (2)')
+  expect([gone(filter(null)), gone(filter(anna)), gone(filter(ben))]).toEqual([1, 1, 2])
+  expect(filter(ben)).not.toContain(ben)
 })
 
 test('"Everything" counts what its list shows: what somebody took out has a line of its own', async () => {

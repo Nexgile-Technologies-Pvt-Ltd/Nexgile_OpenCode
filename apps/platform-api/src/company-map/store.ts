@@ -9,7 +9,7 @@
 import type { OrgTx, SqlFragment } from '@nexgile/db'
 import { aloneBecause, canonicalText, keepsOf, meaningText, reviewRank, riskOf, textDigest, type Approved, type EntryContent, type MapEntry, type RemovedEntry } from '@nexgile/agent-ontology/entry'
 import {
-  COMPANY_MAP_STATES, type CompanyMapDecision, type CompanyMapDecisionKind, type CompanyMapItem, type CompanyMapKey, type CompanyMapKind, type CompanyMapState, type CompanyMapVersionMark, type StudioMapAlone, type StudioMapRisk,
+  COMPANY_MAP_OWNER_GONE as GONE, COMPANY_MAP_STATES, type CompanyMapDecision, type CompanyMapDecisionKind, type CompanyMapItem, type CompanyMapKey, type CompanyMapKind, type CompanyMapState, type CompanyMapVersionMark, type StudioMapAlone, type StudioMapRisk,
 } from '@nexgile/platform-client'
 import { textList } from '../studio/lists.ts'
 import { digestOf } from '../studio/ontology/store.ts'
@@ -17,6 +17,7 @@ import { person } from '../studio/projects/store.ts'
 import { closedNames, closedNeeds, DATABASE, isOpenName, isVisible, isVisibleHere, isVisibleName, isWhole, seesDrafts, tableOf, type MapTable, type OpenSources, type Viewer } from './access.ts'
 import { asNodes, closureOf, isGroup, keyOfName, leansOn, nameOf, namesIn, ownNeeds, partsBehind, sourceNames, tablesBehind, type Node } from './needs.ts'
 import { notePapers } from './papers/store.ts'
+import { memberName } from './people.ts'
 import { newVersion } from './quality/gate-store.ts'
 
 /** An entry as `@nexgile/agent-ontology/entry` has it, with the kinds that go across sources. */
@@ -772,12 +773,15 @@ const listRank = (tx: OrgTx, search: string): SqlFragment => {
   return patterns.length === 0 ? tx.fragment`e.rank` : tx.fragment`(e.rank + case when lower(e.title) = ${plainWords(search).trim()} then 0 when lower(e.title) like all(${textList(tx, patterns)}) then 1000 else 2000 end)::smallint`
 }
 
+/** `e.owner` names a person by their id, as everything does that was written in the map. An address in a file names nobody that we know. */
+const isById = (tx: OrgTx): SqlFragment => tx.fragment`e.owner ~ '^person:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'`
+
 /** What waits for a decision is a draft, something that somebody wants out, or something beside which a change waits. */
 const inStates = (tx: OrgTx, { states, waiting }: Pick<ListFilter, 'states' | 'waiting'>): SqlFragment => tx.fragment`(e.state = any(${textList(tx, states)}) or (${waiting === true} and (e.leaving or e.proposed)))`
 /** `is true` at the draft: what it wrote is put together once (drafting/view.ts, `writtenBy`). */
 const filtered = (tx: OrgTx, open: OpenSources, f: ListFilter): SqlFragment => tx.fragment`
   ${inStates(tx, f)} and (${f.kind}::text is null or e.kind = ${f.kind}) and (${f.risk}::text is null or e.risk = ${f.risk})
-  and (${f.owner}::text is null or case when ${f.owner}::text = 'none' then e.owner is null else e.owner = ${f.owner} end)
+  and ${f.owner === null ? tx.fragment`true` : f.owner === 'none' ? tx.fragment`e.owner is null` : f.owner === GONE ? tx.fragment`(${isById(tx)} and e.owner not in (select 'person:' || m.user_id::text from memberships m where m.org_id = ${tx.orgId}))` : tx.fragment`e.owner = ${f.owner}`}
   and (${f.area}::text is null or case when ${f.area}::text = 'none' then e.area is null else e.area = ${f.area} end)
   and ${f.source === null ? tx.fragment`true` : isOpenName(open, f.source) ? tx.fragment`${f.source}::text = any(e.sources)` : tx.fragment`false`}
   and ${f.draft === null ? tx.fragment`true` : tx.fragment`((e.kind, e.entry_id) in (select d.kind, d.entry_id from company_draft_entries d where d.org_id = ${tx.orgId} and d.run_id = ${f.draft.id} and (${f.draft.group}::text is null or d.part = ${f.draft.group}))) is true`}
@@ -796,7 +800,7 @@ export interface Facets {
   proposed: number
   kinds: Array<{ value: CompanyMapKind; count: number }>
   risks: Array<{ value: StudioMapRisk; count: number }>
-  owners: Array<{ value: string | null; count: number }>
+  owners: Array<{ value: string | null; count: number; name?: string }>
   sources: Array<{ value: string; count: number }>
   areas: Array<{ value: string | null; count: number }>
 }
@@ -814,7 +818,7 @@ export async function areasOf(tx: OrgTx, viewer: Viewer, open: OpenSources): Pro
  */
 export async function listEntries(tx: OrgTx, viewer: Viewer, open: OpenSources, filter: ListFilter, after: ListPlace | null, limit: number): Promise<{ page: ItemRow[]; facets: Facets }> {
   const { first, rows: all } = seen(tx, viewer, open)
-  const rows = await tx.named('company_map.list')<{ facet: string; value: string | null; count: number; item: (Omit<ItemRow, 'updatedAt'> & { updatedAt: string }) | null }>`
+  const rows = await tx.named('company_map.list')<{ facet: string; value: string | null; count: number; name: string | null; item: (Omit<ItemRow, 'updatedAt'> & { updatedAt: string }) | null }>`
     with ${first} every as materialized (select e.* from ${all} e),
     fits as materialized (select e.*, ${listRank(tx, filter.search)} as list_rank from every e where ${filtered(tx, open, filter)}),
     chosen as (select e.kind, e.risk, e.owner, e.area, e.sources from every e where ${inStates(tx, filter)}),
@@ -822,28 +826,33 @@ export async function listEntries(tx: OrgTx, viewer: Viewer, open: OpenSources, 
       select e.*, row_number() over (order by e.list_rank, e.title, e.kind, e.entry_id) as place from fits e
       where ${after === null} or (e.list_rank, e.title, e.kind, e.entry_id) > (${after?.rank ?? 0}::smallint, ${after?.title ?? ''}, ${after?.kind ?? ''}, ${after?.id ?? ''} collate "C")
       order by e.list_rank, e.title, e.kind, e.entry_id limit ${limit})
-    select 'total' as facet, null as value, count(*)::int as count, null::json as item from fits
-    union all select 'state', state, count(*)::int, null from every group by state
-    union all select 'leaving', null, count(*)::int, null from every where leaving and state = 'approved'
-    union all select 'proposed', null, count(*)::int, null from every where proposed and not leaving
-    union all select 'kind', kind, count(*)::int, null from chosen group by kind
-    union all select 'risk', risk, count(*)::int, null from chosen group by risk
-    union all (select 'owner', owner, count(*)::int, null from chosen group by owner order by 3 desc, 2 limit 50)
-    union all (select 'area', area, count(*)::int, null from chosen group by area order by 3 desc, 2 limit 50)
-    union all (select 'source', source, count(*)::int, null from chosen, unnest(sources) source where ${isVisibleName(tx, open, tx.fragment`source`)} group by source order by 3 desc, 2 limit 50)
-    union all select 'item', null, e.place::int, json_build_object(
-      'kind', e.kind, 'id', e.entry_id, 'title', e.title, 'state', e.state, 'risk', e.risk, 'rank', e.list_rank, 'alone', e.alone, 'owner', e.owner, 'ownerName', u.display_name, 'ownerIsHere', m.user_id is not null,
+    select 'total' as facet, null as value, count(*)::int as count, null as name, null::json as item from fits
+    union all select 'state', state, count(*)::int, null, null from every group by state
+    union all select 'leaving', null, count(*)::int, null, null from every where leaving and state = 'approved'
+    union all select 'proposed', null, count(*)::int, null, null from every where proposed and not leaving
+    union all select 'kind', kind, count(*)::int, null, null from chosen group by kind
+    union all select 'risk', risk, count(*)::int, null, null from chosen group by risk
+    union all (select 'owner', case when m.user_id is null and ${isById(tx)} then ${GONE}::text else e.owner end, sum(e.count)::int, left(${memberName(tx)}, 200), null from (
+        select owner, count(*) from chosen group by owner union all select ${filter.owner}::text, 0 where ${filter.owner?.startsWith('person:') === true}) e
+      left join memberships m on m.org_id = ${tx.orgId} and 'person:' || m.user_id::text = e.owner left join users u on u.id = m.user_id group by 2, 4
+      order by bool_or(e.owner = ${filter.owner}) desc nulls last, 3 desc, 2 limit 50)
+    union all (select 'area', area, count(*)::int, null, null from chosen group by area order by 3 desc, 2 limit 50)
+    union all (select 'source', source, count(*)::int, null, null from chosen, unnest(sources) source where ${isVisibleName(tx, open, tx.fragment`source`)} group by source order by 3 desc, 2 limit 50)
+    union all select 'item', null, e.place::int, null, json_build_object(
+      'kind', e.kind, 'id', e.entry_id, 'title', e.title, 'state', e.state, 'risk', e.risk, 'rank', e.list_rank, 'alone', e.alone, 'owner', e.owner, 'ownerName', ${memberName(tx)}, 'ownerIsHere', m.user_id is not null,
       'sources', e.sources, 'area', e.area, 'counts', e.counts, 'leaving', e.leaving, 'proposed', e.proposed, 'revision', e.revision, 'digest', e.digest, 'updatedAt', e.updated_at,
       'waits', case when e.state in ('draft', 'tested', 'outdated') and w.digest = e.digest and w.revision = e.revision then json_build_object(
         'open', w.about->'open', 'writers', w.about->'writers', 'source', w.content->'source', 'hasFailed', exists (select 1 from json_array_elements(w.about->'checks'->'results') r where r->>'outcome' = 'failed')) end)
     from page e left join company_map_entries w on w.org_id = ${tx.orgId} and w.kind = e.kind and w.entry_id = e.entry_id left join memberships m on m.org_id = ${tx.orgId} and 'person:' || m.user_id::text = e.owner left join users u on u.id = m.user_id`
   const of = <T extends string | null>(facet: string) => rows.filter((row) => row.facet === facet).map(({ value, count }) => ({ value: value as T, count }))
+  // whoever is looked for is among them, also with no entry in this state: their name stands in the filter
+  const owners = rows.filter(({ facet }) => facet === 'owner').map(({ value, count, name }) => ({ value, count, ...(name !== null && { name }) })).sort((a, b) => b.count - a.count)
   const counted = new Map(of<CompanyMapState>('state').map(({ value, count }) => [value, count]))
   return {
     page: rows.filter(({ item }) => item !== null).sort((a, b) => a.count - b.count).map(({ item }) => ({ ...item!, updatedAt: new Date(item!.updatedAt) })),
     facets: {
       total: of('total')[0]!.count, states: Object.fromEntries(COMPANY_MAP_STATES.map((state) => [state, counted.get(state) ?? 0])) as Record<CompanyMapState, number>, leaving: of('leaving')[0]!.count, proposed: of('proposed')[0]!.count,
-      kinds: of('kind'), risks: of('risk'), owners: of('owner'), sources: of('source'), areas: of('area'),
+      kinds: of('kind'), risks: of('risk'), owners, sources: of('source'), areas: of('area'),
     },
   }
 }
