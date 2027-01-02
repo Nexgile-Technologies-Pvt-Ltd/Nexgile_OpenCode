@@ -21,7 +21,10 @@ export function LoadingRows({ label, rows = 3, ...props }: { label: string; rows
   )
 }
 
-/** Keep the specific action visible when only a part of the page is waiting. */
+/**
+ * Keep the specific action visible when only a part of the page is waiting. What works for minutes, such as the reading of a file, says so with
+ * `data-answer-waits={undefined}`: what stands below it is seen at once.
+ */
 export function LoadingStatus({ children, ...props }: HTMLAttributes<HTMLParagraphElement>) {
   return (
     <p role="status" data-answer-waits="" className="flex min-w-0 items-center gap-2 py-2 text-label-sm text-muted-foreground wrap-anywhere" {...props}>

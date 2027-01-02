@@ -4,6 +4,7 @@
  */
 import type { Page } from '@playwright/test'
 import { moves } from '../support/moves.ts'
+import { projectWithPairs } from './support/pairs.ts'
 import { expect, specsPaths, test } from './support/specs-fixtures.ts'
 
 const COMPUTER = { width: 1440, height: 900 }
@@ -105,6 +106,24 @@ test('a part that has something to say only now and then does not push away what
   // it comes before, between and after the others
   for (const [path, part] of [[project, '[data-offer="sort"]'], [`${project}/product`, '[data-goals-link]']] as const) {
     for (const order of [7, 8, 9]) await test.step(`${path}, order ${order}`, async () => found.push(...(await moves(page, path, order, { madeUp: answers, part }))))
+  }
+  expect(found).toEqual([])
+})
+
+test('what somebody left behind, and the card of two pages that are one feature, do not push away what stands below them', async ({ browser, browserName, specsTeam }) => {
+  test.skip(browserName !== 'chromium', 'only Chromium measures what moves')
+  test.setTimeout(300_000)
+  const team = await specsTeam(browser, [])
+  const { project } = await projectWithPairs(team, 'INV', ['Inbox', 'Matching', 'Payments'])
+  const home = specsPaths.project(team.orgSlug, project.key)
+  const { page } = team.owner
+  const madeUp = { '/handover': { items: [{ userId: crypto.randomUUID(), name: 'Nora North', count: 4, since: new Date(Date.now() - 3_600_000).toISOString() }] } }
+  const found: string[] = []
+  for (const size of [COMPUTER, PHONE]) {
+    await page.setViewportSize(size)
+    for (const [path, part] of [[home, '[data-left-behind-panel]'], [`${home}/settings/members`, '[data-left-behind-panel]'], [`${home}/features`, '[data-pairs-card]']] as const) {
+      for (const order of [2, 7, 8]) await test.step(`${path} at ${size.width}, order ${order}`, async () => found.push(...(await moves(page, path, order, { madeUp, part }))))
+    }
   }
   expect(found).toEqual([])
 })

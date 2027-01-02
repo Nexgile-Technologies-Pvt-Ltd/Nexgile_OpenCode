@@ -111,7 +111,7 @@ function ProjectHome({ org, project, client, controls }: { org: CurrentOrg; proj
   // SGN-9: what nobody looks after since somebody left
   const left = useLeftBehind(client, org.orgId, project.id, !org.personal && !part)
   // GRN-1.3: whether Get started is offered to the person (and how far a run got)
-  const { view: getStarted, refresh: refreshGetStarted } = useWorkflowView(client, org.orgId, project.id, !part)
+  const { view: getStarted, isRead: isStartRead, refresh: refreshGetStarted } = useWorkflowView(client, org.orgId, project.id, !part)
   // SHL-3: what waits for the person, as one list
   const waits = home.status === 'ready' ? (home.home.waits ?? null) : null
   const puts = usePutOffs({ client, orgId: org.orgId, projectId: project.id }, 'waiting', waits?.items ?? null, refreshHome)
@@ -221,7 +221,7 @@ function ProjectHome({ org, project, client, controls }: { org: CurrentOrg; proj
           </div>
         </div>
       </div>
-      <div ref={offers} className="flex min-w-0 flex-col [gap:inherit] [&:empty:not([data-kept-room])]:hidden">
+      <div ref={offers} data-answer-waits={home.status === 'loading' || !isStartRead ? '' : undefined} className="flex min-w-0 flex-col [gap:inherit] empty:not-data-kept-room:not-data-answer-waits:hidden">
         {lacksPages && !asksFirst && <WholeProductBlock place={place} />}
         {(!areasShown(areas) || isPlanned) && (!holdsBack || isPlanned) && (
           <GetStartedBlock

@@ -31,7 +31,8 @@ export function SharedWithMe({ orgId, orgSlug, client = platform, now = serverNo
     return () => window.removeEventListener('focus', onFocus)
   }, [reads])
 
-  if (state.status === 'loading' || (state.status === 'ready' && state.items.length === 0)) return null
+  if (state.status === 'loading') return <div data-answer-waits="" />
+  if (state.status === 'ready' && state.items.length === 0) return null
   return (
     <section aria-labelledby="specs-shared-heading" className="flex flex-col gap-2" data-shared-with-me="">
       <h2 id="specs-shared-heading" className="text-label-lg font-semibold">{t('specs.shares.withMe.title')}</h2>
