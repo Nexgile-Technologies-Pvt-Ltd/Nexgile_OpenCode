@@ -215,7 +215,7 @@ function checkLines(text: string, parsed: ParsedQuery, askable: Askable, options
   // a number that cannot be split or chosen in this way says nothing against the count that somebody wrote
   const checked = byNumber?.ok ? byNumber : checkParsed(text, withTablesBeside(query, askable), askable, options)
   if (!checked.ok) return checked
-  const misread = misreadIn(text, query, askable)
+  const misread = misreadIn(text, query, askable, options.overLines !== undefined)
   if (misread.length > 0) return { ok: false, problems: misread }
   const allDays = ofAllDays(checked.question, askable)
   const ofYear = aboutYear(checked.question.used.periods, checked.question.keys.flatMap((key) => (key.kind === 'part' ? [key.part] : [])), checked.question.today, askable.businessYears)

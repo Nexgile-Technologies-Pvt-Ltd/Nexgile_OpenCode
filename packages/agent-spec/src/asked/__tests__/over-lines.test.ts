@@ -208,3 +208,11 @@ test('what is said beside the lines fits what came out', () => {
   const one = worked("SELECT avg(turnover) AS a FROM (SELECT date_trunc('month', order_day) AS month, turnover FROM order WHERE during('2026') GROUP BY 1)", [['2026-01', '1']])
   expect([factsOf(one.question, one.rows, one.more), one.notes]).toEqual([['"2026" is 2026-01-01 to 2026-12-31.'], ['Worked out of 1 line, one for each "month".']])
 })
+
+test('who asks each line for its own part of itself hears of the sum of all lines, and only where that can be asked', () => {
+  const OWN = "SELECT region, 100 * turnover FILTER (WHERE region = 'DE') / turnover AS share FROM order GROUP BY region"
+  expect(no(OWN)).toContain('divide by the sum of all lines: 100 * turnover / sum(turnover) OVER ().')
+  expect(no('SELECT region, 100 * turnover / turnover FILTER (WHERE TRUE) AS share FROM order GROUP BY region')).toContain('write 100 * turnover / sum(turnover) OVER () beside GROUP BY.')
+  const plain = checkQuestion(OWN, ASKABLE, { today: TODAY, limit: 1000 })
+  expect(plain.ok ? [] : plain.problems.map(({ message }) => [message.includes('each in a column of its own'), message.includes('OVER')])).toEqual([[true, false]])
+})
