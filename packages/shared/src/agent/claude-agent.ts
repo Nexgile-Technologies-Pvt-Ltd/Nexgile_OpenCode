@@ -50,6 +50,7 @@ import { AbortReason, type RecoveryMessage } from './core/index.ts'
 import { HANDOFF_TOOL_NAMES, type ClaudeAgentConfig } from './claude-agent/constants.ts'
 import type { PendingPermission } from './claude-agent/global-permissions.ts'
 import { SUPERVISED_REVIEW_PERMISSION_TYPE, SUPERVISED_REVIEW_TOOL_NAME, type SupervisedReviewPrompt } from './core/supervised-review.ts'
+import type { OwnTurn, TurnPrompt } from './claude-agent/persistent-query.ts'
 import * as persistentQuery from './claude-agent/persistent-query.ts'
 import * as lifecycle from './claude-agent/lifecycle.ts'
 import { getSessionMemoryPolicy } from '../memory/session-policy.ts'
@@ -289,14 +290,21 @@ export class ClaudeAgent extends BaseAgent {
    * A turn stopped with `stopTurn` that the CLI has not ended yet. Its leftover messages, up to and
    * including its `result`, belong to no turn (least of all the next one, already waiting).
    */
-  stoppedTurn: { fallback: ReturnType<typeof setTimeout> } | null = null;
+  stoppedTurn: { fallback: ReturnType<typeof setTimeout>; prompt?: TurnPrompt | null } | null = null;
+  /** The message of the app's turn that runs on the live query; null for one that shows a turn of the program's own. */
+  turnPrompt: TurnPrompt | null = null;
+  /** Whether the program says which message it works at (`command_lifecycle`). One that does not ends the app's turn with its next `result`. */
+  tellsWhoseTurn = false;
+  /** A turn that the program began by itself and that the app does not show yet. */
+  ownTurn: OwnTurn | null = null;
+  onOwnTurn: (() => void) | null = null;
 
   teardownPersistentQuery(reason: string = 'teardown'): void {
     return persistentQuery.teardownPersistentQuery.call(this, reason)
   }
 
-  beginPersistentTurn(prompt: SDKUserMessage, options: Options, thinking: Partial<Options>): Promise<AsyncIterable<SDKMessage>> {
-    return persistentQuery.beginPersistentTurn.call(this, prompt, options, thinking)
+  beginPersistentTurn(prompt: SDKUserMessage, options: Options, thinking: Partial<Options>, goesOn?: boolean): Promise<AsyncIterable<SDKMessage>> {
+    return persistentQuery.beginPersistentTurn.call(this, prompt, options, thinking, goesOn)
   }
 
   syncPersistentModel(model: string | undefined): Promise<void> {
@@ -317,6 +325,15 @@ export class ClaudeAgent extends BaseAgent {
 
   routeBackgroundMessage(message: SDKMessage): void {
     return persistentQuery.routeBackgroundMessage.call(this, message)
+  }
+
+  /** Told when the program begins a turn by itself: the host shows it with a turn of its own (`ChatOptions.goesOnWithOwnTurn`). */
+  setOwnTurnSink(sink: (() => void) | null): void {
+    this.onOwnTurn = sink;
+  }
+
+  hasOwnTurn(): boolean {
+    return this.ownTurn !== null;
   }
 
   /** Wire the between-turns background-event sink (SessionManager forwards to registry/renderer). */
@@ -883,7 +900,7 @@ export class ClaudeAgent extends BaseAgent {
 
   /** The keep-alive CLI between two turns. */
   hasIdleProcess(): boolean {
-    return this.persistentInput !== null && this.activeTurnChannel === null && this.stoppedTurn === null;
+    return this.persistentInput !== null && this.activeTurnChannel === null && this.stoppedTurn === null && (!this.ownTurn || this.ownTurn.result !== null);
   }
 
   async endIdleProcess(): Promise<void> {

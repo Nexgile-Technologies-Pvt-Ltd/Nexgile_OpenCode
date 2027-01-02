@@ -94,6 +94,7 @@ export async function* chatTurn(
   // options declared further down shadow the `options` parameter.
   const _isRetry = options?.isRetry ?? false;
   const thinkingOverride = options?.thinkingOverride;
+  const goesOnWithOwnTurn = options?.goesOnWithOwnTurn;
   // A handoff deferred in an earlier turn must never interrupt this one.
   if (this.toolHandoff?.timer) clearTimeout(this.toolHandoff.timer);
   this.toolHandoff = null;
@@ -174,7 +175,10 @@ export async function* chatTurn(
     // - EnterPlanMode/ExitPlanMode: We use safe mode instead (user-controlled via UI)
     // - AskUserQuestion: the app's own ask_followup_question / ask_questions session tools ask the user
     // Note: Mini agents use a minimal tool list directly, so no additional blocking needed
-    const disallowedTools: string[] = ['EnterPlanMode', 'ExitPlanMode', 'AskUserQuestion', 'Skill'];
+    // - The program's own timers: they end with the program, which nobody sees and which the app ends where a chat is idle.
+    //   A command in the background that sleeps shows in the chat, keeps the program, and wakes the agent.
+    // - PushNotification: it reaches a person only through the vendor's own app
+    const disallowedTools: string[] = ['EnterPlanMode', 'ExitPlanMode', 'AskUserQuestion', 'Skill', 'CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup', 'PushNotification'];
     // The session's mode (MSH-01) offers only its groups' tools: the others are left out of the
     // query (the PreToolUse mode check refuses a call the model makes anyway).
     const sessionMode = this.getMode();
@@ -1098,7 +1102,7 @@ This is a branched conversation. All prior messages in this conversation are par
       persistentTurn = this.activeTurnState;
     } else if (this.keepBackgroundTasksAlive && !isSlashCommand) {
       const sdkMessage = this.promptBuilder.withGit(git, () => this.buildSDKUserMessage(effectiveUserMessage, attachments));
-      turnMessageSource = await this.beginPersistentTurn(sdkMessage, optionsWithAbort, thinkingOptions);
+      turnMessageSource = await this.beginPersistentTurn(sdkMessage, optionsWithAbort, thinkingOptions, goesOnWithOwnTurn);
       persistentTurn = this.activeTurnState;
     } else if (isSlashCommand) {
       // Send slash commands directly to SDK without context wrapping.

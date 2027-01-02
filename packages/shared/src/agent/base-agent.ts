@@ -383,6 +383,10 @@ export abstract class BaseAgent implements AgentBackend {
   protected _pendingSourceActivationRestart: { sourceSlug: string; userMessage: string } | null = null;
   protected _currentTurnUserMessage: string | null = null;
 
+  /** What goes to the model beside the message of this turn, and what of an earlier one it was not told yet, as that message was never sent. */
+  notesOfTurn: string | null = null;
+  unsaidNotes: string | null = null;
+
   setPendingSourceActivationRestart(pending: { sourceSlug: string; userMessage: string }): void {
     // First-writer-wins under parallel `mcp__session__source_test` calls. The
     // overwrite race itself is harmless (each activation runs independently and
@@ -2314,7 +2318,13 @@ ${formattedMessages}
     // /compact takes no extra text (it would become compaction instructions).
     const ignoreChecker = isCompactCommand ? null : this.getAgentIgnoreChecker();
     const ignoreReminder = ignoreChecker ? buildAgentIgnoreReminder(ignoreChecker) : null;
-    const messageParts = [branchSeedContext, transferredSessionContext, moveNote, options?.sessionContext, steeringContext, skillListContext, skillMcpContext, directive, specContext, modelMessage, hookContext, options?.turnContext, ignoreReminder].filter(Boolean);
+    // A turn that only showed what the program did by itself sent no message: the model hears with this one what went with it
+    const unsaid = isCompactCommand ? null : this.unsaidNotes;
+    if (!isCompactCommand) this.unsaidNotes = null;
+    const before = [unsaid, branchSeedContext, transferredSessionContext, moveNote, options?.sessionContext, steeringContext, skillListContext, skillMcpContext];
+    const after = [hookContext, options?.turnContext];
+    const messageParts = [...before, directive, specContext, modelMessage, ...after, ignoreReminder].filter(Boolean);
+    this.notesOfTurn = [...before, specContext, ...after].filter(Boolean).join('\n\n') || null;
     // words in signs that no program shows, copied from a page or sent by another program: see unseen-words.ts
     const effectiveMessage = unseenNoted(messageParts.join('\n\n'));
 

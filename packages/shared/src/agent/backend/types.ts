@@ -399,6 +399,8 @@ export interface ChatOptions {
    * that was sent into the turn. A backend that cannot say it does not call it: the first thing that the model writes shows it too.
    */
   onPromptHeard?: () => void;
+  /** The turn shows the one that the program began by itself. The message is sent only where there is none. */
+  goesOnWithOwnTurn?: boolean;
 }
 
 /**
@@ -501,6 +503,11 @@ export interface AgentBackend {
    * without a persistent cross-turn query may leave this unimplemented.
    */
   setBackgroundEventSink?(sink: ((event: AgentEvent) => void) | null): void;
+
+  /** Told between two turns when the backend's program began one by itself, such as when a background command ended. */
+  setOwnTurnSink?(sink: (() => void) | null): void;
+  /** Whether there is such a turn that no chat shows yet. */
+  hasOwnTurn?(): boolean;
 
   /**
    * Stop one background task (shell, agent or workflow) by its task id. Resolves false when there is

@@ -37,6 +37,7 @@ import { PI_SDK_MESSAGE_ID_CACHE_LIMIT } from './constants'
 import { savePiTurnAnchor, isClaudeMessageUuid, saveClaudeTurnAnchor } from './turn-anchors'
 import { resolveToolDisplayMeta } from './tool-display-meta'
 import type { ManagedSession } from './managed-session'
+import { goOnWithOwnTurn } from './own-turns'
 import { lastUserMessageContent, buildActivationRetryMessage, labelSystemNotice } from './turn-helpers'
 import type { SessionManager } from '../SessionManager'
 import { agentTelemetry, telemetryContext } from '../../telemetry'
@@ -905,6 +906,11 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         // presented result) renders as a normal assistant turn.
         // It rides in as a user message, so say plainly that nobody typed it: agents took
         // these for the user speaking, mid-task (found 2026-10-11).
+        // The Claude program answers its own notice by itself: that answer is shown, and nothing asked once more
+        if (managed.agent?.setOwnTurnSink) {
+          goOnWithOwnTurn.call(this, managed, nudge)
+          break
+        }
         const framed = labelSystemNotice(nudge)
         void this.sendMessage(sessionId, framed, [], [], { hidden: true }).catch((err) => {
           sessionLog.error(`[bg-lifecycle] failed to surface completed task ${event.taskId}:`, err)

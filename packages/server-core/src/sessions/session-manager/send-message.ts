@@ -1070,6 +1070,7 @@ export async function sendAdmittedMessage(
       ...(turnContext.length > 0 && !isCompactCommand ? { turnContext: turnContext.join('\n\n') } : {}),
       ...(onPromptAccepted ? { onPromptAccepted } : {}),
       ...(isCompactCommand ? {} : { onPromptHeard: () => heard(true) }),
+      ...(options?.goesOnWithOwnTurn ? { goesOnWithOwnTurn: true } : {}),
     }
 
     if (commandShellPlan && agent.expandCommandShell) {

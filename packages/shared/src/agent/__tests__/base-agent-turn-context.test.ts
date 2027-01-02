@@ -40,4 +40,17 @@ describe('BaseAgent.chat host context', () => {
     expect(agent.chatCalls[0]!.message).toBe('<task_context>Goal: ship it</task_context>\n\ndo the task\n\n<system-reminder>hint</system-reminder>');
     expect(capturedDuringTurn).toEqual(['do the task']);
   });
+
+  it('what went with a message that was never sent goes with the next one, and once only', async () => {
+    const agent = new TestAgent(createMockBackendConfig());
+    await drain(agent.chat('a command ended', undefined, { sessionContext: 'The mode is Plan now.', turnContext: 'Ada reacted with a heart.', goesOnWithOwnTurn: true }));
+    // As the Claude engine does when the turn shows what the program began by itself
+    agent.unsaidNotes = agent.notesOfTurn;
+    await drain(agent.chat('/compact'));
+    expect(agent.chatCalls[1]!.message).toBe('/compact');
+    await drain(agent.chat('next message', undefined, { turnContext: 'hint' }));
+    expect(agent.chatCalls[2]!.message).toBe('The mode is Plan now.\n\nAda reacted with a heart.\n\nnext message\n\nhint');
+    await drain(agent.chat('and then'));
+    expect(agent.chatCalls[3]!.message).toBe('and then');
+  });
 });
