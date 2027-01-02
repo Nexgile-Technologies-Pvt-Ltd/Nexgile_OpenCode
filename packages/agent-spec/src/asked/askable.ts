@@ -12,7 +12,9 @@ import { isObjectNumber, type PackageNumber } from '../schema/numbers.ts'
 import type { BusinessObject } from '../schema/objects.ts'
 import type { Match } from '../schema/matches.ts'
 import type { MapThing } from '../schema/things.ts'
+import type { MapWord } from '../schema/words.ts'
 import { withMatches } from '../meanings/across/matched.ts'
+import { type SaidYear, yearsSaid } from './business-year.ts'
 import { type AskableThing, type CommonKey, partLinks, thingLinks, thingTable } from './things.ts'
 
 export interface AskableTable {
@@ -97,6 +99,8 @@ export interface Askable {
   isAcross?: true
   /** With `isAcross`: the numbers that are made of several sources. */
   overThings?: OverThings
+  /** The words that say when the business year of the company begins. None: nobody has said it. More than one can say the same. */
+  businessYears?: readonly SaidYear[]
 }
 
 export interface MapEntries {
@@ -108,10 +112,12 @@ export interface MapEntries {
   things?: Readonly<Record<string, MapThing>>
   /** They say which rows of two parts of a thing are one. Without them only those are found that have a number of the others. */
   matches?: Readonly<Record<string, Match>>
+  /** Only those count that say when the business year begins. */
+  words?: Readonly<Record<string, Pick<MapWord, 'title' | 'business_year' | 'state' | 'valid'>>>
 }
 
 /** Whether an entry can be used now, by the part and the id: `objects/order`. */
-export type InUse = (part: 'objects' | 'links' | 'numbers' | 'examples' | 'things' | 'matches', id: string) => boolean
+export type InUse = (part: 'objects' | 'links' | 'numbers' | 'examples' | 'things' | 'matches' | 'words', id: string) => boolean
 /** What a question over several sources can be about beside objects. */
 export interface AcrossSources {
   /** The ids of the things. */
@@ -168,8 +174,10 @@ export function askableOf(entries: MapEntries, ids: readonly string[], now: stri
     }]
   })
   const examples = Object.entries(entries.examples).flatMap(([id, { title, question, also, query }]): AskableExample[] => (isInUse('examples', id) ? [{ id, title, question, also: also ?? [], query }] : []))
-  if (across === undefined) return { tables, links, numbers, examples }
-  return { tables, links, numbers, examples, isAcross: true, overThings: overThings(entries, [...ids, ...Object.values(ofMap).flatMap((thing) => Object.values(thing.in).map(({ object }) => object))], ofMap, across, isInUse, tableOf, (thing) => has.has(thing)) }
+  const businessYears = yearsSaid(entries.words ?? {}, (id) => isInUse('words', id))
+  const said = businessYears.length > 0 ? { businessYears } : {}
+  if (across === undefined) return { tables, links, numbers, examples, ...said }
+  return { tables, links, numbers, examples, ...said, isAcross: true, overThings: overThings(entries, [...ids, ...Object.values(ofMap).flatMap((thing) => Object.values(thing.in).map(({ object }) => object))], ofMap, across, isInUse, tableOf, (thing) => has.has(thing)) }
 }
 
 /**

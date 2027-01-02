@@ -41,6 +41,7 @@ import { Desk, type EarlierQuestion, ENDS } from './desk.ts'
 import { exampleOf, inNamesOfMap, isReady, isWithout, notesMark, type Offer, offersFor, type Source, sourcesFor, stoppedIn } from './sources.ts'
 import { isOfSomeTime, looksInAllDays } from './its-time.ts'
 import { dayIn as dayOf, daysOfRows, notKnownBefore } from './since.ts'
+import { byCalendar } from './business-year.ts'
 import { askedAbout, belongsToOne, countsOthers, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberInMap, onlyThrough, otherLanguage } from './named-in-map.ts'
 import { notWritten } from './not-written.ts'
 import * as asked from './store.ts'
@@ -413,6 +414,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfChosen = false
     let isToldOfMissing = false
     let isToldOfSaid = false
+    let isToldOfYear = false
     let isToldOfOthers = false
     let isToldOfThrough = false
     let isToldOfInside = false
@@ -702,7 +704,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         wrongChecks += 1
         return { tell: `query was understood, and nothing has to be changed in it. What is wrong stands in check_query: ${told ?? 'it could not be counted.'} When there is no second way, send query alone, and say in no_check why.` }
       }
-      const { card, numbers, days, isTimed, isMore, isAlways, isEach, isTwice, isOne, isGone, isElsewhere, isUnclear, ownNumber, never, leftIn, hasNoCheck, reads, stands } = counted
+      const { card, numbers, days, isTimed, isOfYear, isMore, isAlways, isEach, isTwice, isOne, isGone, isElsewhere, isUnclear, ownNumber, never, leftIn, hasNoCheck, reads, stands } = counted
       // what can be wrong with it is said all at once: a round for each of them leaves none for the answer
       const hints: string[] = []
       if (!isLast) {
@@ -721,10 +723,15 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (!isToldOfTime) {
           const ofDays = asksForSingleDays(query) ? numbers.flatMap((number) => { const many = daysMeant(map!.text, number); return many === null ? [] : [{ number, many }] })[0] : undefined
           const ofTime = !isTimed && meant !== null ? `The question names a time ("${meant}"), and the number that the card would show counts everything that there ever was: only another one in query is of these days. Choose its days too, with FILTER over a day of its table, such as FILTER (WHERE during(opened_on, 'last month')). When it has no day, or its time was not asked for, count again as it is.`
-            : isOfOtherYear(look.question, `${daysIn(query)} ${days}`) ? otherYear(days)
+            : !isOfYear && isOfOtherYear(look.question, `${daysIn(query)} ${days}`) ? otherYear(days)
             : isAlways !== null ? `${isAlways} ${isAlways.includes('only among') ? 'A time inside of EXISTS says only which rows are looked for.' : 'A time behind a number in ORDER BY or HAVING holds for that one alone.'} Put it into WHERE of the query itself too, such as during('2026'), and the number counts in that time. When all days are meant after all, count again as it is.`
             : ofDays !== undefined ? `${ofDays.number} counts over ${ofDays.many} days, as its sentence says, and query asks for a single day: only what happened on that day is counted. Write the ${ofDays.many} days that end with the day that is meant, such as during('last ${ofDays.many} days') or during('2026-10-03 to 2026-12-31'). When one day is meant after all, count again as it is.` : null
           if (ofTime !== null) { isToldOfTime = true; hints.push(ofTime) }
+        }
+        const ofYear = isToldOfYear ? null : byCalendar(look.question, { query, days, isOfYear }, map!.years ?? [], dayIn(now(), q.timeZone))
+        if (ofYear !== null) {
+          isToldOfYear = true
+          hints.push(ofYear)
         }
         if (!isToldOfMore && isMore !== null) {
           isToldOfMore = true

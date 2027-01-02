@@ -48,6 +48,22 @@ describe('what the model of such an agent is told', () => {
     }
     expect(heard.size).toBe(1)
   })
+  test('when the business year begins, by the word of the map, and where it does not say that, to ask the person who speaks of one (#2215)', async () => {
+    const toldOf = async (text: string, words: object = {}): Promise<string> => {
+      const pkg = figures()
+      Object.assign(pkg.words, words)
+      const model = new PlayedModel([says('Hello.')])
+      await runOnce(model, new PlayedGateway({}), request(text, { pkg }))
+      return model.requests[0]!.instructions
+    }
+    const year = { id: 'year', title: 'Fiscal year', description: 'The twelve months by which we count.', business_year: { begins_in: 10, called_after: 'end' }, state: 'approved', source: { kind: 'person', ref: 'The head of finance' }, owner: 'role:finance-head', valid: { from: '2027-01-01', until: null } }
+    const SAID = '"Fiscal year": the business year of the company goes from the first of October to the end of September.'
+    // for every question, so that what the model has read before is the same
+    for (const text of ['How many complaints?', 'Turnover in fiscal year 2026?']) expect(await toldOf(text, { year })).toContain(SAID)
+    for (const own of [{ state: 'draft' }, { valid: { from: '2027-01-01', until: '2027-05-31' } }]) expect(await toldOf('Turnover in fiscal year 2026?', { year: { ...year, ...own } })).not.toContain(SAID)
+    expect(await toldOf('Turnover in fiscal year 2026?')).toContain('The map does not say when the business year of the company begins. When the person speaks of a business, fiscal or financial year, ask them from when to when it goes')
+    expect(await toldOf('How many complaints?')).not.toContain('business year')
+  })
   test('an entry that is not in use is not told, and with none of them the model knows that it can ask nothing', async () => {
     const pkg = figures()
     for (const [id, { valid }] of Object.entries(pkg.objects)) if (id !== 'customer') valid.until = '2027-05-31'

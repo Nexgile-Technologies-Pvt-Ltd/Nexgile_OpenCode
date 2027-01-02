@@ -57,12 +57,23 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   [neverThere('Product names', 'L-20', 'Name'), 'Nothing in “Product names” has “L-20” as “Name”. That is why it counts to 0.'],
   [neverLeftOut('Order', 'cancelled', 'Status'), 'Nothing in “Order” has “cancelled” as “Status”. So leaving it out changed nothing.'],
   [noLineFor(['Birch Trade', 'Oak, Ash and Sons']), 'Nothing was found for Birch Trade and Oak, Ash and Sons.'],
+  ['Nothing was found for "2026-12-01".', 'Nothing was found for 2026-12-01.'],
+  ['Nothing was found for 1363 of 1461 from "2023-01-01" to "2026-12-31", so they have no line.', 'From 2023-01-01 to 2026-12-31, 1,363 of 1,461 have no line, because nothing was found for them.'],
   ['Where a row of "Return" has no "Order" here, there can be one that the person who asks may not see: they see only some rows of "Order".', 'Where a row of “Return” has no “Order” here, there can be one that you may not see: you see only some rows of “Order”.'],
   ["Counted without a number of the company: most of them take only the rows of order with state != 'cancelled' and not customer.is_test, and this question says nothing about that.", "All rows of order count here. Most numbers of the company take only those with state != 'cancelled' and not customer.is_test."],
   ["Looked for among all rows of order: most numbers of the company take only those with state != 'cancelled', and this question says nothing about that.", "Looked for among all rows of order. Most numbers of the company take only those with state != 'cancelled'."],
   ['Not counted here: rows of "Customer" that have "Left us on".', 'Not counted here: rows of “Customer” that have Left us on.'],
   ['Not counted here: rows of "Customer" that have "Left us on" or "Became part of".', 'Not counted here: rows of “Customer” that have Left us on or Became part of.'],
   ['Not counted here: rows of "Claim" where "Closed, or not" is yes.', 'Not counted here: rows of “Claim” where Closed, or not is yes.'],
+  ['The business year 2025/26 begins in October: 2025-Q4 is its quarter 1, 2026-Q1 is its quarter 2, 2026-Q2 is its quarter 3, 2026-Q3 is its quarter 4.', 'In the business year 2025/26, 2025-Q4 is the 1st quarter, 2026-Q1 the 2nd, 2026-Q2 the 3rd and 2026-Q3 the 4th.'],
+];
+/** Of the year by which a company counts (packages/agent-spec/src/asked/business-year.ts, apps/platform-api/src/company-map/ask/business-year.ts): beside the number. */
+const OF_YEAR: ReadonlyArray<[note: string, says: string]> = [
+  ['The question speaks of a business year, and this is counted by the calendar: the company map does not say when the business year begins.', 'The question speaks of a business year, and this is counted by the calendar. The company map does not say when the business year begins.'],
+  ['The question speaks of a business year, and these are not the days of one.', 'The question speaks of a business year, and the days that were counted are not those of one.'],
+  ['"last quarter" is counted by the calendar here. The business year of the company begins in February, and by that it would be 2026-08-01 to 2026-10-31.', 'The quarter here is one of the calendar. The business year begins in February, and by that it would be Aug 1, 2026 to Oct 31, 2026.'],
+  ['The lines are split by years of the calendar, and the business year of the company begins in October, so these are not its years.', 'The rows are split by years of the calendar. The business year begins in October, so these are not business years.'],
+  ['The lines are split by quarters of the calendar, and the business year of the company begins in February, so these are not its quarters.', 'The rows are split by quarters of the calendar. The business year begins in February, so these are not its quarters.'],
 ];
 /** They stand beside the number. */
 const ALWAYS = 'Counted over all days: the time in this query chooses only among the rows of order and claim, and "Turnover" and "Claims" have none here.';
@@ -83,6 +94,7 @@ describe('what is said beside the rows', () => {
     const values = (note: string) => { let found: Record<string, string | number> = {}; noteInWords(note, 'de', (_, given) => { found = given; return ''; }); return found; };
     expect(values(NOTES[0]![0])).toEqual({ from: 'USD, GBP und CHF', into: 'EUR', rates: 'Rates' });
     expect(values(NOTES[4]![0])).toEqual({ of: 'Claims', count: '12', lines: '1.200' });
+    expect(values(OF_YEAR[2]![0])).toEqual({ month: 'Februar', from: '01.08.2026', to: '31.10.2026' });
     expect(values('The first row of "Claims" is of 2026-11-28. Before that day nothing is known of it, so a part of the time that was asked about is missing in this number.').day).toBe('28.11.2026');
   });
   it('stays as the program said it where it has no text yet, without what an agent has to do', () => {
@@ -128,6 +140,10 @@ describe('a card', () => {
     const card = cardOf([NOTES[1]![0], ALWAYS, ALWAYS.replace('"Turnover" and "Claims" have', '"Turnover" has'), TWICE]);
     expect([ALWAYS, TWICE].map(isKnownNote)).toEqual([true, true]);
     expect(restsInWords(card, 'en', t)).toEqual({ beside: [ALWAYS_SAYS, ALWAYS_SAYS.replace('Turnover and Claims', 'Turnover'), TWICE_SAYS], below: [NOTES[1]![1]], from: [] });
+  });
+  it.each(OF_YEAR.map((one) => [...one] as const))('has beside the number: %s', (note, says) => {
+    expect(isKnownNote(note)).toBe(true);
+    expect(restsInWords(cardOf([NOTES[1]![0], note]), 'en', t)).toEqual({ beside: [says], below: [NOTES[1]![1]], from: [] });
   });
   it('has beside the number that the time of the question only put the rows in order, or chose them', () => {
     const only = (what: string) => `Counted over all days: the time in this query chooses only ${what}, and "Turnover" and "Claims" have none here.`;

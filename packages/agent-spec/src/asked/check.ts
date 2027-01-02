@@ -14,9 +14,9 @@ import { dayIn } from './days.ts'
 import { parseQuery, type AskedExpr, type AskedQuery } from './parse.ts'
 import { checkBeside, checkNumbers, insideAll } from './numbers.ts'
 import { dayPartOf, digitsOf, FUNCTIONS, isZero, MEASURES, onlySomeRows, type Outside, partsOfAnd, plainNumber, textsIn, workedOut } from './outside.ts'
-import { periodOf } from './periods.ts'
+import { aboutYear } from './business-year.ts'
 import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
-import { both, call, compare, day, not, onlyOneIn, Rows, typeOf, type Money, type PeriodUsed } from './rows.ts'
+import { both, call, compare, day, not, onlyOneIn, Rows, typeOf, wordsUsed, type Money, type PeriodUsed } from './rows.ts'
 import type { CommonKey } from './things.ts'
 import { listOf, refTo, Scope, wordOf, type JoinedBy, type UsedColumn, type UsedTable } from './scope.ts'
 import { changedIn, chosenByNothing, oneCurrency, ofAllDays, slipsIn } from './slips.ts'
@@ -117,7 +117,7 @@ export interface CheckedQuestion {
   /** The day that "today" was, for a period and for the rows of a person. */
   today: string
   /** `partly`: the tables of which the person who asks may see only some rows. */
-  used: { numbers: string[]; links: string[]; periods: PeriodUsed[]; partly: string[] }
+  used: { numbers: string[]; links: string[]; periods: PeriodUsed[]; partly: string[]; /** The words that say when the business year begins, when days rest on them. */ words?: string[] }
   /** The titles of its numbers that count every day there is, because nothing in it chooses a time. */
   allDays?: string[]
   /** For whoever reads the answer, and for the model. */
@@ -175,7 +175,8 @@ export function checkQuestion(text: string, askable: Askable, options: QuestionO
   const checked = byNumber?.ok ? byNumber : checkParsed(text, withTablesBeside(query, askable), askable, options)
   if (!checked.ok) return checked
   const allDays = ofAllDays(checked.question, askable)
-  return { ok: true, question: { ...checked.question, ...(allDays.length > 0 && { allDays }), notes: [...checked.question.notes, ...slipsIn(text, checked.question, askable)] } }
+  const ofYear = aboutYear(checked.question.used.periods, checked.question.keys.flatMap((key) => (key.kind === 'part' ? [key.part] : [])), checked.question.today, askable.businessYears)
+  return { ok: true, question: { ...checked.question, ...(allDays.length > 0 && { allDays }), notes: [...checked.question.notes, ...ofYear, ...slipsIn(text, checked.question, askable)] } }
 }
 
 function checkParsed(text: string, query: AskedQuery, askable: Askable, options: QuestionOptions): QuestionCheck {
@@ -275,7 +276,7 @@ class Check {
       ok: true, always,
       question: {
         tables, where: both([where, this.pushed].filter((one) => one !== null)), ...(chosen.length > 0 && { chosen }), keys: this.keys, isGrouped, columns: good, having, order: sorted, limit: Math.min(query.limit ?? this.options.limit, this.options.limit), today: this.today(),
-        used: { numbers: [...this.numbers].map(({ id }) => id), links: [...new Set([...[...this.scope.joins.values()].map(({ link }) => link.id), ...this.choices.links()])], periods: [...this.rows.periods, ...this.choices.periods], partly },
+        used: { numbers: [...this.numbers].map(({ id }) => id), links: [...new Set([...[...this.scope.joins.values()].map(({ link }) => link.id), ...this.choices.links()])], periods: [...this.rows.periods, ...this.choices.periods], partly, ...wordsUsed(this.rows, this.choices) },
         notes: [...this.notes],
       },
     }
@@ -709,7 +710,7 @@ class Check {
       case 'call': {
         // during(min(order_day), '2026')
         const [of, words, ...more] = expr.args
-        const days = expr.name === 'during' && of && this.isOutside(of) && words?.kind === 'text' && more.length === 0 ? periodOf(words.value, this.today()) : null
+        const days = expr.name === 'during' && of && this.isOutside(of) && words?.kind === 'text' && more.length === 0 ? this.rows.daysIn(words.value, words) : null
         if (days === null) return this.fail('wrong_type', NO_COMPARISON, expr)
         return this.having({ kind: 'between', of: of!, low: { ...words!, kind: 'text', value: days.from }, high: { ...words!, kind: 'text', value: days.to }, from, to })
       }

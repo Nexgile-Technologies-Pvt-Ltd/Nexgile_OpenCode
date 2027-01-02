@@ -36,6 +36,7 @@ valid: { from: 2027-01-01, until: null }
 const ENTRY = 'state: approved\nsource: { kind: person, ref: The head of sales }\nowner: role:sales-head\nvalid: { from: 2027-01-01, until: null }\n'
 const BILL = `id: bill\ntitle: Bill\nin: { erp: { object: invoice, key: invoice_no } }\n${ENTRY}`
 const BILLS = `id: bills\ntitle: Number of bills\nthing: bill\nformula: count()\nknown: { is: "12" }\n${ENTRY}`
+const year = (id: string, title: string, begins: number): Change => write(`ontology/words/${id}.yaml`, `id: ${id}\ntitle: ${title}\ndescription: The twelve months by which we count.\nbusiness_year: { begins_in: ${begins} }\n${ENTRY}`)
 const of = (code: string, name: string, at: Example['at'], ...changes: Example['changes']): Example => ({ code, name, base: 'one-customer', at, changes })
 
 /** The same in the package with a match (#2511). */
@@ -111,6 +112,7 @@ export const MAP_EXAMPLES: readonly Example[] = [
   of('SAME_WORD', 'a-word-of-two-things', { file: 'ontology/words/turnover.yaml', path: 'also[1]' }, swap('ontology/words/turnover.yaml', 'also: [revenue, sales]', 'also: [revenue, Client]')),
   of('SAME_WORD', 'a-word-that-does-not-say-what-it-is', { file: WORD, path: 'title' }, swap(WORD, 'stands_for: { thing: customer }\n', '')),
   of('wrong_value', 'a-word-to-use-and-not-to-use', { file: WORD, path: 'avoid[0]' }, swap(WORD, 'avoid: [account, debtor]', 'avoid: [Buyer, debtor]')),
+  of('TWO_BUSINESS_YEARS', 'a-year-that-begins-in-two-months', { file: 'ontology/words/geschaeftsjahr.yaml', path: 'business_year.begins_in' }, year('fiscal-year', 'Fiscal year', 4), year('geschaeftsjahr', 'Geschäftsjahr', 10)),
   // one file alone
   of('wrong_value', 'nobody-leads', { file: CUSTOMER, path: 'leading' }, swap(CUSTOMER, 'leading: crm\n', '')),
   of('wrong_value', 'a-leading-part-that-is-not-there', { file: CUSTOMER, path: 'leading' }, swap(CUSTOMER, 'leading: crm', 'leading: sales')),

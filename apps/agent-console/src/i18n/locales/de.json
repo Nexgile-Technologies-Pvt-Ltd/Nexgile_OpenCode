@@ -1015,6 +1015,7 @@
   "agents.change.map_word": "Wort der Firma",
   "agents.change.map_word.also": "Wie es auch genannt wird",
   "agents.change.map_word.avoid": "Wie es nicht genannt werden soll",
+  "agents.change.map_word.business_year": "Wann das Geschäftsjahr der Firma beginnt",
   "agents.change.map_word.company_map": "Aus der Unternehmenskarte",
   "agents.change.map_word.description": "Was es bedeutet",
   "agents.change.map_word.language": "Sprache",

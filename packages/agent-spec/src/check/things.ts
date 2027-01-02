@@ -5,6 +5,7 @@
  * That a name is there is checked in names.ts. Nothing here looks at a row: what the keys really are is asked by the checks of the map
  * (`packages/agent-ontology/src/checks`).
  */
+import { yearOf, yearsDiffer, yearsSaid } from '../asked/business-year.ts'
 import { startOf } from '../cut/index.ts'
 import { sayType, typeOfData, type ExprType } from '../expr/index.ts'
 import { keyMaker, ruleOfField, type KeyReading, type KeyRule } from '../key-rules/index.ts'
@@ -23,6 +24,7 @@ export function checkThings(known: Known, add: Add): void {
   for (const match of Object.values(known.pkg.matches)) checkMatch(known, match, add)
   checkThingLinks(known, add)
   checkWords(known, add)
+  checkYears(known, add)
 }
 
 type Part = [name: string, part: ThingPart, object: BusinessObject]
@@ -304,6 +306,19 @@ function checkThingLinks(known: Known, add: Add): void {
         fix: `Write a "key_rule" beside the fields ${HERE} that gives the same ${why.what} as the part "${lead[0]}" in ${filePath('things', target.id)}.`,
       })
     }
+  }
+}
+
+/** A company counts by one year. Each word that says it otherwise than the first one is named. */
+function checkYears({ pkg }: Known, add: Add): void {
+  const [first, ...others] = yearsSaid(pkg.words, () => true)
+  for (const one of others) {
+    if (yearOf([first!, one]) !== null) continue
+    const field = one.begins === first!.begins ? 'called_after' : 'begins_in'
+    add({
+      code: 'TWO_BUSINESS_YEARS', file: filePath('words', one.id), path: ['business_year', field], message: yearsDiffer([first!, one]),
+      fix: `Write the same month and the same "called_after" ${HERE} and in ${filePath('words', first!.id)}, or take "business_year" out of the one that means another year, such as that of the tax office.`,
+    })
   }
 }
 

@@ -135,6 +135,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('map_match.look map_match.sure', { as: v.share }),
   ['map_word', { facts: { meaning: inside('description', v.plain) } }],
   ['map_word.stands_for', { as: v.standsFor }],
+  ['map_word.business_year', { as: v.businessYear }],
   ['thing_part', { as: v.thingPart }],
   ['thing_part.key', { as: v.keyOfFields }],
   // emails in the words of the package, and people outside who answer

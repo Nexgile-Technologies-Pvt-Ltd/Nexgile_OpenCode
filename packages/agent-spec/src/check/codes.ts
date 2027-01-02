@@ -549,6 +549,11 @@ export const CODES = codes({
     says: 'One word means two tables, two columns of a table, two numbers, two things, or a number and something else.',
     why: 'Whoever asks for "sales" gets one of the two, and the answer does not look wrong.',
   },
+  TWO_BUSINESS_YEARS: {
+    group: 'questions', severity: 'warning',
+    says: 'Two words of the map say different things about when the business year of the company begins, or after which year people call it.',
+    why: 'A company has one business year. With two of them no agent can say which days "this business year" are, so every question about it is refused.',
+  },
   NUMBER_WITHOUT_ANSWER: {
     group: 'questions', severity: 'warning',
     says: 'A number has no known answer.',

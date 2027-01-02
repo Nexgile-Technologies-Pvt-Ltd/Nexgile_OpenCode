@@ -6,7 +6,7 @@ import type { MapKind } from '../../studio/ontology/map-entry'
 import { textOf } from '../../studio/changes/sentences'
 import { EXAMPLES } from '../../studio/ontology/__tests__/made-up'
 import { changeLines } from '../../studio/ontology/entry-changes'
-import { fieldsOfOthers, namedIn, plainOf, titlesInNumber } from '../plain'
+import { fieldsOfOthers, isOnlyMeaning, namedIn, plainOf, titlesInNumber } from '../plain'
 
 setupI18n()
 const spoken = i18n.resolvedLanguage
@@ -209,6 +209,14 @@ describe('for somebody who decides about many', () => {
     expect(short('thing', 'Customer', { leading: 'crm', in: { crm: { object: 'customer', key: 'no' }, erp: { object: 'order', key: 'customer', zeros: 'none' } } })).toEqual([
       'In crm: Customer, with the key Customer number.', 'In erp: Order, with the key Customer. The zeros in front go.',
     ]))
+  test('a word for the business year says when it begins and how it is called, beside what its description says (#2215)', () => {
+    const YEAR = { description: 'The twelve months by which we count.' }
+    expect(short('word', 'Fiscal year', { ...YEAR, business_year: { begins_in: 10, called_after: 'end' } })).toEqual(['“Fiscal year” is the business year of the company. It begins on October 1.', '“2026” is the one that ends in 2026.'])
+    expect(says('word', 'Fiscal year', { ...YEAR, business_year: { begins_in: 4, called_after: 'start' } })).toEqual(['“Fiscal year” is the business year of the company. It begins on April 1.', '“2026” is the one that begins in 2026.'])
+    expect(short('word', 'Fiscal year', { ...YEAR, business_year: { begins_in: 1, called_after: 'end' } })).toEqual(['“Fiscal year” is the business year of the company. It begins on January 1.'])
+    expect([{ business_year: { begins_in: 7 } }, { stands_for: { thing: 'buyer' } }, YEAR].map((content) => isOnlyMeaning('word', content))).toEqual([false, false, true])
+    expect(isOnlyMeaning('number', YEAR)).toBe(false)
+  })
   test('a word says what it stands for, and not once more what its description says', () => {
     expect(short('word', 'Client', { description: 'Who buys.', stands_for: { thing: 'buyer' } })).toEqual(['It means the thing “Buyer”.'])
     expect(short('word', 'Sales', { description: 'What comes in.', stands_for: { number: 'turnover' } })).toEqual(['It means the number “Turnover”.'])

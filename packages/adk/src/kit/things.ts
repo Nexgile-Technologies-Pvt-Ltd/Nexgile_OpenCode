@@ -15,8 +15,9 @@ export const THING_FIELDS = {
   keyRule: KEY_RULE,
   keyReading: KEY_READING,
   value: ['from', 'to'],
-  word: ['also', 'avoid', 'language', 'standsFor', ...ENTRY_FIELDS],
+  word: ['also', 'avoid', 'language', 'standsFor', 'businessYear', ...ENTRY_FIELDS],
   standsFor: ['thing', 'number'],
+  businessYear: ['beginsIn', 'calledAfter'],
   match: ['from', 'to', 'compare', 'sure', 'look', ...ENTRY_FIELDS],
   matchSide: ['object', 'changed'],
   compared: ['as', 'from', 'to'],
@@ -228,6 +229,11 @@ export interface WordSpec extends EntryFields, CopyFields {
   language?: string
   /** The thing or the number of the map that it stands for. */
   standsFor?: { thing: Ref<ThingEntry>; number?: never } | { number: Ref<NumberEntry>; thing?: never }
+  /**
+   * The word is the business year of the company, which begins on the first day of this month: `{ beginsIn: 10, calledAfter: 'end' }`. `calledAfter` says whether "business year 2026" is the one that
+   * begins in 2026 (`start`) or that ends in it (`end`). Without it both years have to be said: 2025/26. Such a word stands for nothing else.
+   */
+  businessYear?: { beginsIn: number; calledAfter?: 'start' | 'end' }
 }
 
 /**
@@ -243,13 +249,15 @@ export function word(id: string, spec: WordSpec): Entry<'words'> {
   return makeEntry('words', id, {}, (compiler) => {
     needs(spec, 'title', 'description')
     only(spec, 'A word', THING_FIELDS.word)
-    const { also, avoid, language, standsFor } = spec
+    const { also, avoid, language, standsFor, businessYear } = spec
     if (standsFor) only(standsFor, '"standsFor"', THING_FIELDS.standsFor)
+    if (businessYear) only(businessYear, '"businessYear"', THING_FIELDS.businessYear)
     return {
       ...headOf(id, spec),
       ...said({
         also: also && [...also], avoid: avoid && [...avoid], language,
         stands_for: standsFor && said({ thing: standsFor.thing && compiler.use(standsFor.thing, 'standsFor.thing', 'things').id, number: standsFor.number && compiler.use(standsFor.number, 'standsFor.number', 'numbers').id }),
+        business_year: businessYear && said({ begins_in: businessYear.beginsIn, called_after: businessYear.calledAfter }),
       }),
       ...fieldsOf(spec),
     }

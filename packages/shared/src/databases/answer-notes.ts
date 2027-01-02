@@ -15,6 +15,8 @@ const quotedList = (text: string, language: string): string => new Intl.ListForm
 /** `"Left us on" or "Became part of"`, without the quotation marks. */
 const anyOf = (text: string, language: string): string => new Intl.ListFormat(language, { type: 'disjunction' }).format(text.slice(1, -1).split('" or "'));
 const dayOf = (day: string, language: string): string => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
+/** `October`, as a program writes it. */
+const monthOf = (month: string, language: string): string => new Intl.DateTimeFormat(language, { month: 'long', timeZone: 'UTC' }).format(new Date(`1 ${month} 2026 00:00 UTC`));
 /** `2026-12-31 06:40`, or only a day. It is the time of the company already. */
 const timeOf = (time: string, language: string): string => (time.length > 10 ? new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(`${time.slice(0, 10)}T${time.slice(11, 16)}:00Z`)) : dayOf(time, language));
 /** `"Turnover" 1200.5 EUR and "Orders" 3`, each number as the language writes it. */
@@ -49,6 +51,21 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     key: ([, what]) => (what === 'the order of the lines' ? 'dataAnswer.says.orderedOnly' : 'dataAnswer.says.linesOnly'), isBeside: true,
     is: /^Counted over all days: the time in this query chooses only (the order of the lines|which lines there are|the order of the lines and which lines there are), and (".+") ha(?:s|ve) none here\.$/,
     read: ([, , numbers], language) => ({ numbers: quotedList(numbers!, language) }),
+  },
+  // the year by which a company counts (`business-year.ts` of agent-spec and of Ask)
+  { key: 'dataAnswer.says.byCalendar', isBeside: true, is: /^The question speaks of a business year, and this is counted by the calendar: the company map does not say when the business year begins\.$/, read: () => ({}) },
+  { key: 'dataAnswer.says.notTheYear', isBeside: true, is: /^The question speaks of a business year, and these are not the days of one\.$/, read: () => ({}) },
+  {
+    key: 'dataAnswer.says.calendarQuarter', isBeside: true, is: /^"[^"]*" is counted by the calendar here\. The business year of the company begins in (\w+), and by that it would be (\S+) to (\S+)\.$/,
+    read: ([, month, from, to], language) => ({ month: monthOf(month!, language), from: dayOf(from!, language), to: dayOf(to!, language) }),
+  },
+  {
+    key: ([, what]) => (what === 'years' ? 'dataAnswer.says.splitByYears' : 'dataAnswer.says.splitByQuarters'), isBeside: true,
+    is: /^The lines are split by (years|quarters) of the calendar, and the business year of the company begins in (\w+), so these are not its \1\.$/, read: ([, , month], language) => ({ month: monthOf(month!, language) }),
+  },
+  {
+    key: 'dataAnswer.says.quartersOf', is: /^The business year (\S+) begins in \w+: (\S+) is its quarter 1, (\S+) is its quarter 2, (\S+) is its quarter 3, (\S+) is its quarter 4\.$/,
+    read: ([, year, first, second, third, fourth]) => ({ year: year!, first: first!, second: second!, third: third!, fourth: fourth! }),
   },
   { key: 'dataAnswer.says.leftOutWith', is: /^Not counted here: rows of "(.+?)" that have (".+")\.$/, read: ([, of, fields], language) => ({ of: of!, fields: anyOf(fields!, language) }) },
   { key: 'dataAnswer.says.leftOutYes', is: /^Not counted here: rows of "(.+?)" where (".+") is yes\.$/, read: ([, of, fields], language) => ({ of: of!, fields: anyOf(fields!, language) }) },
@@ -93,6 +110,10 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
   { key: 'dataAnswer.says.neverThere', isBeside: true, is: /^No row of "(.+)" has "(.+)" as "(.+)", and so this counts to 0\.$/, read: ([, of, text, field]) => ({ of: of!, text: text!, field: field! }) },
   { key: 'dataAnswer.says.neverLeftOut', isBeside: true, is: /^No row of "(.+)" has "(.+)" as "(.+)", so leaving it out changes nothing\.$/, read: ([, of, text, field]) => ({ of: of!, text: text!, field: field! }) },
   { key: 'dataAnswer.says.noLineFor', isBeside: true, is: /^Nothing was found for (".+")\.$/, read: ([, names], language) => ({ names: quotedList(names!, language) }) },
+  {
+    key: 'dataAnswer.says.noLineMany', is: /^Nothing was found for (\d+) of (\d+) from "(.+)" to "(.+)", so they have no line\.$/,
+    read: ([, count, all, from, to], language) => ({ number: number(count!, language), all: number(all!, language), from: from!, to: to! }),
+  },
   {
     key: 'dataAnswer.says.noZone', is: /^(?:(.{1,200}?): )?Times without a zone: (".+") of "(.+)"\. The connection does not say which one is meant, so they are taken as UTC\.$/,
     read: ([, source, fields, of], language) => ({ field: quotedList(fields!, language), of: whereOf(source, of!) }),

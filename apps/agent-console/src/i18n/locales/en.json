@@ -1015,6 +1015,7 @@
   "agents.change.map_word": "Word of the company",
   "agents.change.map_word.also": "What people also call it",
   "agents.change.map_word.avoid": "What people should not call it",
+  "agents.change.map_word.business_year": "When the business year of the company begins",
   "agents.change.map_word.company_map": "Taken from the company map",
   "agents.change.map_word.description": "What it means",
   "agents.change.map_word.language": "Language",

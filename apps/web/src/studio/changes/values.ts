@@ -421,6 +421,15 @@ export const standsFor: Phrase = (value, say) => {
   return thing === undefined ? say.t('studio.changes.value.theNumber', { name: raw(number) }) : say.t('studio.changes.value.theThing', { name: raw(thing) })
 }
 
+/** "1 October", or null when it is no month. */
+export const firstOfMonth = (month: unknown): string | null => (typeof month === 'number' && month >= 1 && month <= 12 ? dateTimeFormat(activeLanguage(), { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, month - 1, 1))) : null)
+/** When the year of a company begins, and how people call one: "1 October, called after the year in which it ends". */
+export const businessYear: Phrase = (value, say) => {
+  const { begins_in: month, called_after: after } = fieldsOf(value)
+  const begins = firstOfMonth(month) ?? raw(month)
+  return after === 'start' || after === 'end' ? say.t(`studio.changes.value.businessYear.${after}`, { begins }) : begins
+}
+
 /** A condition of a row: a value, one of several, a range, or an expression. */
 export const cell: Phrase = (value, say) => {
   if (Array.isArray(value)) return value.length === 1 ? any(value[0]!, say) : say.t('studio.changes.value.oneOfThese', { list: formatList(value.map((one) => any(one, say)), { type: 'disjunction' }) })

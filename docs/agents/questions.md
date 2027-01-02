@@ -255,7 +255,7 @@ FROM customer GROUP BY region
 - **An amount without a currency, beside a column that has one.** A system that keeps whole cents writes `12900` in `net_ct` and `CHF` in `currency`. A whole number has no currency in the map, so `sum(net_ct)` adds francs to euros. The answer says that the amount "is added up as it stands, whatever currency" that column names. The lines of an invoice have the currency of their invoice, and an answer that adds up lines says it of them too. Look which currencies there are, and change each amount with its rate inside of the sum, as in `sum(net_ct * rate)`, or take one currency. An answer that looks at the currency, or that takes an exchange rate, says nothing.
 - **A kind that the question names.** "How many repairs?" counted over all jobs is wrong when a job can be an inspection too. In the map stands only a column "Kind". In Ask the source itself is asked what stands there ([Ask](../cloud/company-map-ask.md)). Say it in the map, with `value_words` or in the `description`, and every answer knows it.
 - **Who has gone since is missing, also for the time before.** A number with `where: is_missing(customer.left_at)` counts only customers who are still there. With `WHERE during('2025')` it leaves out whoever ordered in 2025 and left in 2026, and the answer says so. To count everybody of that time, count them without this number.
-- **A year that begins in October has no word of its own.** `during('this year')` is the year of the calendar, and so are its quarters. Write the months: `during('2026-10 to 2027-09')`.
+- **A year that begins in October is known when a word of the map says so** ([a year that does not begin in January](#a-year-that-does-not-begin-in-january)). `during('this year')` alone is the year of the calendar.
 - **A customer stands where its source says today.** When it moved from North to South in July, its orders of spring count for South too. For the region of that time the order needs a field of its own that keeps it.
 - **Whoever may not ask one of the sources gets no number.** A part of it would look like the whole. The answer names the number and not the source. Somebody who sees only some rows of a source gets the number of these rows, and the answer says so.
 
@@ -410,6 +410,42 @@ What is refused, each time with a sentence that says what to write instead:
 - a table of which the person sees no row;
 - a number, a group or a condition of a value that the [database hides from the connection](databases.md#what-the-database-hides-from-the-login). Its sum would be a plain 0, and nobody would notice.
 
+### A year that does not begin in January
+
+"Turnover in fiscal year 2026" is a question about other days when the company counts from October to September. Say it once, in a word of the map, and every question, every agent and every source goes by it:
+
+```yaml
+# ontology/words/fiscal-year.yaml
+id: fiscal-year
+title: Fiscal year
+description: The twelve months by which we count, from the first of October to the end of September.
+also: [business year, FY]
+business_year: { begins_in: 10, called_after: end }
+```
+
+`begins_in` is the month, and the year begins on its first day. `called_after` says what people mean by "fiscal year 2026": the one that ends in 2026 (`end`) or the one that begins in it (`start`). In the company map it is the question **Is this your business year?** in the form of a word.
+
+| In a query | With `begins_in: 10` and `called_after: end`, asked on 30 December 2026 |
+| --- | --- |
+| `during('this business year')` | 2026-10-01 to 2027-09-30 |
+| `during('last business year')`, `during('business year 2026')`, `during('business year 2025/26')`, `during('FY26')` | 2025-10-01 to 2026-09-30 |
+| `during('this business year to date')`, `during('last business year to date')` | from the first of October to today, and the same days a year before |
+| `during('last business quarter')`, `during('last business year q4')` | 2026-07-01 to 2026-09-30 |
+| `during('last 3 business years')` | 2023-10-01 to 2026-09-30 |
+
+`fiscal` and `financial` mean the same as `business` there. Without one of them, `this year` and `last quarter` are those of the calendar.
+
+- **Nobody guesses.** Where no word says when the year begins, `during('this business year')` is refused, and the agent asks the person from when to when it goes. It never takes the calendar for it without a word about that. The same holds when two approved words say different things, and the check of the map [warns of that](checks.md#two_business_years).
+- **"Business year 2026" without `called_after` can be two years.** It is refused with the days of both, and `business year 2025/26` is always clear.
+- **The answer names the days.** They stand in its facts (`"last business year" is 2025-10-01 to 2026-09-30`), and the record of the question names the word on which they rest, with its version.
+- **Lines for each business year** are columns: `turnover FILTER (WHERE during('this business year'))`. `date_trunc('year', …)` splits by the years of the calendar, and the answer says so beside the number. `date_trunc('quarter', …)` and `date_trunc('month', …)` are right, and the answer says which quarter of the business year `2025-Q4` is.
+- **When the business year begins in February**, its quarters are not those of the calendar. An answer about `last quarter` then says which days the quarter of the business year would have.
+- **In Ask**, a question about a business year in one of many languages that the model counted by the calendar goes back to it once. When it stays with the calendar, the number says so beside it.
+- **What it cannot say:** a year that begins in the middle of a month, years of 52 or 53 weeks, and a year that was changed once. Write the days of such a year: `during('2025-09-29 to 2026-09-27')`.
+- **An older Runtime** does not know the field and refuses a package that has it.
+
+This was tried with a program that works the days out on its own, for each month in which a year can begin, and with questions over two real databases. No real model was asked.
+
 ### How a question runs
 
 1. **Before the model writes**, it is told the tables that it may ask: what they and their columns are called and mean, which numbers there are, along which
@@ -484,6 +520,12 @@ wrong for the person. So when a question asks for days up to today, or for days 
 - **A table from a file** has the same sentence, and says that nobody has brought a newer file.
 
 Nothing tells the Runtime what a job has written at night: it sees only the rows. If one branch of ten was not filled, the table still has rows of today, and nothing is said.
+
+### A day, a week or a month without a line
+
+"Orders for each day of last week", and on Sunday nobody ordered: six lines come, and a chart puts Monday beside Saturday. So the facts of the answer say `Nothing was found for "2026-12-27".`, for each day, week, month,
+quarter or year between the first line and the last one. More than twelve are counted and not named. Nothing is said when the question leaves lines out on purpose, such as the weekends or what is under an amount, or when there
+are more lines than the answer holds.
 
 ### What the person sees
 
