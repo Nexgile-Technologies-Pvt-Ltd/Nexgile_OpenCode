@@ -18,10 +18,16 @@ const isDay = (field: ObjectField | undefined): boolean => field?.type === 'stri
 /** In the line of a number that the map says so: what holds today, and for another day it is another question. */
 export const OF_TODAY = 'It says how things are today.'
 /** Everything that its line says of it, also how it reads for another day. */
-export const TOLD_OF_TODAY = /It says how things are today\. (?:How it was on 2025-12-31, when that day was over: .+? Any other day in the same way, with the day after it\.|No day says since when .+? is not known here\. What is of a month is counted as with any other number\.)/
-/** Behind it stands how it reads for another day, such as this one. */
-export const ON_ANOTHER_DAY = 'How it was on 2025-12-31, when that day was over:'
-const [LAST, NEXT] = ["'2025-12-31'", "'2026-01-01'"]
+export const TOLD_OF_TODAY = /It says how things are today\. (?:How it was on 2019-08-14, when that day was over: .+? Any other day in the same way, with the day after it\.|No day says since when .+? is not known here\. What is of a month is counted as with any other number\.)/
+/**
+ * Behind it stands how it reads for another day, such as this one. It is a day that nobody asks about: the end of 2025 stood here, and "how many were on rent on 31 December 2026?" was counted for the
+ * 31 December of the example, in every second try of a small model (#2558).
+ */
+export const ON_ANOTHER_DAY = 'How it was on 2019-08-14, when that day was over:'
+const LAST = "'2019-08-14'"
+/** The day after the one of the example, as it is written behind `ended >=`. */
+export const DAY_AFTER_IT = "'2019-08-15'"
+const NEXT = DAY_AFTER_IT
 /** Of a number that goes by a mark or a state. */
 export const NO_DAY_SAYS = 'No day says since when'
 /** With this ends what the answer says of a mark in a question about a day that is over. */
@@ -37,7 +43,7 @@ export const CAME_THEN = 'What was there before is left out, also when it had no
 export interface OfToday {
   /** The titles of the columns that say how it is today. */
   by: string[]
-  /** How the number reads for 2025-12-31. Null: no column says since when, or until when. */
+  /** How the number reads for that day of the example. Null: no column says since when, or until when. */
   then: string | null
 }
 /** `own`: no table stands in front of it. */

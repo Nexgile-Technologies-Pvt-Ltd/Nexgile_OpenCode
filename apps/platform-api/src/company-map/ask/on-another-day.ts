@@ -2,7 +2,7 @@
  * "How many open claims did we have at the end of June?" (#2481). The line of such a number in the map says that it is about today, and how it reads for another day (`on-another-day.ts` of
  * `@nexgile/agent-spec/asked`). A small model puts the end of June beside it all the same, or says that nobody knows. Here it hears once which question that is.
  */
-import { AS_OF_ONE_DAY, FROM_THERE_ON, NO_DAY_SAYS, ON_ANOTHER_DAY, TOLD_OF_TODAY } from '@nexgile/agent-spec/asked'
+import { AS_OF_ONE_DAY, DAY_AFTER_IT, FROM_THERE_ON, NO_DAY_SAYS, ON_ANOTHER_DAY, TOLD_OF_TODAY } from '@nexgile/agent-spec/asked'
 import { monthsIn, saidAsToday, timeIn } from '@nexgile/shared/databases/asked-in'
 import type { TableNames } from '../across/told.ts'
 import { closedAt } from './its-time.ts'
@@ -95,7 +95,7 @@ export function countsAllForNow(query: string, lines: ReadonlyArray<string | und
 export function endsTooEarly(told: string, query: string): string | null {
   if (!NOT_ENDED.test(query)) return null
   const pairs = [...query.matchAll(/<\s*(?:date\s*)?'(\d{4}-\d\d-\d\d)'[^<]{0,200}?([\p{L}_][\p{L}\p{N}_]*)"?\s*>=\s*(?:date\s*)?'(\d{4}-\d\d-\d\d)'/giu)]
-    .flatMap(([, first, column, last]) => (new RegExp(`(?<![\\p{L}\\p{N}_])${column!} >= '2026-01-01'`, 'iu').test(told) ? [[first!, last!] as const] : []))
+    .flatMap(([, first, column, last]) => (new RegExp(`(?<![\\p{L}\\p{N}_])${column!} >= ${DAY_AFTER_IT}`, 'iu').test(told) ? [[first!, last!] as const] : []))
   const day = pairs.find(([first, last]) => first === last && dayAfter(first).endsWith('-01'))?.[0]
   if (day !== undefined) return `began < '${day}' leaves out what began on that day, and ended >= '${day}' still has what ended on it, so this is how it was on the evening before. For the end of that month write '${dayAfter(day)}' in both places, and the same for each other month. When the morning of that day was asked for, count again as it is.`
   const [next, that] = pairs.find(([first, last]) => first === dayAfter(last)) ?? []

@@ -4,7 +4,7 @@ import { CAME_THEN, FROM_THERE_ON, NO_DAY_SAYS, OF_TODAY, ON_ANOTHER_DAY } from 
 import type { TableNames } from '../../across/told.ts'
 import { canBeCounted, countsAllForNow, endsTooEarly, goesByToday, isAboutToday, notCountedThen, wasThereBefore } from '../on-another-day.ts'
 
-const claims = `- open_claims (Open claims): claims without an end. ${OF_TODAY} ${ON_ANOTHER_DAY} SELECT count(DISTINCT claim_no) FROM claim_letter WHERE written_at < '2026-01-01' AND (closed_at IS NULL OR closed_at >= '2026-01-01'). Any other day in the same way, with the day after it.`
+const claims = `- open_claims (Open claims): claims without an end. ${OF_TODAY} ${ON_ANOTHER_DAY} SELECT count(DISTINCT claim_no) FROM claim_letter WHERE written_at < '2019-08-15' AND (closed_at IS NULL OR closed_at >= '2019-08-15'). Any other day in the same way, with the day after it.`
 const pipeline = `- pipeline (Pipeline): what is open. ${OF_TODAY} ${NO_DAY_SAYS} "Stage" is as it is, so how many there were on a day that is over is not known here. What is of a month is counted as with any other number.`
 
 describe('a time from some day on', () => {
@@ -83,7 +83,7 @@ describe('two times held against each other, and the ends of months', () => {
     // "a year ago" as anybody who was there on that day, one more than in the evening
     expect(endsTooEarly(claims, "SELECT count(*) AS n FROM claim WHERE written_at < '2026-01-01' AND (is_missing(closed_at) OR claim.closed_at >= '2025-12-31')")).toContain("has '2026-01-01' in both places")
     // a contract runs on its last day too, and the map says so. Of a column that stands in no number nobody knows it
-    const running = claims.replaceAll('written_at', 'begins_on').replace("closed_at >= '2026-01-01'", "ends_on >= '2025-12-31'")
+    const running = claims.replaceAll('written_at', 'begins_on').replace("closed_at >= '2019-08-15'", "ends_on >= '2019-08-14'")
     for (const first of ['2026-01-01', '2025-12-31']) expect([first, endsTooEarly(running, `SELECT count(*) AS n FROM contract WHERE begins_on < '${first}' AND (ends_on IS NULL OR ends_on >= '2025-12-31')`)]).toEqual([first, null])
     // the whole of a month, the evening of that day, and two days of other questions
     expect(endsTooEarly(claims, "SELECT count(*) AS n FROM claim WHERE written_at < '2027-01-01' AND (closed_at IS NULL OR closed_at >= '2026-12-01')")).toBeNull()

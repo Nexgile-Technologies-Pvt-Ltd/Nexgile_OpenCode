@@ -2055,7 +2055,7 @@ describe('how something stood on a day that is over (#2481)', () => {
     const { card } = (await ask('How many held invoices did we have at the end of June 2026?')).answer!
     expect([Number(card!.value), card!.says ?? []]).toEqual([held('2026-07-01'), []])
     expect(held('2026-07-01')).toBeGreaterThan(0)
-    expect(told()).toContain(`${says} It says how things are today. How it was on 2025-12-31, when that day was over: SELECT count(*) FROM invoice WHERE sent_on < '2026-01-01' AND (held_until IS NULL OR held_until >= '2026-01-01').`)
+    expect(told()).toContain(`${says} It says how things are today. How it was on 2019-08-14, when that day was over: SELECT count(*) FROM invoice WHERE sent_on < '2019-08-15' AND (held_until IS NULL OR held_until >= '2019-08-15').`)
   })
   test('a number with both days in it, of which the question moves the first one: what was paid since would be missing', async () => {
     await w.write('number/late', { title: 'Late', object: 'invoice', formula: 'count()', where: 'sent_on < today() and is_missing(held_until)' })
@@ -2063,7 +2063,7 @@ describe('how something stood on a day that is over (#2481)', () => {
     const late = (where: string) => withMap({ query: `SELECT late FROM invoice WHERE ${where}`, unit: 'invoices', row: 'last' })
     model.reset(first([late("sent_on < '2026-07-01' AND (held_until IS NULL OR held_until >= '2026-07-01')")], [byHand(AT_JUNE)]))
     expect(Number((await ask('How many invoices were late on 30 June 2026?')).answer!.card!.value)).toBe(held('2026-07-01'))
-    expect(told()).toContain('late takes only what has not ended until today, also with these conditions beside it, so what ended since then is missing. Write no late in query, and count the rows themselves in its place: SELECT count(*) FROM invoice WHERE sent_on < \'2025-12-31\' AND (held_until IS NULL OR held_until >= \'2026-01-01\'). Any other day in the same way')
+    expect(told()).toContain('late takes only what has not ended until today, also with these conditions beside it, so what ended since then is missing. Write no late in query, and count the rows themselves in its place: SELECT count(*) FROM invoice WHERE sent_on < \'2019-08-14\' AND (held_until IS NULL OR held_until >= \'2019-08-15\'). Any other day in the same way')
     // nobody is told so who asks for what is late for so long today
     model.reset(first([late("sent_on < '2026-07-01'")], [late("sent_on < '2026-07-01'")]))
     const { card } = (await ask('How many invoices are late for more than 180 days?')).answer!
@@ -2105,7 +2105,7 @@ describe('how something stood on a day that is over (#2481)', () => {
   test('who says that nobody knows it hears once that it can be counted, and for a state nobody is sent on', async () => {
     model.reset(first([NOBODY], [byHand(AT_JUNE)]))
     expect(Number((await ask('How many held invoices were there on 30 June 2026?')).answer!.card!.value)).toBe(held('2026-07-01'))
-    expect(told()).toContain('The map has held, and both days that it takes. It says how things are today. How it was on 2025-12-31')
+    expect(told()).toContain('The map has held, and both days that it takes. It says how things are today. How it was on 2019-08-14')
     model.reset(first([NOBODY], [NOBODY]))
     expect((await ask('How many held invoices were there on 30 June 2025?')).answer!.result).toBe('none')
     await w.write('number/waiting-now', { title: 'Waiting tickets', object: 'complaint', formula: 'count()', where: 'state == "open"' })

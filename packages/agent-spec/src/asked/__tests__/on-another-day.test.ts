@@ -39,8 +39,8 @@ const notes = (query: string, askable = MAP): string[] => asked(query, askable).
 
 describe('how a number of today reads for another day', () => {
   test('what had begun by then and had not ended: the query is right, and the program takes it', () => {
-    expect(numberOf('open-claims')).toEqual({ by: ['Closed at'], then: "SELECT count(*) FROM claim WHERE written_at < '2026-01-01' AND (closed_at IS NULL OR closed_at >= '2026-01-01')" })
-    expect(numberOf('contract-fees')).toEqual({ by: ['First day', 'Last day'], then: "SELECT sum(fee) FROM contract WHERE begins_on <= '2025-12-31' AND (is_missing(ends_on) or ends_on >= '2025-12-31')" })
+    expect(numberOf('open-claims')).toEqual({ by: ['Closed at'], then: "SELECT count(*) FROM claim WHERE written_at < '2019-08-15' AND (closed_at IS NULL OR closed_at >= '2019-08-15')" })
+    expect(numberOf('contract-fees')).toEqual({ by: ['First day', 'Last day'], then: "SELECT sum(fee) FROM contract WHERE begins_on <= '2019-08-14' AND (is_missing(ends_on) or ends_on >= '2019-08-14')" })
     for (const id of ['open-claims', 'contract-fees']) expect(notes(numberOf(id)!.then!)).toEqual([])
   })
   test('a state has no day, and then nobody knows how it was', () => {
@@ -56,24 +56,24 @@ describe('how a number of today reads for another day', () => {
     // what its formula works with has to be there
     const took = over({ 'days-to-close': { object: 'claim', formula: 'average(days_between(written_at, closed_at))', where: 'not is_missing(closed_at)' } })
     expect(numberOf('days-to-close', took)).toBeNull()
-    expect(numberOf('closed', over({ closed: { object: 'claim', formula: 'count()', where: 'not is_missing(closed_at)' } }))).toEqual({ by: ['Closed at'], then: "SELECT count(*) FROM claim WHERE closed_at < '2026-01-01'" })
+    expect(numberOf('closed', over({ closed: { object: 'claim', formula: 'count()', where: 'not is_missing(closed_at)' } }))).toEqual({ by: ['Closed at'], then: "SELECT count(*) FROM claim WHERE closed_at < '2019-08-15'" })
   })
   test('what the numbers of each month leave out too is no matter of today, and what only numbers of today have in common is one', () => {
     const fields = { deleted_at: { ...time, nullable: true, title: 'Deleted at' } }
     const kept = 'is_missing(deleted_at)'
     const askable = over({ claims: { object: 'claim', formula: 'count()', where: kept, day: 'written_at' }, 'open-claims': { object: 'claim', formula: 'count()', where: `${kept} and is_missing(closed_at)` }, 'open-and-late': { object: 'claim', formula: 'count()', where: `${kept} and is_missing(closed_at) and kind == "late"` } }, fields)
-    expect(numberOf('open-claims', askable)).toEqual({ by: ['Closed at'], then: "SELECT count(*) FROM claim WHERE written_at < '2026-01-01' AND is_missing(deleted_at) AND (closed_at IS NULL OR closed_at >= '2026-01-01')" })
+    expect(numberOf('open-claims', askable)).toEqual({ by: ['Closed at'], then: "SELECT count(*) FROM claim WHERE written_at < '2019-08-15' AND is_missing(deleted_at) AND (closed_at IS NULL OR closed_at >= '2019-08-15')" })
     expect(numberOf('open-and-late', askable)!.then).toEndWith(" AND kind = 'late'")
   })
   test('of two days that are always there nobody guesses the first one, unless the other numbers of the table count by it', () => {
     const more = { known_at: { ...time, title: 'Known at' } }
-    expect(numberOf('open-claims', over({}, more))!.then).toStartWith("SELECT count(*) FROM claim WHERE written_at < '2026-01-01' AND")
+    expect(numberOf('open-claims', over({}, more))!.then).toStartWith("SELECT count(*) FROM claim WHERE written_at < '2019-08-15' AND")
     expect(numberOf('open-claims', over({ claims: { object: 'claim', formula: 'sum(1)', day: 'closed_at' } }, more))!.then).toEndWith(', and only what had begun by then (written_at, known_at)')
   })
   test('stands in the line of the number, and in no other one', () => {
     const lines = tellTables(MAP, ['How many open claims, claims, contract fees, pipeline, deals won?']).text.split('\n')
     const line = (name: string): string => lines.find((one) => one.startsWith(`- ${name}`))!
-    expect(line('open_claims').match(TOLD_OF_TODAY)?.[0]).toContain('How it was on 2025-12-31, when that day was over: SELECT count(*) FROM claim WHERE')
+    expect(line('open_claims').match(TOLD_OF_TODAY)?.[0]).toContain('How it was on 2019-08-14, when that day was over: SELECT count(*) FROM claim WHERE')
     expect(line('pipeline').match(TOLD_OF_TODAY)?.[0]).toBe('It says how things are today. No day says since when "Stage" is as it is, so how many there were on a day that is over is not known here. What is of a month is counted as with any other number.')
     for (const name of ['claims', 'deals_won']) expect(line(name)).not.toContain('how things are today')
   })
