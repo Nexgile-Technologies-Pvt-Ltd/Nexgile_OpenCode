@@ -57,9 +57,10 @@ describe('the fields', () => {
   })
 })
 
-/** Runs the command in a shell in which `curl` says what it was given. */
+/** Runs the command in a shell in which `curl` says what it was given. The shell reads it as somebody pastes it: as an argument, Windows would take some of its `\\` away. */
 async function run(command: string, env: Record<string, string> = {}): Promise<string[]> {
-  const shell = Bun.spawn(['bash', '-c', `curl() { for a in "$@"; do printf '%s\\0' "$a"; done; }\n${command}`], { env: { PATH: process.env.PATH ?? '', ...env }, stdout: 'pipe', stderr: 'pipe' })
+  const typed = new Blob([`curl() { for a in "$@"; do printf '%s\\0' "$a"; done; }\n${command}\n`])
+  const shell = Bun.spawn(['bash', '-s'], { env: { PATH: process.env.PATH ?? '', ...env }, stdin: typed, stdout: 'pipe', stderr: 'pipe' })
   const [out, err] = await Promise.all([new Response(shell.stdout).text(), new Response(shell.stderr).text()])
   expect(err).toBe('')
   return out.split('\0').slice(0, -1)
