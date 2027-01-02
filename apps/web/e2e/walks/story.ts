@@ -76,7 +76,7 @@ export const pullOf = async (shop: Scene, cue: string) => (await shop.github.pul
 const text = (shop: Scene, path: string, ref: string) => shop.github.readFile(shop.repository.fullName, path, ref)
 
 /** A person reads the pull request on its page, and merges it there. */
-async function mergeByHand({ page, slug, repository }: Scene, number: number, walk?: Walk): Promise<void> {
+export async function mergeByHand({ page, slug, repository }: Pick<Scene, 'page' | 'slug' | 'repository'>, number: number, walk?: Walk): Promise<void> {
   await expect(async () => {
     await page.goto(`/o/${slug}/agents/pull-requests/${repository.id}/${number}`)
     await expect(page.locator(`[data-one-pull-request="${number}"][data-ready]`)).toBeVisible({ timeout: 10_000 })
@@ -204,7 +204,7 @@ export async function endsRight(shop: Scene, cue: string): Promise<void> {
 }
 
 /** What is still open of everything that was asked. */
-export async function left(shop: Scene): Promise<Left> {
+export async function left(shop: Pick<Scene, 'threads' | 'github' | 'repository' | 'refused'>): Promise<Left> {
   return {
     'threads at work': (await shop.threads()).filter(({ state }) => !['finished', 'stopped', 'failed'].includes(state)).map(({ title, state }) => `${title} ${state}`),
     'open pull requests': (await shop.github.pullRequests(shop.repository.fullName)).filter(({ state }) => state === 'open').map(({ title }) => title),

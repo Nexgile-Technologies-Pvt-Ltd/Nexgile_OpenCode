@@ -6,6 +6,7 @@ shows that the parts work together, how long each takes, and that nothing stays 
 | Walk | File | What happens |
 | --- | --- | --- |
 | From a message outside to a merged pull request | `apps/web/e2e/walks/outside-to-merge.nightly.e2e.ts` | [Below](#from-a-message-outside-to-a-merged-pull-request) |
+| The same with a real model | `apps/web/e2e/walks/real-model.nightly.e2e.ts` | [Below](#the-same-with-a-real-model) |
 | A day with the machines | `apps/web/e2e/walks/machine-day.nightly.e2e.ts` | [Below](#a-day-with-the-machines) |
 | The first day of somebody new | `apps/web/e2e/walks/first-day.nightly.e2e.ts` | [Below](#the-first-day-of-somebody-new) |
 | A company sets its rules, and everybody tries to get around them | `apps/web/e2e/walks/strict-company.e2e.ts` | [Doors and rules](../security/doors-and-rules.md#the-long-walk) |
@@ -45,6 +46,25 @@ before these steps, to go through a round again that went wrong. While the host 
 program that answers what the story needs (`apps/web/e2e/walks/story-model.ts`).
 
 The steps are in `apps/web/e2e/walks/story.ts`, because they are walked in a second place too: [in an installation for one customer](single-customer.md#the-walk), in a closed network.
+
+### The same with a real model
+
+In the walk above the model is a program that knows each command. Here it is a real one that gets only what people write: a mistake in everyday words, and at the preview a wish for other words on a
+button. What happens around it is as true as it can be with made-up services:
+
+- The check of the repository really runs for each commit, in a container without a network. The first time it is red, because it asks for a line with the number of the pull request, which nobody can
+  know before there is one. The agent reads why in the check, like at the host.
+- The automatic review says what the model finds. When it finds something, the agent repairs it or answers.
+- At the end the prices of the shop have to be right on the main branch, the check is green there, and nothing is left open.
+
+What people read on the way is in the output and the numbers are on the page, for somebody who judges them: the answers where the work was asked for, the pull request, the words beside its lines, and the
+commits. It needs a key and costs a few cents for each door.
+
+```sh
+(cd apps/web && NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_REUSE_STACK=1 NEXGILE_E2E_MODEL_API_KEY=… NEXGILE_E2E_PICTURES=/tmp/walk bun run test:walk real-model -g 'Slack')
+```
+
+`NEXGILE_E2E_MODEL_PROVIDER` and `NEXGILE_E2E_MODEL_ID` choose the model, as for every test with a real one (`apps/web/e2e/README.md`).
 
 ## A day with the machines
 

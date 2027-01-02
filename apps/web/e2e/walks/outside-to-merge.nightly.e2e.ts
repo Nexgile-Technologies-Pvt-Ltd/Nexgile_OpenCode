@@ -12,56 +12,29 @@
 import { execFileSync } from 'node:child_process'
 import { randomBytes, randomInt } from 'node:crypto'
 import { setTimeout as pause } from 'node:timers/promises'
-import type { Browser, BrowserContext, Page } from '@playwright/test'
 import { systemSql } from '../specs/support/chat-turns.ts'
-import { platformScript, renewPlatform, setFlag } from '../support/admin.ts'
-import { doorOf } from '../support/door.ts'
-import { deleteOrg, expect, test, type FakeGithubHelpers, type StartScriptedModel, type TestOrg } from '../support/fixtures.ts'
-import { unlinkGithub } from '../support/git-accounts.ts'
+import { renewPlatform } from '../support/admin.ts'
+import { deleteOrg, expect, test, type StartScriptedModel, type TestOrg } from '../support/fixtures.ts'
 import { containerOf } from '../support/killed-runner.ts'
 import { MADE_UP_CHATS } from '../support/made-up-chats.ts'
-import { signInAs } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
-import { letPeopleWriteAsThemselves, linkMyGithub, setPullRequests } from '../support/pull-requests.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
-import { slack } from '../support/slack.ts'
 import { stack } from '../support/stack.ts'
-import { asOwner, createReadyWorkspace, deleteWorkspaces, shareModels } from '../support/workspace.ts'
-import { DOOR_NAMES, openDoor, type Asker, type Door } from './doors.ts'
+import { asOwner } from '../support/workspace.ts'
+import { DOOR_NAMES, openDoor, type Door } from './doors.ts'
+import { browserOf, closeShop, everybodyLeaves, openShop, shots, workspaceState, type Shop as Place } from './shop.ts'
 import { wrongIn } from './steps.ts'
-import { becomes, endsRight, left, LONG, nobodyBegins, pullOf, SHOP, STOPS, story, worksAsAShop, type Scene } from './story.ts'
+import { becomes, endsRight, left, LONG, nobodyBegins, pullOf, SHOP, STOPS, story, type Scene } from './story.ts'
 import { PRICES, REPORTS, storyModel, taskOf, titleOf } from './story-model.ts'
 import { Walk } from './walk.ts'
 
 const ROUNDS = Number(process.env.NEXGILE_WALK_ROUNDS ?? 1)
-const FLAGS = ['cloud.start_outside', 'cloud.thread_machines', 'cloud.auto_review', 'cloud.previews', 'cloud.person_budgets']
-/** Their accounts at the made-up GitHub, where each is one person's. */
-const ASKER = 'acme-editor'
-const ownerOf = (org: TestOrg) => org.owner.email.replace(/^(.+)@(.+)\.test$/, '$2-$1')
 
-/** An organisation with everything that the story needs. */
-interface Shop extends Scene {
-  org: TestOrg
-  asker: Asker
-  workspaceId: string
-  github: FakeGithubHelpers
-}
-
-const contexts: BrowserContext[] = []
-async function browserOf(browser: Browser, email: string): Promise<Page> {
-  const context = await browser.newContext({ baseURL: stack.web })
-  contexts.push(context)
-  const page = await context.newPage()
-  page.setDefaultTimeout(60_000)
-  await signInAs(page, email, '/account')
-  return page
-}
-
-type Place = Pick<Shop, 'org' | 'workspaceId'>
-const workspaceState = ({ org, workspaceId }: Place) => asOwner(org, async client => (await client.call('workspaces.get', { params: { orgId: org.id, workspaceId } })).workspace.state)
-const sleeps = async (place: Place): Promise<void> => {
-  if ((await workspaceState(place)) !== 'stopped') await asOwner(place.org, async client => { await client.call('workspaces.stop', { params: { orgId: place.org.id, workspaceId: place.workspaceId } }) })
-  await expect.poll(() => workspaceState(place), { timeout: LONG }).toBe('stopped')
+/** The organisation with the model that plays its agents. */
+type Shop = Place & Scene
+async function openStory({ scriptedModel, ...people }: Parameters<typeof openShop>[0] & { scriptedModel: StartScriptedModel }): Promise<Shop> {
+  const model = storyModel()
+  return { ...await openShop(people, { model: await scriptedModel(model.respond, { reply: 'Ready.' }), prices: PRICES, files: SHOP }), model }
 }
 
 /** Nobody works in the workspace, so it falls asleep by itself: the time that this takes is over at once. Only what nobody stopped by hand wakes for a report. */
@@ -69,41 +42,6 @@ const fallsAsleep = ({ org, workspaceId }: Shop): Promise<void> => expect.poll(a
   await systemSql([`update workspaces set last_active_at = now() - interval '1 day', state_changed_at = now() - interval '1 day' where id = '${workspaceId}' and org_id = '${org.id}' and state = 'running'`])
   return workspaceState({ org, workspaceId })
 }, { timeout: LONG, intervals: [5_000] }).toBe('stopped')
-
-async function openShop({ page, browser, org, fakeGithub, scriptedModel, addMember }: {
-  page: Page; browser: Browser; org: TestOrg; fakeGithub: FakeGithubHelpers; scriptedModel: StartScriptedModel; addMember: (org: TestOrg, email: string, role: 'editor' | 'viewer') => Promise<string>
-}): Promise<Shop> {
-  for (const flag of FLAGS) await setFlag(flag, '--enabled', 'true', '--allow-org', org.slug)
-  await platformScript(['scripts/plans.ts', 'assign', '--org', org.id, '--plan', 'default', '--override', 'runners.running.max=8', '--operator', 'e2e'])
-  const model = storyModel()
-  const scripted = await scriptedModel(model.respond, { reply: 'Ready.' })
-  await shareModels(org, scripted, { [scripted.model]: PRICES }, scripted.model)
-  const userId = await addMember(org, 'editor@acme.test', 'editor')
-  await addMember(org, 'member@acme.test', 'editor')
-  await addMember(org, 'viewer@acme.test', 'viewer')
-  const { workspace, installed } = await createReadyWorkspace(page, org, { fakeGithub, model: scripted }, { files: SHOP })
-  const repository = installed.repositories[0]!
-  await worksAsAShop(page, 'org-house', true)
-  await page.goto('about:blank')
-  await setPullRequests(page.request, org, true)
-  await letPeopleWriteAsThemselves(org, page.request)
-  await asOwner(org, async (client) => {
-    await client.call('reviews.repositories.update', { params: { orgId: org.id, repositoryId: repository.id }, body: { isOn: true } })
-    await client.call('workspaces.access.set', { params: { orgId: org.id, workspaceId: workspace.id, userId }, body: { role: 'editor' } })
-  })
-  const theirs = await browserOf(browser, 'editor@acme.test')
-  await linkMyGithub(theirs, org, ASKER)
-  await fakeGithub.setCollaboratorRole(repository.fullName, ownerOf(org), 'admin')
-  await linkMyGithub(page, org, ownerOf(org))
-  return {
-    org, slug: org.slug, page, repository, model, github: fakeGithub, workspaceId: workspace.id, account: ASKER, ownMachines: true,
-    asker: { email: 'editor@acme.test', userId, page: theirs }, colleague: await browserOf(browser, 'member@acme.test'),
-    threads: async () => (await doorOf({ orgId: org.id, userId: org.owner.userId, door: 'api' }).list()).threads,
-    sleeps: () => sleeps({ org, workspaceId: workspace.id }),
-    workspaceState: () => workspaceState({ org, workspaceId: workspace.id }),
-    refused: async () => (await slack.state().catch(() => ({ problems: [] as unknown[] }))).problems.map(String),
-  }
-}
 
 const machinesOf = async ({ org, workspaceId }: Shop) => (await asOwner(org, client => client.call('threadMachines.list', { params: { orgId: org.id, workspaceId } }))).items
 
@@ -226,13 +164,6 @@ async function withTrouble(walk: Walk, shop: Shop, door: Door): Promise<void> {
   })
 }
 
-/** What everybody had in front of them when a story went wrong. */
-async function shots({ page, asker, colleague }: Shop, name: string): Promise<void> {
-  for (const [who, one] of Object.entries({ owner: page, asker: asker.page, colleague })) {
-    await one.screenshot({ path: test.info().outputPath(`${name}-${who}.png`) }).catch(() => {})
-  }
-}
-
 test.describe('from a message outside to a merged pull request (LST-1) @nightly @slow', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
 
@@ -241,20 +172,12 @@ test.describe('from a message outside to a merged pull request (LST-1) @nightly 
     requestGuard.allow(MADE_UP_CHATS)
     requestGuard.allow(new URL(stack.fakeGithub).origin)
   })
-  test.afterEach(async ({ page, org }) => {
-    await page.goto('about:blank').catch(() => {})
-    for (const context of contexts) for (const open of context.pages()) await unlinkGithub(open).catch(() => {})
-    await unlinkGithub(page).catch(() => {})
-    for (const context of contexts.splice(0)) await context.close()
-    for (const flag of [...FLAGS, 'cloud.person_commits']) await setFlag(flag, '--remove-allow-org', org.slug)
-    await setPullRequests(page.request, org, false)
-    await deleteWorkspaces(org)
-  })
+  test.afterEach(({ page, org }) => everybodyLeaves(page, org))
 
   for (const name of DOOR_NAMES) {
     test(`${name}: ${ROUNDS} times in a row from the first words to the merge, once while three things die, and with trouble`, async ({ page, browser, org, fakeGithub, scriptedModel, addMember }) => {
       test.setTimeout(2_400_000 + ROUNDS * 900_000)
-      const shop = await openShop({ page, browser, org, fakeGithub, scriptedModel, addMember })
+      const shop = await openStory({ page, browser, org, fakeGithub, scriptedModel, addMember })
       const door = await openDoor(name, shop)
       const walk = new Walk(`${name === 'API' ? 'A call to the API' : name} to a merged pull request`, shop.model.spentUsd)
       try {
@@ -276,14 +199,14 @@ test.describe('from a message outside to a merged pull request (LST-1) @nightly 
 
   test('two stories at once in one repository, and a second organisation beside them that sees nothing of it', async ({ page, browser, org, fakeGithub, scriptedModel, addMember }) => {
     test.setTimeout(1_200_000)
-    const first = await openShop({ page, browser, org, fakeGithub, scriptedModel, addMember })
+    const first = await openStory({ page, browser, org, fakeGithub, scriptedModel, addMember })
     const theirs = await browserOf(browser, 'owner@globex.test')
     const hex = randomBytes(4).toString('hex')
     const me = await platformClient(theirs.request).call('me.get', {})
     const { org: made } = await platformClient(theirs.request).call('orgs.create', { body: { name: `E2E beside ${hex}`, slug: `e2e-beside-${hex}` } })
     const beside: TestOrg = { id: made.id, slug: made.slug, name: made.name, owner: { email: 'owner@globex.test', userId: me.user.id } }
     try {
-      const second = await openShop({ page: theirs, browser, org: beside, fakeGithub, scriptedModel, addMember })
+      const second = await openStory({ page: theirs, browser, org: beside, fakeGithub, scriptedModel, addMember })
       const [ours, other] = [await openDoor('API', first), await openDoor('API', second)]
       const asked = [[first, ours], [first, ours], [second, other]] as const
       const cues = asked.map(([shop]) => {
@@ -300,8 +223,7 @@ test.describe('from a message outside to a merged pull request (LST-1) @nightly 
       expect((await theirs.request.get(`/api/v1/orgs/${org.id}/workspaces/${first.workspaceId}`)).status()).toBe(404)
       expect((await theirs.request.get(`/api/v1/orgs/${beside.id}/workspaces/${first.workspaceId}`)).status()).toBe(404)
     } finally {
-      for (const flag of [...FLAGS, 'cloud.person_commits']) await setFlag(flag, '--remove-allow-org', beside.slug)
-      await deleteWorkspaces(beside)
+      await closeShop(beside)
       await deleteOrg(beside)
     }
   })
