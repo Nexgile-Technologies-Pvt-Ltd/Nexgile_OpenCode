@@ -9479,6 +9479,7 @@
   "dataAnswer.rows": "The answer",
   "dataAnswer.says.addedAlike": "“{{amount}}” of “{{of}}” was added up without a minus, whatever “{{by}}” of “{{place}}” says.",
   "dataAnswer.says.addedAlikeSome": "“{{amount}}” of “{{of}}” was added up without a minus, whatever “{{by}}” of “{{place}}” says. The rows counted here: {{values}}.",
+  "dataAnswer.says.allOfTheirs": "All rows of “{{counted}}” count here whose “{{of}}” has an entry in “{{looked}}”, also those that have nothing to do with it.",
   "dataAnswer.says.asItStands": "“{{amount}}” of “{{of}}” is added up as it stands, whatever currency “{{currency}}” of “{{where}}” names.",
   "dataAnswer.says.asItStandsUnit": "“{{amount}}” of “{{of}}” is added up as it stands, whatever unit “{{unit}}” of “{{where}}” names.",
   "dataAnswer.says.asItStandsUnitSome": "“{{amount}}” of “{{of}}” is added up as it stands, whatever unit “{{unit}}” of “{{where}}” names. The rows counted here: {{values}}.",

@@ -9441,6 +9441,7 @@
   "dataAnswer.rows": "Die Antwort",
   "dataAnswer.says.addedAlike": "„{{amount}}“ von „{{of}}“ wurde ohne Minus zusammengezählt, ganz gleich, was in „{{by}}“ von „{{place}}“ steht.",
   "dataAnswer.says.addedAlikeSome": "„{{amount}}“ von „{{of}}“ wurde ohne Minus zusammengezählt, ganz gleich, was in „{{by}}“ von „{{place}}“ steht. Die gezählten Zeilen: {{values}}.",
+  "dataAnswer.says.allOfTheirs": "Hier zählen alle Zeilen von „{{counted}}“, deren „{{of}}“ einen Eintrag in „{{looked}}“ hat, auch die, die damit nichts zu tun haben.",
   "dataAnswer.says.asItStands": "„{{amount}}“ von „{{of}}“ ist so zusammengezählt, wie es dort steht, egal welche Währung „{{currency}}“ von „{{where}}“ nennt.",
   "dataAnswer.says.asItStandsUnit": "„{{amount}}“ von „{{of}}“ ist so zusammengezählt, wie es dort steht, egal welche Einheit „{{unit}}“ von „{{where}}“ nennt.",
   "dataAnswer.says.asItStandsUnitSome": "„{{amount}}“ von „{{of}}“ ist so zusammengezählt, wie es dort steht, egal welche Einheit „{{unit}}“ von „{{where}}“ nennt. Die gezählten Zeilen: {{values}}.",

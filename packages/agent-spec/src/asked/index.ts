@@ -57,6 +57,7 @@ export { PRICED_PER, type PricedPer, pricedPer, type UnitsTogether, unitsTogethe
 export { firstByText, inOrderOfNumbers, type TextOrder } from './text-order.ts'
 export { countsNeverMeant, type Marked, markedToo, markOf, withMarked } from './marked.ts'
 export { lateForOpen } from './open-or-late.ts'
+export { type AllOfTheirs, allOfTheirs } from './all-of-theirs.ts'
 export { canBePassedBy, isOnlyCredit, LOOKS_PAST, type LooksPast, looksPast, withValues } from './looks-past.ts'
 export { type PassedBy, passedBy } from './passed-by.ts'
 export { AS_OF_ONE_DAY, isOnlyOfToday, NO_DAY_SAYS, ON_ANOTHER_DAY, TOLD_OF_TODAY } from './on-another-day.ts'

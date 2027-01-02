@@ -909,6 +909,11 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           hints.push(through.by === null ? `No link of the map says which ${through.looked} belongs to which ${through.counted}. Both belong to ${through.through}, so query takes every ${through.counted} of each ${through.through} that has any ${through.looked}. When the question means those that came out of one, or belong to one, nothing in the sources holds that, and a number near it would be wrong: end with cannot_answer, missing. When it means all of theirs, count again as it is.`
             : `query takes every ${through.counted} of each ${through.through} that has any ${through.looked}. Both lead to ${through.by}: hold them together by it, inside of EXISTS too. When all of theirs are meant, count again as it is.`)
         }
+        if (!isToldOfThrough && stands.theirs !== null) {
+          isToldOfThrough = true
+          const { counted, of, looked, by } = stands.theirs
+          hints.push(`query takes every ${counted} of each ${of} that has any ${looked} in EXISTS, also those that have nothing to do with it. ${by === null || by === counted ? `The map has a link between ${counted} and ${looked} itself` : `Each ${by} leads to its own ${looked}, and belongs to one ${counted}`}: begin with ${by === null || by === counted ? looked : by} in EXISTS, and hold it against ${counted} in its WHERE, not against ${of}. Keep all the rest of query as it is, such as the number of the company. When everything of each ${of} is meant, count again as it is.`)
+        }
         const linesOfNumbers = numbers.flatMap((number) => lineOf(map!.text, number) ?? [])
         const said = isToldOfSaid ? null : notWritten(look.question, query, [...linesOfNumbers, ...stands.turned], dayIn(now(), q.timeZone), days)
         // "three months ago" was said already of a number that has no time

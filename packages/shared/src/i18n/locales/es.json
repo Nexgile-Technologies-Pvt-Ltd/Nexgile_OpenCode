@@ -9911,6 +9911,7 @@
   "dataAnswer.rows": "La respuesta",
   "dataAnswer.says.addedAlike": "«{{amount}}» de «{{of}}» se ha sumado sin signo menos, diga lo que diga «{{by}}» de «{{place}}».",
   "dataAnswer.says.addedAlikeSome": "«{{amount}}» de «{{of}}» se ha sumado sin signo menos, diga lo que diga «{{by}}» de «{{place}}». Las filas contadas aquí: {{values}}.",
+  "dataAnswer.says.allOfTheirs": "Aquí cuentan todas las filas de «{{counted}}» cuyo «{{of}}» tiene una entrada en «{{looked}}», también las que no tienen nada que ver con ella.",
   "dataAnswer.says.asItStands": "«{{amount}}» de «{{of}}» se suma tal como está, sea cual sea la moneda que indique «{{currency}}» de «{{where}}».",
   "dataAnswer.says.asItStandsUnit": "«{{amount}}» de «{{of}}» se suma tal como está, sea cual sea la unidad que indique «{{unit}}» de «{{where}}».",
   "dataAnswer.says.asItStandsUnitSome": "«{{amount}}» de «{{of}}» se suma tal como está, sea cual sea la unidad que indique «{{unit}}» de «{{where}}». Las filas contadas aquí: {{values}}.",

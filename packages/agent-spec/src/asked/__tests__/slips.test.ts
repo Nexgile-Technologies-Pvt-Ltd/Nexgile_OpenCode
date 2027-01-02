@@ -1,6 +1,6 @@
 /** What a real model wrote by mistake in the measurement of the company map (PRV-2), and every database would have taken. */
 import { describe, expect, test } from 'bun:test'
-import { company, link, object, thing } from '../../meanings/across/__tests__/company.ts'
+import { company, link, number, object, thing } from '../../meanings/across/__tests__/company.ts'
 import type { MapForNumbers } from '../../meanings/index.ts'
 import { fixture } from '../../schema/__tests__/fixtures.ts'
 import { type Askable, askableOf, checkQuestion, COUNTED_ALWAYS, COUNTED_NUMBERS, GONE_SINCE, LEFT_OUT, LOOKED_IN_MORE, ONE_CURRENCY, OWN_NAMES } from '../index.ts'
@@ -186,6 +186,17 @@ describe('rows that are looked for beside a number of the company', () => {
     for (const other of ["l.reason <> 'late'", "l.reason NOT IN ('late', 'broken')", "l.reason != 'late' AND l.reason != 'broken'"]) expect([other, among(`SELECT turnover FROM customer c WHERE EXISTS (${LETTER} AND ${other})`, askable).length]).toEqual([other, 1])
     for (const both of ["l.reason NOT IN ('late', 'test')", "l.reason <> 'late' AND l.reason IN ('a', 'b')"]) expect([both, among(`SELECT turnover FROM customer c WHERE EXISTS (${LETTER} AND ${both})`, askable)]).toEqual([both, []])
     expect(among('SELECT turnover FROM customer c', askable)).toEqual([])
+  })
+  test('and not what a line of the order leads to: the article only says what this line is', () => {
+    const made = Object.fromEntries(['stocked', 'sold'].map((id) => [id, number(id, { object: 'article', where: 'group != "old"' })]))
+    const ofArticles = over({ ...COMPANY, numbers: { ...COMPANY.numbers, ...made } })
+    const LINE = "SELECT 1 FROM order_line l JOIN article a ON a.product_no = l.product_no WHERE l.order_no = o.order_no AND a.cost > 5"
+    const said = (query: string): string[] => notes(query, ofArticles).filter((note) => note.includes("group != 'old'"))
+    // "turnover of the running contracts" was heard as a rule of the company, and a right turnover by class of machine came without everything that is over
+    for (const what of ['turnover', 'count(*) AS n', "sum(o.net_amount) FILTER (WHERE o.currency = 'EUR') AS t"]) expect([what, said(`SELECT ${what} FROM order o WHERE EXISTS (${LINE})`)]).toEqual([what, []])
+    // what is looked for of a customer, or counted itself, is one of them
+    const ORDER = 'SELECT 1 FROM order o JOIN order_line l ON l.order_no = o.order_no JOIN article a ON a.product_no = l.product_no WHERE o.buyer_no = c.buyer_no AND a.cost > 5'
+    for (const query of [`SELECT turnover FROM customer c WHERE EXISTS (${ORDER})`, `SELECT count(*) AS n FROM customer c WHERE EXISTS (${ORDER})`, 'SELECT count(*) AS n FROM article']) expect([query, said(query).length]).toEqual([query, 1])
   })
   test('what most of them say of the thing around belongs there, and nobody is told to write it inside', () => {
     const askable = lettersWith('reason != "test" and customer.region != "North"')

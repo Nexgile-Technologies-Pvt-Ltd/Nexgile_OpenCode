@@ -9,7 +9,7 @@ import { CURRENCIES, isCurrency, isExchangeRate, namesMoney, nameWords } from '.
 import { isObjectLink } from '../schema/links.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import type { Askable, AskableTable } from './askable.ts'
-import type { CheckedQuestion, CheckedTable } from './check.ts'
+import type { CheckedChoice, CheckedQuestion, CheckedTable } from './check.ts'
 import { placeOf } from './things.ts'
 import { columnsNamed, usualOf } from './usual.ts'
 import { isFormOf } from './words.ts'
@@ -110,7 +110,7 @@ const pathsIn = (expr: Expr): Array<readonly string[]> => [...partsOf(expr)].fla
 interface Added { of: string; name: string; with: Array<readonly [of: string, name: string]> }
 const ADDS = new Set(['sum', 'average'])
 /** Whether several of its rows belong to one of what it is joined to. */
-const isManyOf = ({ as, id, on }: CheckedTable, { links }: Askable): boolean => links.some(({ from, to, many }) => (from.table === id && (many === 'from' || many === 'both') && from.fields.some((name) => on?.pairs.some(([own]) => own === `${as}.${name}`)))
+export const isManyOf = ({ as, id, on }: CheckedTable, { links }: Askable): boolean => links.some(({ from, to, many }) => (from.table === id && (many === 'from' || many === 'both') && from.fields.some((name) => on?.pairs.some(([own]) => own === `${as}.${name}`)))
   || (to.table === id && (many === 'to' || many === 'both') && to.fields.some((name) => on?.pairs.some(([own]) => own === `${as}.${name}`))))
 /** The table whose rows are the lines of several ones: machines with their rentals are as many lines as there are rentals. */
 const lineOf = ([first, ...joined]: CheckedQuestion['tables'], askable: Askable): string[] => [joined.findLast((one) => isManyOf(one, askable)) ?? first].flatMap((one) => one?.id ?? [])
@@ -136,7 +136,7 @@ function countedIn({ tables: used, columns, where: only, having, across }: Check
   return { rows, looked, added }
 }
 /** A table, or one of those that a thing is made of: nobody can ask for that by itself, and a number counts its rows. */
-function tableAt(id: string, { tables, overThings }: Askable): Rows | null {
+export function tableAt(id: string, { tables, overThings }: Askable): Rows | null {
   const object = overThings?.map.objects[id]
   return tables.find((one) => one.id === id) ?? (object ? { id, name: id, title: object.title, key: object.key, fields: object.fields } : null)
 }
@@ -207,6 +207,17 @@ function lookedFor([first, ...joined]: readonly CheckedTable[], counted: readonl
   const own = tableAt(first.id, askable)
   const isLine = own !== null && wholesOf(own, askable).some(({ id }) => counted.some((one) => one.id === id))
   return [first, ...joined.filter((one) => !isLine || isManyOf(one, askable))].flatMap(({ id }) => tableAt(id, askable) ?? [])
+}
+/**
+ * The tables in which rows are looked for. "Tickets that name no customer, or one that we do not have" looks for the one customer by the number of it, and a customer that left us is one that we have:
+ * nothing is said of these. `counted`: what the question counts. Where one of its own lines leads to, such as the contract of an invoice, is not looked for (`lookedFor`).
+ */
+export function lookedIn(askable: Askable, chosen: readonly CheckedChoice[], counted: readonly Rows[]): string[] {
+  const isByKey = ({ isNot, tables: [own, ...more], where }: CheckedChoice): boolean => {
+    const key = askable.tables.find(({ id }) => id === own!.id)?.key ?? []
+    return isNot && where === null && more.length === 0 && own!.on?.only === null && key.length > 0 && key.every((field) => own!.on!.pairs.some(([mine]) => mine === `${own!.as}.${field}`))
+  }
+  return [...new Set(chosen.filter((one) => !isByKey(one)).flatMap(({ tables }) => lookedFor(tables, counted, askable).map(({ id }) => id)))]
 }
 /** Those tables. `adds`: amounts of theirs are added up, or of their lines. */
 export function countedTables(text: string, question: CheckedQuestion, askable: Askable): { named: ReadonlySet<string>; tables: Rows[]; adds: ReadonlySet<string> } {

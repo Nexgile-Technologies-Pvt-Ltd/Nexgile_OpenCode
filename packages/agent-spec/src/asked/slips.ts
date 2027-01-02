@@ -17,12 +17,12 @@ import { placeOf, saysWhichRow } from './things.ts'
 import { forgottenCodes } from './forgotten-codes.ts'
 import { looksPast } from './looks-past.ts'
 import { markedToo } from './marked.ts'
-import { asItStandsIn, onlyIn, overToo, unexplainedIn } from './unexplained.ts'
+import { asItStandsIn, lookedAt, lookedIn, onlyIn, overToo, unexplainedIn } from './unexplained.ts'
 import { pricedPer, unitsTogether } from './units-together.ts'
 import { within } from './walk.ts'
 import { addedAlike, takenOff } from './alike.ts'
 import { goesByToday } from './on-another-day.ts'
-import { columnsNamed, LOOKED_IN_MORE, lookedIn, sayUnusual, usualOf } from './usual.ts'
+import { columnsNamed, LOOKED_IN_MORE, sayUnusual, usualOf } from './usual.ts'
 import { sumWithoutToday } from './whom.ts'
 
 /**
@@ -336,7 +336,7 @@ function leftOut(question: CheckedQuestion, askable: Askable, /** Said already, 
 /** What the answer says of it. `text`: the query as it was written. */
 export function slipsIn(text: string, question: CheckedQuestion, askable: Askable): string[] {
   // whoever counts without a number of the company hears it of every table (check.ts). A number has its own conditions, and the rows that are looked for beside it have none
-  const ids = question.used.numbers.length === 0 ? [] : lookedIn(askable, question.chosen ?? [])
+  const ids = question.used.numbers.length === 0 ? [] : lookedIn(askable, question.chosen ?? [], lookedAt(text, question, askable).rows)
   const more = sayUnusual(askable, ids.flatMap((id) => askable.tables.find((one) => one.id === id) ?? []), text, LOOKED_IN_MORE, question.tables.flatMap(({ id }) => askable.tables.find((one) => one.id === id)?.name ?? []))
   const gone = goneSince(question, askable)
   const ofToday = goesByToday(text, question, askable, gone)

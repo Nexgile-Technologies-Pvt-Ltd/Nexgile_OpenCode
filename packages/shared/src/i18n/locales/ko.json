@@ -8971,6 +8971,7 @@
   "dataAnswer.rows": "답변",
   "dataAnswer.says.addedAlike": "“{{of}}”의 “{{amount}}”은(는) “{{place}}”의 “{{by}}” 값과 관계없이 마이너스 없이 합산되었습니다.",
   "dataAnswer.says.addedAlikeSome": "“{{of}}”의 “{{amount}}”은(는) “{{place}}”의 “{{by}}” 값과 관계없이 마이너스 없이 합산되었습니다. 여기서 센 행: {{values}}.",
+  "dataAnswer.says.allOfTheirs": "여기서는 “{{of}}”이(가) “{{looked}}”에 항목을 가진 “{{counted}}”의 모든 행을 셉니다. 그 항목과 관계없는 행도 포함됩니다.",
   "dataAnswer.says.asItStands": "“{{of}}”의 “{{amount}}”은(는) “{{where}}”의 “{{currency}}”에 적힌 통화와 관계없이 그대로 합산했습니다.",
   "dataAnswer.says.asItStandsUnit": "“{{of}}”의 “{{amount}}”은(는) “{{where}}”의 “{{unit}}”에 적힌 단위와 관계없이 그대로 합산했습니다.",
   "dataAnswer.says.asItStandsUnitSome": "“{{of}}”의 “{{amount}}”은(는) “{{where}}”의 “{{unit}}”에 적힌 단위와 관계없이 그대로 합산했습니다. 여기서 센 행: {{values}}.",

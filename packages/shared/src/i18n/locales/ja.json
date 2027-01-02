@@ -8971,6 +8971,7 @@
   "dataAnswer.rows": "回答",
   "dataAnswer.says.addedAlike": "「{{of}}」の「{{amount}}」は、「{{place}}」の「{{by}}」の内容にかかわらず、マイナスを付けずに合計されています。",
   "dataAnswer.says.addedAlikeSome": "「{{of}}」の「{{amount}}」は、「{{place}}」の「{{by}}」の内容にかかわらず、マイナスを付けずに合計されています。ここで数えた行：{{values}}。",
+  "dataAnswer.says.allOfTheirs": "ここでは、「{{of}}」が「{{looked}}」に登録を持つ「{{counted}}」の行をすべて数えています。それと関係のない行も含まれます。",
   "dataAnswer.says.asItStands": "「{{of}}」の「{{amount}}」は、「{{where}}」の「{{currency}}」がどの通貨を示していても、そのまま合計しています。",
   "dataAnswer.says.asItStandsUnit": "「{{of}}」の「{{amount}}」は、「{{where}}」の「{{unit}}」がどの単位を示していても、そのまま合計しています。",
   "dataAnswer.says.asItStandsUnitSome": "「{{of}}」の「{{amount}}」は、「{{where}}」の「{{unit}}」がどの単位を示していても、そのまま合計しています。ここで数えた行：{{values}}。",

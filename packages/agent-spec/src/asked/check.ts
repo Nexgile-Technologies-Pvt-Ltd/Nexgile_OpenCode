@@ -33,8 +33,8 @@ import { withNamesInHaving, withNamesInItems, withOneMeaning, withoutDoubleSums,
 import { aboutTax, saysTax } from './tax.ts'
 import { aboutUnits, type ChosenUnits, howToChoose, type InOrder, oneUnit, saysUnit, withNamesFor } from './units.ts'
 import { inOwnWords } from './in-titles.ts'
-import { ONE_CURRENCY } from './unexplained.ts'
-import { columnsNamed, lookedIn, sayUnusual } from './usual.ts'
+import { lookedIn, ONE_CURRENCY } from './unexplained.ts'
+import { columnsNamed, sayUnusual } from './usual.ts'
 import { oneOfEach, withoutNumberInFrom, withWays } from './ways.ts'
 import { wordsFor } from './words.ts'
 
@@ -408,7 +408,7 @@ class Check {
   /** Who counts without a number of the company hears what these numbers leave out: of the rows that are counted, and of those that are looked for. */
   private countedMore(chosen: readonly CheckedChoice[]): void {
     if (this.numbers.size > 0) return
-    const looked = new Set(lookedIn(this.scope.askable, chosen))
+    const looked = new Set(lookedIn(this.scope.askable, chosen, this.scope.used.map(({ table }) => table)))
     const tables = new Set([...this.scope.used.slice(0, 1), ...this.countedBeside(), ...this.choices.used().filter(({ table }) => looked.has(table.id))].map(({ table }) => table))
     for (const note of sayUnusual(this.scope.askable, [...tables], this.text)) this.notes.add(note)
   }
