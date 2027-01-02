@@ -282,6 +282,7 @@ describe('two approved sources that disagree', () => {
     expect(over.sources.kept.size).toBe(0)
   })
   test('with one owner ask this one, and after two days the administrators', async () => {
+    // no package says for how long, so the working days of the area count (`ours`)
     const owner = { owner: 'role:lead', until: '2027-12-31', holdsFor: {} }
     const { questions } = await play({ documents: two.map((one) => ({ ...one, approval: owner })), person: ['over'] })
     expect(questions.asked[0]!.people).toEqual({ role: 'role:lead', standInRole: 'administrator', deadline: '2027-01-06T09:00:00.000Z', end: '2027-01-08T09:00:00.000Z', ours: true })
