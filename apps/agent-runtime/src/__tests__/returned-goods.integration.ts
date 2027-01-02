@@ -60,8 +60,14 @@ test('every test of the package passes, side by side, its report keeps every rul
 
 /** What somebody could change without thinking about it, and the tests that say no. */
 const PACKAGE = 'src/index.ts'
+const APPROVAL = `  approval: {
+    when: ({ input }) => input.amount.asDecimal().above('100'), by: LEAD, deadline: '48h', standIn: FINANCE,
+    // several returns on one invoice are a large one together
+    inParts: { sumOf: 'amount', over: money('100.00', 'EUR'), within: '90d', same: ({ input }) => [input.invoiceId] },
+  },
+`
 test.each([
-  ['the approval is taken out', [PACKAGE, "approval: { when: ({ input }) => input.amount.asDecimal().above('100'), by: LEAD, deadline: '48h', standIn: FINANCE },", "approval: { when: 'never', reason: 'Nobody has the time.' },"], ['above-hundred', 'large-refused', 'lead-away', 'second-return']],
+  ['the approval is taken out', [PACKAGE, APPROVAL, "  approval: { when: 'never', reason: 'Nobody has the time.' },\n"], ['above-hundred', 'large-refused', 'lead-away', 'second-return']],
   ['what was not paid goes back too', [PACKAGE, "{ status: ['open', 'cancelled'] }, then: { answer: 'refuse'", "{ status: ['open', 'cancelled'] }, then: { answer: 'book'"], ['not-paid']],
   ['the letter does not count', [PACKAGE, "when: { letterFits: false }, then: { answer: 'ask'", "when: { letterFits: false }, then: { answer: 'book'"], ['other-story']],
   ['the function of the company gives everybody the whole price', ['src/value-of-return.ts', 'const PART_WHEN_NOT_NEEDED = 80n', 'const PART_WHEN_NOT_NEEDED = 100n'], ['not-needed']],
