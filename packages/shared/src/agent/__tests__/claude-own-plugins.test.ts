@@ -115,7 +115,7 @@ const ofATitle = () => forChat('chat', () => getTextCompletionOptions(env, undef
 
 /** What one query with these options had of the two plugins: in the program's own list, in what the model was sent, and servers that started. */
 /** What no query goes without (own-files.ts). */
-const AT_ALL_TIMES = { cleanupPeriodDays: 365, env: { CLAUDE_CODE_DISABLE_FILE_MENTIONS: '1' } }
+const AT_ALL_TIMES = { cleanupPeriodDays: 365, env: { CLAUDE_CODE_DISABLE_FILE_MENTIONS: '1' }, attribution: { commit: '', pr: '' } }
 
 async function had({ settings, ...options }: Partial<Options>): Promise<string[]> {
   asked.length = 0

@@ -301,6 +301,9 @@ export interface CoreBackendConfig {
   /** What was said in the chat before the message that is being sent, for a chat whose engine lost its record (`recoveryContextOf`) */
   getRecoveryMessages?: () => RecoveryMessage[];
 
+  /** Whether the chat shows a guess at the person's next message. Left out: it does. A thread does not, and its engine is not to ask the model for one. */
+  showsPromptSuggestions?: () => boolean;
+
   /**
    * Get ALL parent messages for branch fork fallback (not limited to 6).
    * Called when SDK-level branch fork fails and we need to summarize

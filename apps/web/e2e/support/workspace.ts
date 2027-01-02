@@ -39,6 +39,15 @@ import { en } from './session-checks.ts'
  */
 export const THREADS_ON_OWN_MACHINES = process.env.NEXGILE_E2E_THREADS_ON === 'own'
 
+/**
+ * With `NEXGILE_E2E_ENGINE=claude` the connection that these helpers make is one to Anthropic, so the chats and threads of a test
+ * run with the Claude program in place of our own engine. The test's script stays as it is (apps/electron/e2e/support/anthropic-shape.ts).
+ */
+export const WITH_CLAUDE = process.env.NEXGILE_E2E_ENGINE === 'claude'
+
+/** Anthropic's address is given without the version: the program adds it. */
+const ofAnthropic = (baseUrl: string): string => baseUrl.replace(/\/v1\/?$/, '')
+
 /** The fake and scripted models accept any key; this one is not a secret. */
 const TEST_MODEL_KEY = 'e2e-fake-model-key'
 
@@ -55,9 +64,10 @@ export interface ModelEndpoint {
 /** Adds the connection on the mounted shared app and makes it the default; resolves to its slug. */
 export async function addModelConnection(page: Page, endpoint: ModelEndpoint): Promise<string> {
   await page.waitForFunction(() => typeof (window as unknown as { electronAPI?: unknown }).electronAPI === 'object')
-  return page.evaluate(async ({ baseUrl, model, models, key, seesImages }) => {
+  return page.evaluate(async ({ baseUrl, model, models, key, seesImages, claudeAt }) => {
     const api = (window as unknown as {
       electronAPI: {
+        saveLlmConnection(connection: unknown): Promise<{ success: boolean; error?: string }>
         setupLlmConnection(setup: unknown): Promise<{ success: boolean; error?: string }>
         setDefaultLlmConnection(slug: string): Promise<{ success: boolean; error?: string }>
       }
@@ -72,12 +82,14 @@ export async function addModelConnection(page: Page, endpoint: ModelEndpoint): P
       modelSelectionMode: 'userDefined3Tier',
       customEndpoint: { api: 'openai-completions', ...(seesImages ? { supportsImages: true } : {}) },
     }
-    const added = await api.setupLlmConnection(setup)
+    const saved = claudeAt ? await api.saveLlmConnection({ slug: setup.slug, name: 'Claude', providerType: 'anthropic', authType: 'api_key', baseUrl: claudeAt, defaultModel: model, models, createdAt: Date.now() }) : { success: true }
+    if (!saved?.success) throw new Error(`saving the connection to Claude failed: ${saved?.error ?? 'no answer'}`)
+    const added = await api.setupLlmConnection(claudeAt ? { slug: setup.slug, credential: key } : setup)
     if (!added?.success) throw new Error(`settings:setupLlmConnection failed: ${added?.error ?? 'no answer'}`)
     const made = await api.setDefaultLlmConnection(setup.slug)
     if (!made?.success) throw new Error(`LLM_Connection:setDefault failed: ${made?.error ?? 'no answer'}`)
     return setup.slug
-  }, { baseUrl: endpoint.baseUrl, model: endpoint.model, models: endpoint.models ?? [endpoint.model], key: TEST_MODEL_KEY, seesImages: endpoint.seesImages })
+  }, { baseUrl: endpoint.baseUrl, model: endpoint.model, models: endpoint.models ?? [endpoint.model], key: TEST_MODEL_KEY, seesImages: endpoint.seesImages, claudeAt: WITH_CLAUDE ? ofAnthropic(endpoint.baseUrl) : null })
 }
 
 /**
@@ -179,7 +191,7 @@ export async function shareModels(org: TestOrg, { baseUrl }: Pick<ModelEndpoint,
     const modelDetails = Object.fromEntries(Object.entries(models).filter(([, details]) => Object.keys(details).length > 0))
     await client.call('ai.connections.create', {
       params,
-      body: { slug: 'house', name: 'House model', presetId: 'custom', providerType: 'pi_compat', baseUrl, models: Object.keys(models), modelDetails, defaultModel, apiKey: TEST_MODEL_KEY, workspaceScope: 'all' },
+      body: { slug: 'house', name: 'House model', ...(WITH_CLAUDE ? { presetId: 'anthropic', providerType: 'anthropic', baseUrl: ofAnthropic(baseUrl) } : { presetId: 'custom', providerType: 'pi_compat', baseUrl }), models: Object.keys(models), modelDetails, defaultModel, apiKey: TEST_MODEL_KEY, workspaceScope: 'all' },
     })
     const { policy: { version, allowedModels, allowedMcpServers, defaultPermissionMode, allowWorkspaceConnections } } = await client.call('ai.policy.get', { params })
     await client.call('ai.policy.put', { params, body: { expectedVersion: version, allowedModels, allowedMcpServers, defaultPermissionMode, allowWorkspaceConnections, defaultConnectionSlug: 'house' } })

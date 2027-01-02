@@ -104,6 +104,7 @@ import { editorServerRefusal } from './editor-servers'
 import { buildServersFromSources, sessionProjectRoot, sourcesForSession } from './source-servers'
 import { refuseWithoutSignIn, sourceTurnOf } from './own-sign-ins'
 import { type AgentInstance, type ManagedSession, isAttendedSession, resolveSupportsBranching } from './managed-session'
+import { showsPromptSuggestions } from './prompt-suggestions'
 import type { SessionManager } from '../SessionManager'
 import { sourcesOnForSession, isSourceOnForSession, skillCheckForSession, skillRefusalForSession } from './project-tools'
 import { noteBrowserTextOnly } from './browser-text-only'
@@ -442,6 +443,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       getTransferredSessionSummary,
       markTransferredSessionSummaryApplied,
       getMoveNote: () => moveNoteOf(managed, provider === 'pi'),
+      showsPromptSuggestions: () => showsPromptSuggestions(managed),
       getStandingContext: maxChars => standingContextOf(managed, maxChars),
       markMoveNoteTold: () => moveNoteTold.call(this, managed),
       mcpPool: managed.mcpPool,

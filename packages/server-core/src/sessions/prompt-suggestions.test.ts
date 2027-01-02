@@ -13,9 +13,10 @@ import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import type { Message } from '@nexgile/core/types'
+import { setThreadReportCallbacks } from '@nexgile/shared/agent'
 import { resolveConfigDir } from '@nexgile/shared/config/paths'
 import { loadStoredConfig, saveConfig, setPromptSuggestionsEnabled } from '@nexgile/shared/config/storage'
-import { offerPromptSuggestion, recentPersonMessages, suggestNextPromptAfterTurn, wantsPromptSuggestions } from './session-manager/prompt-suggestions.ts'
+import { offerPromptSuggestion, recentPersonMessages, showsPromptSuggestions, suggestNextPromptAfterTurn, wantsPromptSuggestions } from './session-manager/prompt-suggestions.ts'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
 
 let hadConfig: boolean
@@ -128,6 +129,17 @@ describe('suggest next message', () => {
       offerPromptSuggestion.call(manager as never, managed as never, 'commit it', reply.id)
       expect(asked).toEqual([])
       expect(events).toEqual([])
+    }
+  })
+
+  it('never shows one where no person writes, and the engine of such a chat is not to ask for it either; one request of the app changes nothing for the chat', () => {
+    for (const extra of [{ triggeredBy: { automationName: 'nightly' } }, { hidden: true }, { unattended: true }]) expect(showsPromptSuggestions(setup(extra).managed as never)).toBe(false)
+    expect(showsPromptSuggestions(setup({ turnReadByApp: true }).managed as never)).toBe(true)
+    setThreadReportCallbacks('s1', {} as never)
+    try {
+      expect(showsPromptSuggestions(setup().managed as never)).toBe(false)
+    } finally {
+      setThreadReportCallbacks('s1', undefined)
     }
   })
 

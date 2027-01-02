@@ -242,6 +242,9 @@ export function buildClaudeSubprocessEnv(
     if (env.CLAUDE_CODE_ENABLE_TODO_TOOLS === undefined) {
         env.CLAUDE_CODE_ENABLE_TODO_TOOLS = '1';
     }
+    // and as TodoWrite: the list in the chat and the plan on a thread's card are made of it, and the Task* family, which the
+    // program offers in its place since then, showed neither
+    env.CLAUDE_CODE_ENABLE_TASKS ??= '0';
 
     // Claude Code asks a model for a title with the first message of each chat, as its own request beside the answer. The app
     // makes the title that people see by itself, so that one was paid for and never shown.

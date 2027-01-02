@@ -4,7 +4,8 @@
  *
  * Part of SessionManager. Two sources, one way out (`offerPromptSuggestion`):
  * - Claude chats: the engine guesses itself (`promptSuggestions` on the query) and the guess
- *   arrives as a `prompt_suggestion` agent event after the turn (process-event.ts).
+ *   arrives as a `prompt_suggestion` agent event after the turn (process-event.ts). Each one is a request
+ *   with the whole chat in it, so a chat that never shows one does not ask (`showsPromptSuggestions`).
  * - Other connections (Pi: GPT and the rest): `suggestNextPromptAfterTurn` asks the chat's
  *   utility model once after a completed reply, in the background.
  *
@@ -22,9 +23,12 @@ import { isAttendedSession, type ManagedSession } from './managed-session'
 import { sessionLog } from './runtime'
 import type { SessionManager } from '../SessionManager'
 
+/** Whether a person is ever at the message box of this chat with a guess in it: not in a thread, a workstream's own chat or a run without a person. */
+export const showsPromptSuggestions = (managed: ManagedSession): boolean => isAttendedSession(managed) && !isThreadSession(managed.id)
+
 /** Whether this chat shows next-message guesses: the setting is on and a person is at its message box. */
 export function wantsPromptSuggestions(managed: ManagedSession): boolean {
-  return getPromptSuggestionsEnabled() && isAttendedSession(managed) && !isThreadSession(managed.id) && !managed.turnReadByApp && !isOnlyDelegated(managed)
+  return getPromptSuggestionsEnabled() && showsPromptSuggestions(managed) && !managed.turnReadByApp && !isOnlyDelegated(managed)
 }
 
 /** The person's own latest messages, oldest first (no hidden messages and no app-sent words). */

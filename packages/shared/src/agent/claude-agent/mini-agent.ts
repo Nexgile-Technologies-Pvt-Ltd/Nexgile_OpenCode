@@ -33,6 +33,16 @@ export function getMiniAgentConfig(this: ClaudeAgent): MiniAgentConfig {
   };
 }
 
+/**
+ * Tools of the program that no chat of the app gets:
+ * - EnterPlanMode/ExitPlanMode: We use safe mode instead (user-controlled via UI)
+ * - AskUserQuestion: the app's own ask_followup_question / ask_questions session tools ask the user
+ * - The program's own timers: they end with the program, which nobody sees and which the app ends where a chat is idle.
+ *   A command in the background that sleeps shows in the chat, keeps the program, and wakes the agent.
+ * - PushNotification: it reaches a person only through the vendor's own app
+ */
+export const CLAUDE_TOOLS_NOT_IN_THE_APP: readonly string[] = ['EnterPlanMode', 'ExitPlanMode', 'AskUserQuestion', 'Skill', 'CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup', 'PushNotification'];
+
 /** The engine's own tools of a turn: none for a session that works from its prompt alone (`setSessionPromptOnly`). */
 export function claudeBuiltInTools(mini: MiniAgentConfig, promptOnly: boolean): string[] | { type: 'preset'; preset: 'claude_code' } {
   if (promptOnly) return [];

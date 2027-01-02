@@ -6,6 +6,7 @@
  * It starts as in a workspace, through `agent-view`: a folder that the CLI does not see itself, it cannot hand to its commands either.
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import net from 'node:net'
@@ -198,4 +199,30 @@ test.if(canRun)('a server of the chat is reached as localhost from the moment it
   ports.close()
   const line = 'port 3127 none'
   expect(got.map((text) => text.trim())).toEqual([`closed\n${line}`, 'waits\nfrom the api', `from the api\n${line}`, `closed\n${line}`])
+}, 90_000)
+
+// A thread ends with `git add -A`: what the CLI lays over the files of a project made Git refuse it, and a branch that brings one of them could not be merged
+test.if(canRun)('a command finds the project as it is, and changes each file of it', async () => {
+  const code = join(work, 'code')
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Mia', '-c', 'user.email=mia@acme.test', ...args], { cwd: code, encoding: 'utf8' })
+  git('init', '-q', '-b', 'main')
+  mkdirSync(join(code, '.claude', 'skills', 'ship'), { recursive: true })
+  writeFileSync(join(code, '.claude', 'skills', 'ship', 'SKILL.md'), 'one')
+  git('add', '-A')
+  git('commit', '-qm', 'One')
+  git('checkout', '-qb', 'more')
+  for (const [name, text] of [['.mcp.json', '{}'], ['.gitmodules', ''], ['.claude/settings.json', '{}'], ['.claude/skills/ship/SKILL.md', 'two']]) writeFileSync(join(code, name!), text!)
+  git('add', '-A')
+  git('commit', '-qm', 'Two')
+  git('checkout', '-q', 'main')
+  const as = 'git -c user.name=Mia -c user.email=mia@acme.test'
+  const got = await chat([
+    'ls -A; git status --short; echo "looked"',
+    `echo new > total.ts && mkdir -p .vscode && echo '{}' > .vscode/settings.json && git add -A && ${as} commit -qm Three && git show --stat --format= HEAD | wc -l`,
+    `${as} merge -q --no-edit more && cat .claude/skills/ship/SKILL.md; git status --short; echo " merged"`,
+    // `git push -u`, a second remote, a second checkout and the installer of a hook write into `.git`
+    `git init -q --bare ../host.git && git remote add host ../host.git && git push -q -u host main 2>&1 | head -3; git config branch.main.remote; git worktree add -q ../second more && ls .git/worktrees; echo '#!/bin/sh' > .git/hooks/pre-commit && ls .git/hooks/pre-commit`,
+    'for f in "$HOME/.claude/settings.json" "$HOME/.gitconfig"; do (echo x > $f) 2>/dev/null && echo "open $f" || echo closed; done',
+  ], async () => undefined)
+  expect(got.map((text) => text.trim())).toEqual(['.claude\n.git\nlooked', '3', 'two merged', 'host\nsecond\n.git/hooks/pre-commit', 'closed\nclosed'])
 }, 90_000)
