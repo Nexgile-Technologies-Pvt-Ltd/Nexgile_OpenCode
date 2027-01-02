@@ -22,6 +22,7 @@ import {
   type ErrorCode,
   type MessageEnvelope,
 } from '@nexgile/shared/protocol'
+import { localTimeZone } from '@nexgile/shared/utils/time-zone'
 import type { RpcClient } from './types'
 import { serializeEnvelope, deserializeEnvelope } from './codec'
 
@@ -558,6 +559,7 @@ export class WsRpcClient implements RpcClient {
         webContentsId: this.webContentsId,
         token: this.token,
         clientCapabilities: this.clientCapabilities.length > 0 ? this.clientCapabilities : undefined,
+        timeZone: localTimeZone() ?? undefined,
         reconnectClientId: reconnectSnapshot?.clientId,
         lastSeq: reconnectSnapshot?.lastSeq,
       }

@@ -14,6 +14,7 @@ import {
   uniqueScheduleName,
 } from '@nexgile/shared/automations/project-schedules'
 import { generateShortId } from '@nexgile/shared/automations/resolve-config-path'
+import { knownTimeZone } from '@nexgile/shared/utils/time-zone'
 import { plainDateTime, scheduleInEnglish, scheduleToolTiming, type ScheduleTiming } from '@nexgile/shared/threads/scheduled-tasks'
 import type { ScheduleTaskToolInput, ScheduleTaskToolResult, ScheduleTaskToolRow } from '@nexgile/session-tools-core'
 import { updateAutomationsFile } from '../handlers/rpc/automations'
@@ -76,19 +77,25 @@ export function scheduleTaskRow(task: Matcher, now: number = Date.now()): Schedu
   }
 }
 
-/** What `schedule_task` does for a project, on the workspace's automations.json. */
+/**
+ * What `schedule_task` does for a project, on the workspace's automations.json. `theirZone`: where the person is for whom a task is made, when that is known
+ * and may be another zone than this computer's. A task that exists keeps its zone: nine o'clock in Kolkata does not become nine o'clock in New York.
+ */
 export async function runScheduleTool(
   workspaceRoot: string,
   projectId: string,
   input: ScheduleTaskToolInput,
   now: number = Date.now(),
+  theirZone?: string,
 ): Promise<ScheduleTaskToolResult> {
   const action = input?.action
   if (!['create', 'update', 'pause', 'resume', 'delete', 'list'].includes(action)) {
     throw new Error('action must be create, update, pause, resume, delete or list')
   }
-  const timing: ScheduleTiming | null = input.schedule ? scheduleToolTiming(input, now) : null
-  const timezone = localTimeZone()
+  const named = input.time_zone?.trim()
+  const givenZone = named ? knownTimeZone(named) : undefined
+  if (givenZone === null) throw new Error(`There is no time zone "${named}": give an IANA name such as "Europe/Berlin"`)
+  const timingIn = (zone: string | undefined): ScheduleTiming | null => (input.schedule ? scheduleToolTiming(input, now, zone) : null)
 
   return updateAutomationsFile(workspaceRoot, (config) => {
     const automations = (config.automations ??= {})
@@ -109,6 +116,8 @@ export async function runScheduleTool(
       const instructions = input.instructions?.trim()
       if (!name) throw new Error('create needs a name')
       if (!instructions) throw new Error('create needs instructions')
+      const timezone = givenZone ?? theirZone ?? localTimeZone()
+      const timing = timingIn(timezone)
       if (!timing) throw new Error('create needs a schedule')
       const taken = scheduled.filter(ofProject).map(m => (typeof m.name === 'string' ? m.name : '')).filter(Boolean)
       const matcher = buildScheduleMatcher({
@@ -152,6 +161,10 @@ export async function runScheduleTool(
     }
 
     // update: only what is given changes
+    if (givenZone && !input.schedule) throw new Error('To change the time zone, give schedule and its fields too')
+    const keptZone = typeof existing.timezone === 'string' ? existing.timezone : undefined
+    const timezone = input.schedule ? givenZone ?? keptZone ?? theirZone ?? localTimeZone() : keptZone
+    const timing = timingIn(timezone)
     const keptRunAt = typeof existing.runAt === 'string' ? existing.runAt : undefined
     const name = input.name?.replace(/\s+/g, ' ').trim()
     const taken = scheduled.filter((m, i) => i !== index && ofProject(m)).map(m => (typeof m.name === 'string' ? m.name : '')).filter(Boolean)
@@ -162,9 +175,7 @@ export async function runScheduleTool(
       ...(timing
         ? ('runAt' in timing ? { runAt: timing.runAt } : {})
         : keptRunAt ? { runAt: keptRunAt } : typeof existing.cron === 'string' ? {} : { noTimes: true }),
-      ...((timing ? timezone : (typeof existing.timezone === 'string' ? existing.timezone : undefined))
-        ? { timezone: timing ? timezone : existing.timezone as string }
-        : {}),
+      ...(timezone ? { timezone } : {}),
       ...(input.run_mode ? { runMode: input.run_mode } : {}),
     }, timing && 'runAt' in timing ? now : undefined)
     scheduled[index] = next

@@ -63,7 +63,6 @@ import { type GoalStands, goalStands } from './goal-numbers'
 import { GoalFileError, pastGoals, readGoal, readGoalOf, updateGoal, writeNewGoal } from './goal-store'
 import { git, gitText, type ThreadWorktrees } from './worktrees'
 
-const WEEK_MS = 7 * 86_400_000
 /** Commits that one round measures at most; what is left waits for the next one. */
 const COMMITS_A_ROUND = 6
 /** How far back a commit is looked for whose check is at its end. */
@@ -961,7 +960,7 @@ export class GoalRounds {
 
   /** Something of this week was done with a model whose price is not known: its cost is missing in `spent`, and no money holds it. */
   private isWithoutPrice(project: LoadedProject, file: GoalFile): boolean {
-    const since = weekAt(file.goal.timeZone, this.now()).endsAt - WEEK_MS
+    const since = weekAt(file.goal.timeZone, this.now()).beginsAt
     const rounds = new Map(file.rounds.filter(({ at }) => Date.parse(at) >= since).map(round => [round.n, round]))
     if ([...rounds.values()].some(({ asked, report, usd }) => !!asked && !!report && usd === 0)) return true
     const ofThisWeek = new Set(file.tries.filter(one => isOpenTry(one) || rounds.has(one.round)).map(({ threadId }) => threadId))

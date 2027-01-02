@@ -60,7 +60,8 @@ browser zone), lets the owner change it (applied at the next start) and starts t
 
 With `TZ` set, everything that reads the local time on the runner uses the workspace's zone, with no other change:
 
-- the coordinator's `schedule_task` stores it as the task's `timezone` ("this computer's time zone" on the desktop);
+- the coordinator's `schedule_task` stores it as the task's `timezone` ("this computer's time zone" on the desktop), unless
+  it is known where the person who asks is ([Whose nine o'clock](#whose-nine-oclock));
 - a task at 09:00 runs at 09:00 in that zone (03:30 UTC for `Asia/Kolkata`), and its next run, which the runner
   reports to PLT-07 as `nextWakeAt` (less 60 s), is computed in the task's own zone;
 - the agent's system prompt starts with the date and time in that zone and names it
@@ -78,11 +79,25 @@ A runner started with a `TZ` its runtime does not know exits with code 78 and th
 `TZ must be an IANA time zone name such as Europe/Berlin or Asia/Kolkata`, before anything starts. Without `TZ` the
 runner uses the process's zone, UTC in a container.
 
-**Limitation (Proposed in RUN-08).** Members in other zones see and give times in the workspace's zone: a member in
-New York who asks for "every day at 9" in an `Asia/Kolkata` workspace gets 09:00 Kolkata time. The prompt line names
-the zone, so the agent does not take it for the member's own, and a task made with an explicit zone keeps it. Whether
-each person should have their own zone (for the prompt and for tasks they make) is an open question for the
-repository owner; until it is decided, the workspace's zone is used.
+### Whose nine o'clock
+
+People of one workspace sit in several zones, and each of them says "today" and "at nine" by their own clock. The app
+tells the workspace the time zone of the device that somebody uses, when it connects. The runner keeps it in memory with
+the person's latest call, and it is used for nothing else.
+
+- **The agent** works by the clock of whoever asked: its prompt tells the date and time there, and says beside it what the
+  workspace's clock shows, which commands, files and logs follow. When people of two zones asked in one turn, or nobody
+  known did, it has the workspace's clock alone, or the time zone that the workspace's owner chose for such work: the page
+  offers theirs once, when it is another one than the workspace's (**Use it**), and it stands in the preferences.
+- **A run of a scheduled task** works by the clock of the task, so "yesterday" in its instructions is the day before by
+  that clock. `$NEXGILE_LOCAL_DATE` and `$NEXGILE_LOCAL_TIME` in its text are those of the task as well, also with
+  **Run now**.
+- **A task that somebody asks for in a chat** ("every day at 9") has their time zone, or the one that they name. A task
+  that is changed keeps its zone. A date in the hour that the clocks leave out is as much later as they jump.
+- **A card that suggests a task** says when it would run, by the clock of whom it was suggested to, whoever presses it.
+
+After a restart of the workspace, somebody's zone is known again with their next message or click. Until then, what goes on
+for them by itself has the clock that counts when nobody known asked.
 
 ## The nights the clock changes
 
@@ -98,12 +113,22 @@ so do the schedules of the organisation's automations.
 
 PLT-07 stops a runner that has been idle for the workspace's `idle_stop_minutes` and wakes it at `nextWakeAt`, so a
 task's time normally finds the runner running. A workspace whose wake is due within 2 minutes is not stopped as idle,
-and in the last minute before a task its runner counts as busy, so the idle time never ends just before a task. A
-scheduled time that passed while the runner was stopped (a failed wake, a long outage) is **not run late**, so a runner
-that was stopped for a day never fires a burst of old runs. Each such time is logged by the runner (`schedule.missed`,
-with the task, the first missed time, the count and `reason: stopped`) and counted in `runner_schedule_missed_total`;
-OPS-04 alerts on it, since it means a wake failed. Once tasks (with a date) whose time passed are turned off as on the
-desktop.
+and in the last minute before a task its runner counts as busy, so the idle time never ends just before a task.
+
+A wake can take longer than the minute it has: no place is free, a big repository is opened, a new version of the runner
+goes out. So a task whose time passed **no longer than an hour ago** starts as soon as the runner is up (`schedule.late`,
+with the task, its time and how late it is). It runs once, as it would have run at its time: its conditions and the date
+and time in its prompt are those. A task that comes again sooner than its last time was ago, such as one for each quarter
+of an hour, waits for its next time instead.
+
+No workspace is woken for a page that refreshes by the clock. When its time passed meanwhile, it is brought up to date once at
+the next start, however long ago that was.
+
+Every other time that passed while the runner was stopped is **left out**, so a runner that was stopped for a day never
+fires a burst of old runs. The runs of the task say how many times were left out and from when on. The runner logs them
+(`schedule.missed`, with the task, the first missed time, the count and `reason: stopped`) and counts them in
+`runner_schedule_missed_total`; OPS-04 alerts on it, since it means a wake failed. Once tasks (with a date) whose time
+passed are turned off as on the desktop.
 
 ## New issues start threads
 

@@ -1407,6 +1407,7 @@ export interface RecommendSetupToolInput {
       day?: string | null;
       at?: string | null;
       every_minutes?: number | null;
+      time_zone?: string | null;
     } | null;
     command?: string | null;
     lines?: string[] | null;
@@ -1436,6 +1437,8 @@ export interface ScheduleTaskToolInput {
   day?: string | null;
   at?: string | null;
   every_minutes?: number | null;
+  /** The zone whose clock `time` and `at` go by; the person's own (create) or the task's (update) without one. */
+  time_zone?: string | null;
   /** Each run continues the task's own thread (`inside_thread`) or starts a new one. */
   run_mode?: 'new_thread' | 'inside_thread' | null;
 }

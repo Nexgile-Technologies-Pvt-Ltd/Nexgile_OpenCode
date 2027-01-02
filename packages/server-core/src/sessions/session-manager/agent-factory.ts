@@ -113,6 +113,7 @@ import { checkAttemptCompletion, completeTopLevelTask } from './attempt-completi
 import { windowsVisibleTo } from './browser-window-scope'
 import { sourceIsOn, toolsAvailable } from './source-activation'
 import { worksForOf } from './turn-persons'
+import { clockZoneOf } from './whose-clock'
 import { moveNoteOf, moveNoteTold } from './moves'
 import { forgetWhatWasTold, standingContextOf } from './standing-context'
 import { agentCloudEnv } from './cloud-sign-in'
@@ -442,6 +443,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
       markBranchSeedApplied,
       getTransferredSessionSummary,
       markTransferredSessionSummaryApplied,
+      getClockZone: () => clockZoneOf.call(this, managed),
       getMoveNote: () => moveNoteOf(managed, provider === 'pi'),
       showsPromptSuggestions: () => showsPromptSuggestions(managed),
       getStandingContext: maxChars => standingContextOf(managed, maxChars),

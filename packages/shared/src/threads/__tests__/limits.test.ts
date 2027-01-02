@@ -5,6 +5,7 @@ import {
   chatTranscript,
   continuedFromChatText,
   dailyCapRefusal,
+  endOfLocalDay,
   idleDuration,
   idleMinutes,
   nameFromChatTitle,
@@ -55,6 +56,9 @@ describe('daily cap', () => {
       process.env.TZ = 'America/Los_Angeles'
       expect(new Date(startOfLocalDay(NOW)).toISOString()).toBe('2026-11-10T08:00:00.000Z')
       expect(threadsMadeSince(made, startOfLocalDay(NOW))).toBe(2)
+      // The night on which the clocks go back: a day of 25 hours
+      const long = Date.parse('2026-11-01T12:00:00Z')
+      expect([startOfLocalDay(long), endOfLocalDay(long)].map(at => new Date(at).toISOString())).toEqual(['2026-11-01T07:00:00.000Z', '2026-11-02T08:00:00.000Z'])
     } finally {
       process.env.TZ = zoneBefore
       if (saved === undefined) delete process.env.TZ
@@ -72,6 +76,8 @@ describe('daily cap', () => {
     expect(dailyCapRefusal(3, 3)).toContain('The daily cap is reached: 3 new threads a day')
     expect(dailyCapRefusal(3, 3)).toContain('Settings → Workstreams → Daily cap')
     expect(dailyCapRefusal(3, 5)).toContain('5 threads were started today, over the cap of 3')
+    expect(dailyCapRefusal(3, 3)).toContain('until midnight, or')
+    expect(dailyCapRefusal(3, 3, 'Asia/Kolkata')).toContain('until midnight (Asia/Kolkata), or')
   })
 })
 

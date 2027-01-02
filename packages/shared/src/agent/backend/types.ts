@@ -327,6 +327,9 @@ export interface CoreBackendConfig {
   /** Callback invoked after transferred session summary has been injected. */
   markTransferredSessionSummaryApplied?: () => void;
 
+  /** The time zone by whose clock whoever the turn works for lives, when that is known and may be another one than this computer's (RUN-08). */
+  getClockZone?: () => string | undefined;
+
   /** CLI-5: what the agent of a chat that came from another computer has to know, once (`<chat_moved>`). */
   getMoveNote?: () => string | null;
 

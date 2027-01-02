@@ -11,7 +11,7 @@
  * The file is `goal.json` beside the workstream's threads (`packages/server-core/src/threads/goal-store.ts`). Pure and browser-safe.
  */
 import { z } from 'zod'
-import { nextCronTime } from '../automations/cron-next.ts'
+import { nextCronTime, timeOfWallClock } from '../automations/cron-next.ts'
 
 export const GOAL_LIMITS = {
   title: 200,
@@ -434,8 +434,9 @@ export function mondayOf(day: string): string {
 }
 
 /** The week of the money: from Monday to Sunday on the clock of the goal. Its name is the day of its Monday. */
-export function weekAt(timeZone: string, at: number): { start: string; endsAt: number } {
-  return { start: mondayOf(dayIn(timeZone, at)), endsAt: nextCronTime('0 0 * * 1', timeZone, new Date(at))!.getTime() }
+export function weekAt(timeZone: string, at: number): { start: string; beginsAt: number; endsAt: number } {
+  const start = mondayOf(dayIn(timeZone, at))
+  return { start, beginsAt: timeOfWallClock(Date.parse(`${start}T00:00:00Z`), timeZone), endsAt: nextCronTime('0 0 * * 1', timeZone, new Date(at))!.getTime() }
 }
 
 /** What was spent for the goal in the week of `file.week`: the rounds, and each of its threads since the week began. */

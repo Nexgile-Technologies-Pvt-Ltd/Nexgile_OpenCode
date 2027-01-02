@@ -26,6 +26,7 @@ import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { ProjectCoordinator, type CoordinatorSessions } from './coordinator'
 import { waitsMet } from './runner'
 import { WORKTREE_INCLUDE } from '@nexgile/shared/threads/setup'
+import { authorOf } from '../handlers/message-author'
 
 type Script = (tools: ThreadsToolCallbacks, wake: string) => Promise<string>
 
@@ -697,6 +698,27 @@ describe('Setup recommendations (THR-24)', () => {
     expect(wake).toContain('- Not wanted')
     expect(wake).toContain('Scheduled tasks created (do not create them again):\n- "Dependency audit"')
     expect(wake).not.toContain('Could not be applied')
+  })
+
+  it('a suggested task runs by the clock of whom it was suggested to, whoever presses and whenever', async () => {
+    const project = newProject()
+    sessions.script = async (tools) => {
+      await tools.recommendSetup!({ items: [
+        { kind: 'schedule', label: 'Each morning', schedule: { name: 'Audit', instructions: 'Check it.', schedule: 'daily', time: '09:00' } },
+        { kind: 'schedule', label: 'For the office in London', schedule: { name: 'London', instructions: 'Check it.', schedule: 'daily', time: '09:00', time_zone: 'Europe/London' } },
+      ] })
+      await expect(tools.recommendSetup!({ items: [{ kind: 'schedule', label: 'Nowhere', schedule: { name: 'x', instructions: 'x', schedule: 'daily', time: '09:00', time_zone: 'Mars/Olympus' } }] })).rejects.toThrow('There is no time zone "Mars/Olympus"')
+      return 'Here is what I suggest.'
+    }
+    const aroha = authorOf({ sub: 'setup-aroha', orgId: 'org', workspaceId: 'ws', role: 'owner', name: 'Aroha', kind: 'person', tokenId: 't', timeZone: 'Pacific/Auckland' })
+    coordinator.postMessage('ws', project.slug, 'Look at the audit each morning at 9', [], undefined, aroha)
+    await coordinator.idle('ws', project.id)
+    const [card] = ofKind(project.slug, 'setup_card')
+    sessions.script = async () => 'Noted.'
+    await coordinator.updateSetupCard('ws', project.slug, card!.id, card!.items.map(i => i.key), ['person:somebody-in-los-angeles'])
+    await coordinator.idle('ws', project.id)
+    const made = JSON.parse(readFileSync(join(root, 'automations.json'), 'utf8')).automations.SchedulerTick as Array<Record<string, unknown>>
+    expect(made.map(({ name, cron, timezone }) => `${name} ${cron} ${timezone}`)).toEqual(['Audit 0 9 * * * Pacific/Auckland', 'London 0 9 * * * Europe/London'])
   })
 
   it('refuses a command the project has, one that downloads a script, a folder that does not exist', async () => {

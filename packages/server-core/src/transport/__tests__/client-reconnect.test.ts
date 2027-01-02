@@ -5,6 +5,7 @@
  * backoff attempt still comes. Sockets are a stand-in for `WebSocket` that the test opens, acknowledges and closes.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { localTimeZone } from '@nexgile/shared/utils/time-zone'
 import { RequestPacer, WsRpcClient } from '../client'
 
 class FakeSocket {
@@ -91,6 +92,13 @@ describe('WsRpcClient after a close', () => {
     await Bun.sleep(80)
     expect(FakeSocket.made).toHaveLength(2)
   })
+})
+
+test('WsRpcClient says in which time zone it runs', () => {
+  const c = client()
+  c.connect()
+  FakeSocket.made[0]!.accept('c1')
+  expect(JSON.parse(FakeSocket.made[0]!.sent[0]!)).toMatchObject({ type: 'handshake', timeZone: localTimeZone() })
 })
 
 describe('WsRpcClient answering the server', () => {

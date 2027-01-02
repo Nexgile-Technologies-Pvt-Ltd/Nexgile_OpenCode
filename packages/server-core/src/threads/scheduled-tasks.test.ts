@@ -198,6 +198,43 @@ describe('schedule_task from the project chat (THR-20)', () => {
     expect((await runScheduleTool(root, project.id, { action: 'update', task_id: 'only-starts', schedule: 'daily', time: '09:00' })).task!.schedule).toStartWith('Every day at 09:00')
   })
 
+  it('a time is by the clock of the person who asks, or of the zone that they name, and a task keeps its zone when it changes', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const answers: string[] = []
+    let ask: (tools: NonNullable<ReturnType<ProjectCoordinator['toolCallbacksFor']>>) => Promise<ScheduleTaskToolResult>
+    const coordinator = coordinatorWith(async (sessionId) => {
+      answers.push((await ask(coordinator.toolCallbacksFor(sessionId)!)).message)
+      return 'Done.'
+    })
+    const says = async (id: string, timeZone: string | undefined, what: typeof ask) => {
+      ask = what
+      const author = authorOf({ sub: id, orgId: 'org', workspaceId: 'ws', role: 'owner', name: id, kind: 'person', tokenId: 't', ...(timeZone ? { timeZone } : {}) })
+      coordinator.postMessage('ws', project.slug, 'Every day at 9, check the audit', [], undefined, author)
+      await coordinator.idle('ws', project.id)
+      return automations().automations!.SchedulerTick!
+    }
+    const daily = { action: 'create', instructions: 'Check it.', schedule: 'daily', time: '09:00' } as const
+    await says('clock-aroha', 'Pacific/Auckland', tools => tools.scheduleTask!({ ...daily, name: 'Auckland' }))
+    await says('clock-lee', 'America/Los_Angeles', tools => tools.scheduleTask!({ ...daily, name: 'For the team in India', time_zone: 'Asia/Calcutta' }))
+    const made = await says('clock-old-app', undefined, tools => tools.scheduleTask!({ ...daily, name: 'Here' }))
+    expect(made.map(({ cron, timezone }) => `${cron} ${timezone}`)).toEqual(['0 9 * * * Pacific/Auckland', '0 9 * * * Asia/Kolkata', `0 9 * * * ${localTimeZone()}`])
+    expect(answers[0]).toContain('Every day at 09:00 (Pacific/Auckland). Next run: ')
+    expect(answers[0]).toContain(', 09:00 (Pacific/Auckland).')
+
+    // Lee, in Los Angeles, moves the task of Auckland by an hour: it stays Auckland's
+    const id = String(made[0]!.id)
+    const moved = await says('clock-lee', 'America/Los_Angeles', tools => tools.scheduleTask!({ action: 'update', task_id: id, schedule: 'daily', time: '10:00' }))
+    expect(moved[0]).toMatchObject({ cron: '0 10 * * *', timezone: 'Pacific/Auckland' })
+    const named = await says('clock-lee', 'America/Los_Angeles', tools => tools.scheduleTask!({ action: 'update', task_id: id, schedule: 'once', at: '2099-07-01T10:00', time_zone: 'Europe/London' }))
+    expect(named[0]).toMatchObject({ runAt: '2099-07-01T09:00:00.000Z', timezone: 'Europe/London' })
+    // Its words alone: everything else as it was
+    const reworded = await says('clock-aroha', 'Pacific/Auckland', tools => tools.scheduleTask!({ action: 'update', task_id: id, instructions: 'Check it twice.' }))
+    expect(reworded[0]).toMatchObject({ runAt: '2099-07-01T09:00:00.000Z', timezone: 'Europe/London' })
+
+    await expect(runScheduleTool(root, project.id, { ...daily, name: 'x', time_zone: 'Mars/Olympus' })).rejects.toThrow('There is no time zone "Mars/Olympus"')
+    await expect(runScheduleTool(root, project.id, { action: 'update', task_id: id, time_zone: 'Asia/Kolkata' })).rejects.toThrow('give schedule and its fields too')
+  })
+
   it('tells the times of a task of another zone in that zone', () => {
     const now = Date.parse('2026-12-24T09:00:00Z')
     const task = { id: 't', name: 'Audit', cron: '0 9 * * 1-5', timezone: 'Asia/Kolkata' }
@@ -347,6 +384,21 @@ describe('Run now and wake links run the task once (THR-20)', () => {
     expect(readFileSync(resolveAutomationsConfigPath(root), 'utf-8')).toBe(before)
     expect(nextRunOf(automations().automations!.SchedulerTick![0]!)).toBe(nextBefore)
     expect(history()).toEqual([expect.objectContaining({ id: taskId, ok: true, threadId: 'thr-1', trigger: 'run_now' })])
+  })
+
+  it('Run now reads the date in the prompt as the run at its time does, by the clock of the task', async () => {
+    const workspace = workspaceAtRoot(`thr20d-${Date.now()}`)
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const dayIn = (timeZone: string) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+    for (const timezone of ['Pacific/Kiritimati', 'Pacific/Pago_Pago']) {
+      const before = dayIn(timezone)
+      const taskId = writeTask(project.id, { timezone, actions: [{ type: 'prompt', prompt: 'List what came in on $NEXGILE_LOCAL_DATE.' }] })
+      await sm.runScheduledTask({ workspaceId: workspace.id, taskId, trigger: 'run_now' })
+      // one of two days, should midnight pass in between
+      expect([before, dayIn(timezone)].map(day => `List what came in on ${day}.`)).toContain(String(threadRuns.at(-1)!.prompt))
+    }
+    // These two clocks never show the same day
+    expect(threadRuns[0]!.prompt).not.toBe(threadRuns[1]!.prompt)
   })
 
   it("a wake link's run carries the script's text, and history says a script's wake link started it", async () => {

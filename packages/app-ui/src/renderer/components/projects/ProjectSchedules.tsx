@@ -67,10 +67,10 @@ import {
   toLocalInputValue,
   type RunResult,
   threadOfRun,
-  type ScheduleDescription,
   type ScheduleRun,
   type ScheduleTemplate,
 } from './schedule-view'
+import { scheduleInWords, useDateTimeFormat } from './schedule-words'
 import { scheduledRunThread, type ScheduledRunThread } from '@nexgile/shared/threads/scheduled-tasks'
 import { SCHEDULE_NAME_MAX } from '@nexgile/shared/automations/project-schedules'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
@@ -96,25 +96,6 @@ function cleanError(err: unknown): string {
 
 type TFn = ReturnType<typeof useTranslation>['t']
 
-/** The schedule in words, e.g. "Every weekday at 09:00". */
-export function scheduleInWords(desc: ScheduleDescription, t: TFn, formatDateTime: (ms: number) => string): string {
-  switch (desc.kind) {
-    case 'everyMinute': return t('projectSchedules.when.everyMinute')
-    case 'everyMinutes': return t('projectSchedules.when.everyMinutes', { minutes: desc.minutes })
-    case 'hourly': return t('projectSchedules.when.hourly', { minute: String(desc.minute).padStart(2, '0') })
-    case 'daily': return t('projectSchedules.when.daily', { time: desc.time })
-    case 'weekdays': return t('projectSchedules.when.weekdays', { time: desc.time })
-    case 'weekly': return t('projectSchedules.when.weekly', {
-      days: desc.days.map(d => t(`projectSchedules.day.${d}`)).join(', '),
-      time: desc.time,
-    })
-    case 'monthly': return t('projectSchedules.when.monthly', { day: desc.day, time: desc.time })
-    case 'once': return t('projectSchedules.when.once', { when: formatDateTime(desc.at) })
-    case 'none': return t('projectSchedules.when.none')
-    case 'custom': return t('projectSchedules.when.custom', { cron: desc.cron })
-  }
-}
-
 function resultText(result: RunResult, t: TFn): string {
   switch (result.kind) {
     case 'queued': return t('projectSchedules.result.queued')
@@ -134,14 +115,6 @@ function githubRunText(event: NonNullable<ScheduleRun['event']>, t: TFn): string
   return event.author
     ? t('projectSchedules.byGitHubAuthor', { event: name, ref: event.ref, author: event.author })
     : t('projectSchedules.byGitHub', { event: name, ref: event.ref })
-}
-
-export function useDateTimeFormat() {
-  const { i18n } = useTranslation()
-  return React.useMemo(() => {
-    const fmt = new Intl.DateTimeFormat(i18n.resolvedLanguage, { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-    return (ms: number) => fmt.format(ms)
-  }, [i18n.resolvedLanguage])
 }
 
 interface ProjectSchedulesSectionProps {

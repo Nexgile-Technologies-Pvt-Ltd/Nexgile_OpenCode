@@ -1,7 +1,7 @@
 /** Who wrote a message of a shared workspace comes from the connection, never from what the client says. */
 import { describe, expect, test } from 'bun:test'
 import type { Principal } from '../../transport/types'
-import { authorOf, withAuthor } from '../message-author'
+import { authorOf, timeZoneOfPeople, withAuthor } from '../message-author'
 
 const erin: Principal = { sub: 'user-erin', orgId: 'org', workspaceId: 'ws', role: 'editor', name: 'Erin Editor', kind: 'person', tokenId: 't1' }
 
@@ -33,5 +33,25 @@ describe('withAuthor', () => {
   test('drops a claimed author where the connection names nobody', () => {
     expect(withAuthor({ hidden: true, author: { id: 'x', name: 'X' } }, undefined)).toEqual({ hidden: true })
     expect(withAuthor(undefined, undefined)).toBeUndefined()
+  })
+})
+
+describe('timeZoneOfPeople', () => {
+  const calls = (sub: string, timeZone?: string) => authorOf({ ...erin, sub, ...(timeZone ? { timeZone } : {}) })
+  test('is the zone in which all of them sit, by their latest calls', () => {
+    calls('zone-ana', 'Asia/Kolkata')
+    calls('zone-ben', 'Asia/Kolkata')
+    calls('zone-cleo', 'Europe/London')
+    calls('zone-dan')
+    expect(timeZoneOfPeople(['zone-ana'])).toBe('Asia/Kolkata')
+    expect(timeZoneOfPeople(['zone-ana', 'zone-ben'])).toBe('Asia/Kolkata')
+    expect(timeZoneOfPeople(['zone-ana', 'zone-cleo'])).toBeUndefined()
+    expect(timeZoneOfPeople(['zone-ana', 'zone-dan'])).toBeUndefined()
+    expect(timeZoneOfPeople(['zone-never-seen'])).toBeUndefined()
+    expect(timeZoneOfPeople([])).toBeUndefined()
+    expect(timeZoneOfPeople(undefined)).toBeUndefined()
+    // Ana flew to London
+    calls('zone-ana', 'Europe/London')
+    expect(timeZoneOfPeople(['zone-ana', 'zone-cleo'])).toBe('Europe/London')
   })
 })

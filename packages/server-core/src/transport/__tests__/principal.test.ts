@@ -168,6 +168,23 @@ describe('principal on the request context', () => {
     expect(seen[0]!.clientId).toBe(c.clientId)
   })
 
+  it('a person has the time zone that their device says, also a new one after they travelled; a service has none', async () => {
+    principals.set('t-ana', person('ana'))
+    principals.set('t-svc', platformCaller('automations', 'ana'))
+    await start({ authenticateToken })
+    server!.handle('test:who', ctx => ctx.principal?.timeZone ?? null)
+    const zoneOf = async (conn: Conn) => (await conn.request('test:who')).result
+    const first = await connect('t-ana', { timeZone: 'Asia/Calcutta' })
+    expect(await zoneOf(first)).toBe('Asia/Kolkata')
+    await first.close()
+    const back = await connect('t-ana', { timeZone: 'Europe/London', reconnectClientId: first.clientId, lastSeq: 0 })
+    expect(back.clientId).toBe(first.clientId)
+    expect(await zoneOf(back)).toBe('Europe/London')
+    expect(await zoneOf(await connect('t-ana', { timeZone: 'Mars/Olympus' }))).toBeNull()
+    expect(await zoneOf(await connect('t-ana'))).toBeNull()
+    expect(await zoneOf(await connect('t-svc', { timeZone: 'Europe/London' }))).toBeNull()
+  })
+
   it('refuses the handshake with 4005 when authenticateToken returns null', async () => {
     await start({ authenticateToken })
     await expect(connect('t-nobody')).rejects.toThrow('AUTH_FAILED')

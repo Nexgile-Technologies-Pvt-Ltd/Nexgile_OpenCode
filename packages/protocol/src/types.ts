@@ -36,6 +36,8 @@ export interface MessageEnvelope {
   workspaceId?: string
   /** Sent on handshake for remote auth. */
   token?: string
+  /** Sent on handshake by the client: the time zone (IANA) of the device that somebody sits at. Whoever works for them may ask for it. */
+  timeZone?: string
   /** Assigned by server in handshake_ack. */
   clientId?: string
   /** Server identity stamp on outgoing events. For MultiClient source disambiguation. */

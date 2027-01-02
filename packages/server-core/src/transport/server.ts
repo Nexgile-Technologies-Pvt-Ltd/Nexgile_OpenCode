@@ -33,6 +33,7 @@ import type { RpcServer, HandlerFn, RequestContext, Principal, RequestInstrument
 import { parseTraceparent } from './traceparent'
 import { serializeEnvelope, deserializeEnvelope } from './codec'
 import { createLogger } from '@nexgile/shared/utils'
+import { knownTimeZone } from '@nexgile/shared/utils/time-zone'
 import { CLIENT_CONFIRM_DIALOG, CLIENT_OPEN_FILE_DIALOG } from './capabilities'
 
 /** Client capabilities that show a native dialog and wait for the person's answer */
@@ -586,6 +587,8 @@ export class WsRpcServer implements RpcServer {
           if (envelope.token && this.authenticateToken) {
             principal = (await this.authenticateToken(envelope.token)) ?? undefined
             authenticated = principal !== undefined
+            const timeZone = principal?.kind === 'person' ? knownTimeZone(envelope.timeZone) : null
+            if (principal && timeZone) principal = { ...principal, timeZone }
           } else if (envelope.token && this.validateToken) {
             authenticated = await this.validateToken(envelope.token)
           }

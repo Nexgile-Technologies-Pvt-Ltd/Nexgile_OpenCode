@@ -23,6 +23,7 @@ import { getThreadReportCallbacks, forgetThreadSessions, parseError } from '@nex
 import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config'
 import { createProject, loadWorkspaceProjects, updateProject } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
+import { endOfLocalDay } from '@nexgile/shared/threads/limits'
 import { threadState } from '@nexgile/shared/threads/state'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
@@ -168,7 +169,9 @@ describe('Daily cap', () => {
     await expect(tools.startThread({ title: 'Health check', task: 'Add GET /health' })).rejects.toThrow('The daily cap is reached: 2 new threads a day')
     await expect(tools.startThread({ title: 'Health check', task: 'Add GET /health' })).rejects.toThrow('daily cap')
     expect(readThreadsIndex(root, project.slug).threads.map(th => th.title)).toEqual(['Today 2'])
-    expect(events(project.slug).filter(e => e.event === 'daily_cap')).toEqual([expect.objectContaining({ count: 2 })])
+    const [said, ...more] = events(project.slug).filter(e => e.event === 'daily_cap')
+    expect(more).toEqual([])
+    expect(said).toMatchObject({ count: 2, until: new Date(endOfLocalDay(Date.now())).toISOString() })
 
     // Raised: it starts.
     settings = { ...settings, dailyCap: 3 }

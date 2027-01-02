@@ -14,6 +14,7 @@
  * Pure and browser-safe.
  */
 
+import { timeOfWallClock } from '../automations/cron-next.ts'
 import { describeSchedule } from '../automations/schedule-describe.ts'
 import { THREADS_TITLE_MAX, type ThreadOutcome, type ThreadRecord } from './types.ts'
 import { threadState, type ThreadState } from './state.ts'
@@ -112,10 +113,10 @@ function hhmm(time: string | null | undefined): { hour: number; minute: number }
 }
 
 /**
- * The cron (or Once time) of `schedule_task`'s fields, in this computer's time. Throws a reason
+ * The cron (or Once time) of `schedule_task`'s fields, by the clock of `timeZone` or of this computer. Throws a reason
  * the coordinator can act on. `now` refuses a Once time that has passed.
  */
-export function scheduleToolTiming(input: ScheduleToolTiming, now: number = Date.now()): ScheduleTiming {
+export function scheduleToolTiming(input: ScheduleToolTiming, now: number = Date.now(), timeZone?: string): ScheduleTiming {
   const kind = (input.schedule ?? '').trim().toLowerCase()
   switch (kind) {
     case 'hourly': {
@@ -139,10 +140,12 @@ export function scheduleToolTiming(input: ScheduleToolTiming, now: number = Date
       const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(raw)
       if (!match) throw new Error('at must be the local date and time "YYYY-MM-DDTHH:MM" for a once task')
       const [, y, mo, d, h, mi] = match.map(Number) as [number, number, number, number, number, number]
-      const at = new Date(y, mo - 1, d, h, mi, 0, 0)
-      if (at.getMonth() !== mo - 1 || at.getDate() !== d || at.getHours() !== h) throw new Error(`${raw} is not a date and time`)
-      if (Math.floor(at.getTime() / 60_000) <= Math.floor(now / 60_000)) throw new Error(`${raw} has passed: pick a time still to come`)
-      return { runAt: at.toISOString() }
+      const wall = Date.UTC(y, mo - 1, d, h, mi)
+      if (new Date(wall).toISOString().slice(0, 16) !== raw) throw new Error(`${raw} is not a date and time`)
+      // In the night when the clocks go forward an hour is missing: then as much later, as a repeating task does
+      const at = timeOfWallClock(wall, timeZone)
+      if (Math.floor(at / 60_000) <= Math.floor(now / 60_000)) throw new Error(`${raw}${timeZone ? ` (${timeZone})` : ''} has passed: pick a time still to come`)
+      return { runAt: new Date(at).toISOString() }
     }
     case 'interval': {
       const every = Number(input.every_minutes)

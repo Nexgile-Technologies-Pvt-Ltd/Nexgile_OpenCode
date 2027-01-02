@@ -48,6 +48,21 @@ describe('schedule_task fields (THR-20)', () => {
     expect(() => scheduleToolTiming({ schedule: 'once', at: 'tomorrow' }, NOW)).toThrow('YYYY-MM-DDTHH:MM')
   })
 
+  it.each([
+    ['Pacific/Auckland', '2027-01-01T08:00', '2026-12-31T19:00:00.000Z'],
+    ['America/Los_Angeles', '2026-12-31T23:59', '2027-01-01T07:59:00.000Z'],
+    ['Asia/Kolkata', '2028-02-29T00:15', '2028-02-28T18:45:00.000Z'],
+    // The night when the clocks go forward has no 01:30 in London and no 02:30 in Los Angeles: as much later as the clock jumped
+    ['Europe/London', '2027-03-28T01:30', '2027-03-28T01:30:00.000Z'],
+    ['America/Los_Angeles', '2027-03-14T02:30', '2027-03-14T10:30:00.000Z'],
+    // And the night when they go back has it twice: the first one
+    ['Europe/London', '2027-10-31T01:30', '2027-10-31T00:30:00.000Z'],
+    ['Europe/London', '2027-10-31T02:00', '2027-10-31T02:00:00.000Z'],
+  ])('once in %s at %s is that moment of its clock', (zone, at, moment) => {
+    expect(scheduleToolTiming({ schedule: 'once', at }, NOW, zone)).toEqual({ runAt: moment })
+    expect(() => scheduleToolTiming({ schedule: 'once', at }, Date.parse(moment), zone)).toThrow(`${at} (${zone}) has passed`)
+  })
+
   it('says what is wrong with fields it cannot use', () => {
     expect(() => scheduleToolTiming({ schedule: 'daily', time: '25:00' }, NOW)).toThrow('HH:MM')
     expect(() => scheduleToolTiming({ schedule: 'daily' }, NOW)).toThrow('HH:MM')

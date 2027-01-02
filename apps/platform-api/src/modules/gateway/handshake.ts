@@ -4,7 +4,7 @@
  *
  * Rewrite: `token` becomes the per-connection runner token (the browser never holds one); `workspaceId`,
  * `reconnectClientId` and `lastSeq` pass through unchanged (the engine workspace inside this runner, and the reconnect
- * identity `WsRpcServer` checks); `webContentsId` is removed (so it is null on every connection and reconnect);
+ * identity `WsRpcServer` checks); `timeZone`, the zone in which the person sits, when it is one; `webContentsId` is removed (so it is null on every connection and reconnect);
  * `clientCapabilities` keeps only what the web app provides (RUN-10's `CLOUD_CLIENT_CAPABILITIES`). Every other field
  * is dropped.
  *
@@ -16,6 +16,7 @@
 import type { PersonPlace } from '@nexgile/platform-client'
 import { PROTOCOL_VERSION, type ConnectionMember } from '@nexgile/shared/protocol'
 import type { CloudRole } from '@nexgile/shared/protocol/cloud-availability'
+import { knownTimeZone } from '@nexgile/shared/utils/time-zone'
 import { filterClientCapabilities, filterRegisteredChannels, webCapabilities, type ChannelTable } from './channel-policy.ts'
 
 /** How long the browser has for its handshake, and the runner for its ack. */
@@ -76,6 +77,8 @@ export function rewriteHandshake(envelope: Envelope, runnerToken: string, allowe
     clientCapabilities: capabilities,
   }
   if (typeof envelope.workspaceId === 'string') out.workspaceId = envelope.workspaceId
+  const timeZone = knownTimeZone(envelope.timeZone)
+  if (timeZone) out.timeZone = timeZone
   if (typeof envelope.reconnectClientId === 'string') out.reconnectClientId = envelope.reconnectClientId
   if (typeof envelope.lastSeq === 'number' && Number.isFinite(envelope.lastSeq)) out.lastSeq = envelope.lastSeq
   return { text: JSON.stringify(out), capabilities }

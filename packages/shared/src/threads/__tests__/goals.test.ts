@@ -177,7 +177,10 @@ describe('time and money', () => {
   })
 
   test('a week is from Monday to Sunday where the goal lives', () => {
-    expect(weekAt('Europe/Berlin', at('2026-12-31T12:00:00Z'))).toEqual({ start: '2026-12-28', endsAt: at('2027-01-03T23:00:00Z') })
+    expect(weekAt('Europe/Berlin', at('2026-12-31T12:00:00Z'))).toEqual({ start: '2026-12-28', beginsAt: at('2026-12-27T23:00:00Z'), endsAt: at('2027-01-03T23:00:00Z') })
+    // The weeks in which the clocks go forward and back have an hour less and one more
+    expect(weekAt('Europe/London', at('2027-03-28T12:00:00Z'))).toEqual({ start: '2027-03-22', beginsAt: at('2027-03-22T00:00:00Z'), endsAt: at('2027-03-28T23:00:00Z') })
+    expect(weekAt('America/Los_Angeles', at('2027-11-07T20:00:00Z'))).toEqual({ start: '2027-11-01', beginsAt: at('2027-11-01T07:00:00Z'), endsAt: at('2027-11-08T08:00:00Z') })
     // Sunday evening in UTC is Monday in Tokyo
     expect(weekAt('Asia/Tokyo', at('2027-01-03T16:00:00Z')).start).toBe('2027-01-04')
     expect(weekAt('UTC', at('2027-01-03T16:00:00Z')).start).toBe('2026-12-28')

@@ -1,6 +1,6 @@
 /**
- * The time zone notice above the shared app (WEB-12 step 10): "Times the agent uses follow the workspace's clock. Use
- * your time zone, <zone>?" with Use it and Not now. The rules are in `timezone-notice.ts`.
+ * The time zone notice above the shared app (WEB-12 step 10): "Work that starts by itself goes by the workspace's clock. Use
+ * your time zone, <zone>, for it?" with Use it and Not now. The rules are in `timezone-notice.ts`.
  */
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'

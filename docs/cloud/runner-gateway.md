@@ -118,11 +118,12 @@ a runner token the gateway could not sign).
    `wss://` checks the runner's certificate against `RUNNER_TLS_CA_FILE` and never turns the check off.
 5. **Handshake rewrite.** The runner gets the browser's handshake with `token` = the runner token, `workspaceId`,
    `reconnectClientId` and `lastSeq` passed through unchanged (`workspaceId` names the engine workspace inside the
-   runner), `webContentsId` removed, and `clientCapabilities` cut to those RUN-10's `CLOUD_CLIENT_CAPABILITIES`
-   marks `providedBy: 'web'` (`client:browser:invoke` is not). The runner's `handshake_ack` reaches the browser with
-   `registeredChannels` cut to the channels the policy lets this role call and `maxMessageBytes` =
-   min(runner value, `GATEWAY_MAX_MESSAGE_BYTES`), and with `member`: the connection's person (`id`) and their
-   workspace role (`role`), which the desktop app has from nowhere else. Browser messages sent meanwhile wait in a queue of at most 64.
+   runner), `timeZone` passed when it is a time zone, `webContentsId` removed, and `clientCapabilities` cut to those
+   RUN-10's `CLOUD_CLIENT_CAPABILITIES` marks `providedBy: 'web'` (`client:browser:invoke` is not). The runner's
+   `handshake_ack` reaches the browser with `registeredChannels` cut to the channels the policy lets this role call
+   and `maxMessageBytes` = min(runner value, `GATEWAY_MAX_MESSAGE_BYTES`), and with `member`: the connection's person
+   (`id`) and their workspace role (`role`), which the desktop app has from nowhere else. Browser messages sent
+   meanwhile wait in a queue of at most 64.
 6. **Open.** Logged `gateway_connection_opened`, audited `workspace.connected` (`connection_id`,
    `runner_instance_id`, `role`), one trace span `gateway.connection` with ids only.
 

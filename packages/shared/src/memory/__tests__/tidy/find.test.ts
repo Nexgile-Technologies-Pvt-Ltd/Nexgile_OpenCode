@@ -101,6 +101,13 @@ describe('until when a note holds', () => {
     expect(kinds(['The freeze lasts until 2026-12-31.'])).toEqual([])
     expect(kinds(['The freeze lasts until 2026-12-30.'])).toEqual(['over'])
   })
+
+  it('is over once the day has ended everywhere: at four in the afternoon in Los Angeles the next one begins in UTC', () => {
+    const at = (now: string) => findProblems({ notes: [note('The freeze lasts until 2026-12-30.')], now: Date.parse(now), usedSince: NOW - 400 * DAY }).map(({ kind }) => kind)
+    expect(at('2026-12-31T00:30:00Z')).toEqual([])
+    expect(at('2026-12-31T11:59:00Z')).toEqual([])
+    expect(at('2026-12-31T12:00:00Z')).toEqual(['over'])
+  })
 })
 
 describe('orders', () => {

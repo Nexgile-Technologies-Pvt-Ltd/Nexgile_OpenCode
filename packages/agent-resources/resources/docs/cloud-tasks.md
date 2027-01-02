@@ -17,8 +17,8 @@ happens in the cloud: it goes on while your tab is closed.
 - **In a chat.** A plain chat answers in place, as in the desktop app, for questions and small changes.
 - **On the Tasks board.** A task on the board runs when you start it, and shows its runs.
 - **On a schedule.** Ask for it ("every weekday at 9, check the open issues and summarise them"), or use `/schedule`.
-  Scheduled tasks run in the cloud with nobody connected, in the workspace's time zone, which starts as the time zone
-  of the browser that made the workspace. The form that `/schedule` opens in a plain chat asks for an **Access Level**: a
+  Scheduled tasks run in the cloud with nobody connected. The times are yours: nine o'clock is nine by the clock of the
+  device on which you ask, and a task keeps its time zone when a colleague elsewhere changes it. The form that `/schedule` opens in a plain chat asks for an **Access Level**: a
   run in **Plan** only reads and reports, a run in **Auto** changes files.
 
 ## Following the work
@@ -93,8 +93,9 @@ workspace. When it has work that it did not push yet, nothing is moved: it is to
   waits for you to press **Resume**, so a thread that keeps being cut off does not run up costs.
 - **One turn of the agent runs at most 4 hours.** A longer one is stopped with "This task was stopped at the 240-minute
   limit for one task in Nexgile Cloud." Send a message to continue from there.
-- **A scheduled time that passed while the workspace was stopped is not run late,** so a workspace that was off for a
-  day does not run a burst of old tasks.
+- **A scheduled time that passed up to an hour ago still runs, once,** when the workspace starts too late for it. Older
+  times are left out, so a workspace that was off for a day does not run a burst of old tasks. The runs of the task say
+  how many times were left out.
 - **Copy wake link** (which starts a thread from a script on your computer) and **Open trace** (which opens a recording
   in a viewer on your computer) belong to the desktop app. **Apply to my folder** applies a thread's work to the
   workspace's own checkout in the cloud.
@@ -105,12 +106,12 @@ workspace. When it has work that it did not push yet, nothing is moved: it is to
 |---|---|
 | A thread stays **Needs you** | Open it and answer its question, or approve or deny its budget. |
 | "Stopped at its budget" | Raise the budget, or tell it how to go on. |
-| "Daily cap reached: no new thread starts until midnight" | Wait, or raise the cap in **Settings → Workstreams → Daily cap**. |
+| "Daily cap reached: no new thread starts until midnight", or until the time at which the day of the workspace ends by your clock | Wait, or raise the cap in **Settings → Workstreams → Daily cap**. |
 | "The workstream has reached its cost limit" | Raise or remove the limit in the workstream's settings. |
 | "Waiting for the provider limit to reset" | Your AI provider's rate limit was reached; the thread goes on by itself. |
 | Errors from the AI provider | [AI connections](./cloud-ai-connections.md#when-something-goes-wrong) |
 | A thread stopped and does not go on by itself | Press **Resume** on its card. If it keeps stopping, write to support with the workspace's name and the time. |
-| A scheduled task did not run | Check that the workspace's time zone is the one you meant. If a run was missed, write to support. |
+| A scheduled task did not run | Check its time and time zone in **Scheduled tasks**. Its runs say when a time was left out, and why. If that happens again, write to support. |
 | Nothing new starts, and the chat takes no message | The workstream is paused. Press **Resume**. |
 | "This feature is turned off for now." | We turned it off for a while, usually during an incident. The status page in the Help menu says more. |
 

@@ -165,6 +165,7 @@ import { RESUMABLE_STOPS, stoppedNoteText, RUNNING_ELSEWHERE_REFUSAL } from '@ne
 import type { Message, MessageAuthor } from '@nexgile/core'
 import type { CheckpointRestoreOutcome, CheckpointRestorePreview, SendMessageOptions } from '@nexgile/shared/protocol'
 import { createProjectWithContext } from '@nexgile/shared/projects'
+import { isSandboxForced } from '@nexgile/shared/sandbox/settings'
 import {
   chatTranscript,
   continuedFromChatText,
@@ -174,6 +175,7 @@ import {
   startOfLocalDay,
   threadsMadeSince,
 } from '@nexgile/shared/threads/limits'
+import { localTimeZone } from '@nexgile/shared/utils/time-zone'
 import { readProjectBytes } from '@nexgile/shared/agent/project-files'
 
 /** AUT-1: messages from outside that wait for a thread that takes nothing now (at its budget), before the next ones are skipped. */
@@ -1025,7 +1027,7 @@ export class ThreadsService {
       noteRefusedWork({ by: 'rules', what: 'threadsADay', from })
       return rule.refusal
     }
-    return dailyCapRefusal((this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).dailyCap, made)
+    return dailyCapRefusal((this.host.settings?.() ?? DEFAULT_THREADS_SETTINGS).dailyCap, made, isSandboxForced() ? localTimeZone() : null)
   }
 
   /**

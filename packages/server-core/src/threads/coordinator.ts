@@ -106,7 +106,7 @@ import { projectLanding } from '@nexgile/shared/threads/pull-requests'
 import { MAX_BUDGET_USD, newBudget, parseBudget, usd, waitRefusal } from '@nexgile/shared/threads/waits'
 import { threadFolderWait, threadFolderWaitText, threadRepositories } from '@nexgile/shared/threads/folders'
 import { aiTroubleOf } from '@nexgile/shared/threads/ai-trouble'
-import { attemptsOverDailyCap, nextRetry } from '@nexgile/shared/threads/limits'
+import { attemptsOverDailyCap, endOfLocalDay, nextRetry, startOfLocalDay } from '@nexgile/shared/threads/limits'
 import {
   SETUP_RECOMMENDATIONS_MAX,
   SETUP_UPDATED_EVENT,
@@ -184,7 +184,8 @@ import { hiddenStatusBoardId, shownStatusBoard } from './status-board-id'
 import { coordinatorTurnArtifacts } from './coordinator-artifacts'
 import { newWorkRefusal } from '@nexgile/shared/utils/new-work-guard'
 import { OWNER_SETTINGS_REFUSAL } from '@nexgile/shared/agent/owner-settings-guard'
-import { mayChangeWorkspace } from '../handlers/message-author'
+import { knownTimeZone } from '@nexgile/shared/utils/time-zone'
+import { mayChangeWorkspace, timeZoneOfPeople } from '../handlers/message-author'
 import { readProjectText, writeProjectFile } from '@nexgile/shared/agent/project-files'
 
 /** THR-20: a thread the Daily cap refused to start: a scheduled run is skipped with the reason, not failed. */
@@ -1050,7 +1051,7 @@ export class ProjectCoordinator {
         // In a cloud workspace the scheduled tasks are its owner's, on the page and here
         if (input?.action !== 'list' && !binding.fromOwner && isSandboxForced()) throw new Error(OWNER_SETTINGS_REFUSAL)
         if (input?.action !== 'list' && project.config.archivedAt) throw new Error('The project is archived: unarchive it to change its scheduled tasks.')
-        const result = await runScheduleTool(project.workspaceRootPath, project.config.id, input)
+        const result = await runScheduleTool(project.workspaceRootPath, project.config.id, input, undefined, timeZoneOfPeople(binding.actsFor))
         if (input?.action !== 'list') this.host.log?.info(`[threads] ${project.config.slug}: schedule_task ${input.action}${result.task ? ` ${result.task.id}` : ''}`)
         return result
       },
@@ -2053,11 +2054,10 @@ export class ProjectCoordinator {
     // THR-24: Daily cap: a start over it is refused with the reason, and the project chat says so (once a day).
     const capRefusal = this.host.dailyCapRefusal?.(from) ?? null
     if (capRefusal) {
-      const today = new Date()
-      today.setHours(0, 0, 0, 0)
-      const said = readProjectChat(root, config.slug).some(e => e.kind === 'event' && e.event === 'daily_cap' && Date.parse(e.at) >= today.getTime())
+      const today = startOfLocalDay(Date.now())
+      const said = readProjectChat(root, config.slug).some(e => e.kind === 'event' && e.event === 'daily_cap' && Date.parse(e.at) >= today)
       if (!said) {
-        appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'event', event: 'daily_cap', count: this.host.dailyCapRoom?.(from).cap ?? this.host.settings().dailyCap, detail: capRefusal })
+        appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'event', event: 'daily_cap', count: this.host.dailyCapRoom?.(from).cap ?? this.host.settings().dailyCap, until: new Date(endOfLocalDay(Date.now())).toISOString(), detail: capRefusal })
         this.host.changed(workspaceId, config.id)
       }
       throw new ThreadStartRefusal(capRefusal, 'daily_cap')
@@ -2789,6 +2789,9 @@ export class ProjectCoordinator {
         case 'schedule': {
           const s = row.schedule
           if (!s?.name?.trim() || !s.instructions?.trim() || !s.schedule) throw new Error(`The scheduled task "${label}" needs a name, instructions and a schedule`)
+          const named = s.time_zone?.trim()
+          const timeZone = named ? knownTimeZone(named) : timeZoneOfPeople(binding.actsFor)
+          if (timeZone === null) throw new Error(`There is no time zone "${named}": give an IANA name such as "Europe/Berlin"`)
           items.push({
             ...base,
             schedule: {
@@ -2800,6 +2803,7 @@ export class ProjectCoordinator {
               ...(s.day ? { day: s.day as NonNullable<NonNullable<SetupItem['schedule']>['day']> } : {}),
               ...(s.at ? { at: s.at } : {}),
               ...(typeof s.every_minutes === 'number' ? { everyMinutes: s.every_minutes } : {}),
+              ...(timeZone ? { timeZone } : {}),
             },
           })
           break
@@ -2916,6 +2920,7 @@ export class ProjectCoordinator {
           action: 'create', name: s.name, instructions: s.instructions, schedule: s.schedule,
           ...(s.time ? { time: s.time } : {}), ...(s.minute !== undefined ? { minute: s.minute } : {}), ...(s.day ? { day: s.day } : {}),
           ...(s.at ? { at: s.at } : {}), ...(s.everyMinutes !== undefined ? { every_minutes: s.everyMinutes } : {}),
+          ...(s.timeZone ? { time_zone: s.timeZone } : {}),
         })
         outcome.schedules.push({ name: s.name, ...(result.task?.id ? { taskId: result.task.id } : {}) })
       } catch (error) { failed(item, error) }

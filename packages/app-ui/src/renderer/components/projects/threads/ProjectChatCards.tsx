@@ -52,8 +52,13 @@ import {
 import { setupItemSummary, setupStatus } from '@nexgile/shared/threads/setup'
 import type { PlannedThread, ThreadRecord } from '@nexgile/shared/threads/types'
 import { editedStack, filesNamed } from '@nexgile/shared/threads/stack-parts'
+import { scheduleToolTiming } from '@nexgile/shared/threads/scheduled-tasks'
+import type { SetupItem } from '@nexgile/shared/threads/types'
 import { usd } from '@nexgile/shared/threads/waits'
+import { localTimeZone } from '@nexgile/shared/utils/time-zone'
 import type { ThreadWorksOn } from '@nexgile/shared/threads/machines'
+import { describeSchedule, foreignZone } from '../schedule-view'
+import { scheduleInWords, useDateTimeFormat } from '../schedule-words'
 import { TextWithCode } from './TextWithCode'
 import { PlannedWorksOn } from './ThreadOwnMachine'
 import { PartNumber, StackHeading, StackSizeText, StackSource } from './StackCard'
@@ -480,6 +485,21 @@ export function useProjectCardAction(workspaceId: string, projectSlug: string) {
   }, [workspaceId, projectSlug, t])
 }
 
+/** A scheduled task that a card suggests: its name, and when it would run by the clock it was suggested for, with its zone where that is not the reader's. */
+function SuggestedSchedule({ schedule }: { schedule: NonNullable<SetupItem['schedule']> }) {
+  const { t } = useTranslation()
+  const formatDateTime = useDateTimeFormat()
+  let when: string | null = null
+  try {
+    // Also a date that has passed since is told: pressing says that it has
+    const timing = scheduleToolTiming({ ...schedule, every_minutes: schedule.everyMinutes }, 0, schedule.timeZone)
+    const { cron, runAt } = { cron: undefined, runAt: undefined, ...timing }
+    const zone = foreignZone({ cron, timezone: schedule.timeZone, runAt }, localTimeZone() ?? undefined)
+    when = scheduleInWords(describeSchedule(cron, runAt), t, formatDateTime) + (zone ? ` (${zone})` : '')
+  } catch { /* fields that say no time: pressing says what is wrong with them */ }
+  return <div className="text-label-sm text-secondary">{when ? `${schedule.name} · ${when}` : schedule.name}</div>
+}
+
 /**
  * THR-24 **Setup recommendations**: each row with a switch, all on; **Update setup** applies the rows
  * left on, **Dismiss** applies nothing. Then what was kept, and each row that could not be applied.
@@ -521,7 +541,7 @@ export function SetupCardView({ card, decisions, onAction }: CardProps<SetupCard
                   <span className="text-label-sm text-tertiary">{t(`threads.cards.setup.kind.${item.kind}`)}</span>
                 </div>
                 {item.thread && <div className="text-label-sm text-secondary line-clamp-3 whitespace-pre-wrap break-words"><TextWithCode text={item.thread.task} /></div>}
-                {item.schedule && <div className="text-label-sm text-secondary">{item.schedule.name}</div>}
+                {item.schedule && <SuggestedSchedule schedule={item.schedule} />}
                 {summary && <div className={cn('text-label-sm text-secondary', item.command || item.lines ? 'font-mono break-all' : 'break-words')}>{summary}</div>}
                 {item.kind === 'setup_command' && <div className="text-label-sm text-tertiary">{t('threads.cards.setup.setupNote')}</div>}
                 {item.kind === 'run_command' && <div className="text-label-sm text-tertiary">{t('threads.cards.setup.runNote')}</div>}

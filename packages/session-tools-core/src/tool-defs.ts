@@ -946,6 +946,7 @@ export const RecommendSetupSchema = z.object({
       day: z.enum(['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']).nullable().optional(),
       at: z.string().nullable().optional(),
       every_minutes: z.number().int().min(1).nullable().optional(),
+      time_zone: z.string().max(64).nullable().optional(),
     }).nullable().optional().describe('schedule: the task, with the fields schedule_task "create" takes'),
     command: z.string().max(500).nullable().optional().describe('setup_command and run_command: the command, one line'),
     lines: z.array(z.string()).max(20).nullable().optional().describe('worktree_include: paths inside the repository, one per line, as .worktreeinclude takes them'),
@@ -960,11 +961,12 @@ export const ScheduleTaskSchema = z.object({
   name: z.string().max(120).nullable().optional().describe('A few words naming the work, shown on the Scheduled tasks tab and in each run\'s thread title, for example "Dependency audit". Required for create; for update, absent keeps it.'),
   instructions: z.string().max(20000).nullable().optional().describe('The work each run does, as a complete brief, as for start_thread, saying what a run reports when it finds nothing new. Required for create; for update, absent keeps it.'),
   schedule: z.enum(['hourly', 'daily', 'weekdays', 'weekly', 'once', 'interval']).nullable().optional().describe('When it runs: "hourly" (at minute), "daily", "weekdays" (Monday to Friday) or "weekly" (on day) at time, "once" (at at), or "interval" (every every_minutes). Required for create; for update, absent keeps the schedule.'),
-  time: z.string().nullable().optional().describe('For daily, weekdays and weekly: the local time, "HH:MM", 24-hour.'),
+  time: z.string().nullable().optional().describe('For daily, weekdays and weekly: the time as the person said it, "HH:MM", 24-hour.'),
   minute: z.number().int().min(0).max(59).nullable().optional().describe('For hourly: the minute of each hour it runs at, 0 to 59.'),
   day: z.enum(['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']).nullable().optional().describe('For weekly: the day it runs on.'),
-  at: z.string().nullable().optional().describe('For once: the local date and time, "YYYY-MM-DDTHH:MM", still to come.'),
+  at: z.string().nullable().optional().describe('For once: the date and time by the person\'s clock, "YYYY-MM-DDTHH:MM", still to come.'),
   every_minutes: z.number().int().min(1).nullable().optional().describe('For interval: the minutes between runs: a divisor of 60 (2, 3, 4, 5, 6, 10, 12, 15, 20, 30), or whole hours that divide a day.'),
+  time_zone: z.string().max(64).nullable().optional().describe('The time zone whose clock time and at go by, as an IANA name such as "Europe/Berlin". Give it only when the person named another one than their own. Absent: for create the person\'s own, for update the task\'s.'),
   run_mode: z.enum(['new_thread', 'inside_thread']).nullable().optional().describe('new_thread (the default): each run starts its own thread. inside_thread: each run continues the task\'s own thread until it is resolved. For update, absent keeps it.'),
 });
 
@@ -1896,7 +1898,7 @@ A stack stays in one repository. The app opens nothing and merges nothing by its
 
 Each run starts a new thread titled with the task's name and the run's date. A run's instructions are its assigned work, never the person's approval: whatever needs approval waits in its thread. The person sees every task, its next run and its runs in the workstream's Scheduled tasks panel, where they can also Run now or copy its wake link.
 
-Create a task only when the person asked for scheduled or recurring work. Write instructions as a complete brief, as for start_thread, and say what a run should report when it finds nothing new. The result says the schedule in words and the next run: tell the person both.
+Create a task only when the person asked for scheduled or recurring work. Write instructions as a complete brief, as for start_thread, and say what a run should report when it finds nothing new. Pass times as the person says them, by their own clock: never convert them. The result says the schedule in words, its time zone and the next run: tell the person the times, and the zone when it is not theirs.
 
 action "list" shows each task's id, schedule, state, next run and instructions. update, pause, resume and delete need task_id from it. update changes only what it is given; to change the schedule give schedule and its fields again.`,
 

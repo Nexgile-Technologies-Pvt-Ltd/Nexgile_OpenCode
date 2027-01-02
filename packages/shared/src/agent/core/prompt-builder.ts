@@ -66,6 +66,7 @@ export class PromptBuilder {
   /** The selected custom agent's context block (E9-7), provided by the agent. */
   private customAgentContextProvider: (() => string | null) | null = null;
   private currentModeProvider: (() => CurrentModeInfo | null) | null = null;
+  private clockZoneProvider: (() => string | undefined) | null = null;
 
   constructor(config: PromptBuilderConfig) {
     this.config = config;
@@ -143,7 +144,7 @@ export class PromptBuilder {
     const parts: string[] = [];
 
     // Date/time first (kept on the user tail to preserve prompt caching)
-    parts.push(getDateTimeContext());
+    parts.push(getDateTimeContext(this.clockZoneProvider?.()));
 
     // Session state (permission mode, plans folder path, data folder path).
     // Only this volatile builder may consume the one-shot mode-change signal.
@@ -235,6 +236,11 @@ export class PromptBuilder {
     }
 
     return parts;
+  }
+
+  /** The time zone of whoever a turn works for (RUN-08), for its date and time. */
+  setClockZoneProvider(provider: (() => string | undefined) | null): void {
+    this.clockZoneProvider = provider;
   }
 
   /** Set the provider of the selected custom agent's context block. */

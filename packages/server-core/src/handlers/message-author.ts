@@ -10,11 +10,11 @@ import { hasCloudRight, isTheirWorkspace } from '@nexgile/shared/protocol/cloud-
 import type { Principal } from '../transport/types'
 
 /** What each person was in the workspace at their latest call. In memory only: after a restart it is known again with their next one. */
-const known = new Map<string, Pick<Principal, 'role' | 'rights'>>()
+const known = new Map<string, Pick<Principal, 'role' | 'rights' | 'timeZone'>>()
 
 export function authorOf(principal: Principal | undefined): MessageAuthor | undefined {
   if (principal?.kind !== 'person') return undefined
-  known.set(principal.sub, { role: principal.role, ...(principal.rights ? { rights: principal.rights } : {}) })
+  known.set(principal.sub, { role: principal.role, ...(principal.rights ? { rights: principal.rights } : {}), ...(principal.timeZone ? { timeZone: principal.timeZone } : {}) })
   return { id: principal.sub, name: principal.name.trim() || principal.sub }
 }
 
@@ -34,4 +34,10 @@ export const personBehind = (principal: Principal | undefined): string | undefin
 export function mayChangeWorkspace(personId: string): boolean {
   const who = known.get(personId)
   return !!who && isTheirWorkspace(who) && hasCloudRight(who, 'cowork.settings')
+}
+
+/** The time zone in which all these people sit, by their latest calls. Undefined when one is not known, or when they sit in several. */
+export function timeZoneOfPeople(ids: readonly string[] | undefined): string | undefined {
+  const zones = new Set((ids ?? []).map(id => known.get(id)?.timeZone))
+  return zones.size === 1 ? [...zones][0] : undefined
 }

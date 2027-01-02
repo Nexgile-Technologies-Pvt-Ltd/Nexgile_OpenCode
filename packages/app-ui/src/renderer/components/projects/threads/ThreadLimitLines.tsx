@@ -123,6 +123,12 @@ function useIdleWords(): (minutes: number) => string {
   }
 }
 
+/** A day of the workspace ends by its clock, which is not midnight for everybody who reads it. */
+function isMidnight(at: string): boolean {
+  const time = new Date(at)
+  return time.getHours() === 0 && time.getMinutes() === 0
+}
+
 /** One of the chat's lines for the limits, Pause and a chat continued as the project. */
 export function LimitEventLine({ entry, thread }: { entry: EventEntry; thread?: ThreadRecord }) {
   const { t } = useTranslation()
@@ -133,7 +139,9 @@ export function LimitEventLine({ entry, thread }: { entry: EventEntry; thread?: 
   switch (entry.event) {
     case 'daily_cap':
       icon = <Ban className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
-      text = t('threads.limits.dailyCap', { cap: entry.count ?? 0 })
+      text = entry.until && !isMidnight(entry.until)
+        ? t('threads.limits.dailyCapUntil', { time: new Date(entry.until).toLocaleString(shownLocale(), { weekday: 'short', hour: 'numeric', minute: '2-digit' }), cap: entry.count ?? 0 })
+        : t('threads.limits.dailyCap', { cap: entry.count ?? 0 })
       break
     case 'cost_limit':
       icon = <Wallet className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />

@@ -279,7 +279,8 @@ export function findProblems({ notes: all, now, usedSince, repository }: LookInp
     if (words) name(finding('order', [note], { evidence: { kind: 'words', text: words } }))
   }
 
-  const today = new Date(now).toISOString().slice(0, 10)
+  // Over in every time zone: in Honolulu the last day goes on for ten hours after it has ended in UTC
+  const today = new Date(now - 12 * 3_600_000).toISOString().slice(0, 10)
   for (const note of notes) {
     if (settled.has(note.id)) continue
     const day = holdsUntil(note.text, note.writtenAt)

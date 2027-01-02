@@ -22,6 +22,8 @@ export interface Principal {
   /** Display name (shown to other members), or the service name for a platform caller. */
   name: string
   kind: 'person' | 'platform'
+  /** The time zone of the device that this person sits at, as it says itself: for what they call nine o'clock, and for nothing that needs a right. */
+  timeZone?: string
   /** The token's `jti`. */
   tokenId: string
   /** The person or automation a platform caller acts for (the token's `act` claim). */

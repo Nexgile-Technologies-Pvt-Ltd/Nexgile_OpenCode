@@ -1009,6 +1009,8 @@ export const setupItemSchema = z.object({
     day: z.enum(['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']).optional(),
     at: z.string().optional(),
     everyMinutes: z.number().int().min(1).optional(),
+    /** The clock that `time` and `at` go by: of whoever the card was made for, whoever presses it. */
+    timeZone: z.string().optional(),
   }).optional(),
   command: nonEmpty.optional(),
   lines: z.array(nonEmpty).optional(),
@@ -1316,12 +1318,13 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     /** THR-12 `rewound`: how (`detail`: when the message arrived). */
     mode: z.enum(THREAD_REWIND_MODES).optional(),
     /**
-     * THR-24: `daily_cap` (the cap, in `count`), `idle_wake` (how long the thread sat idle, in
+     * THR-24: `daily_cap` (the cap, in `count`, and `until` when it holds), `idle_wake` (how long the thread sat idle, in
      * `minutes`, and about how many `tokens` it reads again), `continued_from_chat` (the chat's
      * `title`, and whether it still `running`). `coordinator_restarted`: `running` is false when the
      * coordinator was writing no reply, so that none was lost.
      */
     count: z.number().int().nonnegative().optional(),
+    until: isoTime.optional().catch(undefined),
     minutes: z.number().int().nonnegative().optional(),
     tokens: z.number().int().nonnegative().optional(),
     title: z.string().optional(),

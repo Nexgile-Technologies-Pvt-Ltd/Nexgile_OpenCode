@@ -50,6 +50,9 @@ describe('the end of a budget in words', () => {
     expect(goesOn('2027-01-04T23:00:00.000Z', '2027-01-04T23:30:00.000Z')).toBe('It goes on today at 0:00.') // the clock of this machine is ahead
     expect(goesOn('2027-03-28T22:00:00.000Z', '2027-03-28T00:10:00.000Z')).toBe('It goes on tomorrow at 0:00.') // summer time begins
     expect(goesOn('2027-10-31T23:00:00.000Z', '2027-10-31T00:10:00.000Z')).toBe('It goes on tomorrow at 0:00.') // and ends
+    // Half an hour before the day with 23 hours, and ten minutes into the one with 25
+    expect(goesOn('2027-03-27T23:00:00.000Z', '2027-03-27T22:30:00.000Z')).toBe('It goes on tomorrow at 0:00.')
+    expect(goesOn('2027-10-31T23:00:00.000Z', '2027-10-30T22:10:00.000Z')).toBe('It goes on tomorrow at 0:00.')
     expect(goesOn('2027-01-04T18:30:00.000Z', '2027-01-04T12:00:00.000Z', 'Asia/Kolkata')).toBe('It goes on tomorrow at 0:00.')
     expect(goesOn('2027-01-05T00:00:00.000Z', '2027-01-04T12:00:00.000Z', 'Not/AZone')).toBe('It goes on tomorrow at 0:00.') // UTC then
   })

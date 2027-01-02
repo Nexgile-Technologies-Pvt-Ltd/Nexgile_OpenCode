@@ -1,12 +1,14 @@
 /**
  * The time zone notice on the workspace page (WEB-12 step 10), apart from React so it can be tested alone.
  *
- * The runner keeps the workspace's clock (RUN-08 step 9 sets its `TZ` to the workspace's time zone), so the times the
- * agent uses (its `schedule_task` tool, the date and time in its prompt) follow that clock unless the preferences name
- * a zone. When they name none and that clock is not in the browser's zone, the page offers it once per workspace:
+ * The runner keeps the workspace's clock (RUN-08 step 9 sets its `TZ` to the workspace's time zone). Whoever writes to the agent has
+ * their own, which comes with their connection, and a scheduled task its zone. What starts by itself without one (an automation, a
+ * message from outside), and a chat in which people of several zones write, go by the workspace's clock unless the preferences name a
+ * zone (`session-manager/whose-clock.ts`). When they name none and that clock is not in the browser's zone, the page offers it once per
+ * workspace:
  *
- * - **Use it** writes `timezone` to the preferences (`writePreferences`), keeping every other field. The prompt then
- *   gives the agent the person's zone.
+ * - **Use it** writes `timezone` to the preferences (`writePreferences`), keeping every other field. The agent then
+ *   goes by that zone for such work.
  * - **Not now** hides the notice for that workspace in this browser.
  *
  * The runner takes a change of its preferences only from the workspace's owner (they reach every member's sessions), so

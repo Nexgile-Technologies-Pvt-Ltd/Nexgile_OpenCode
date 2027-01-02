@@ -13,6 +13,7 @@ import { isCodeGraphOffered } from '../code-graph/index.ts';
 import { computerUsePlace, isComputerUseOffered } from '../computer-use/settings.ts';
 import { getRtkPath } from '../agent/core/rtk-detector.ts';
 import { debug } from '../utils/debug.ts';
+import { knownTimeZone } from '../utils/time-zone.ts';
 import { readdirSync, type Dirent } from '../utils/guarded-fs.ts';
 import { join, relative, basename, resolve } from 'path';
 import { DOC_REFS, APP_ROOT } from '../docs/index.ts';
@@ -424,11 +425,12 @@ ${folders}
 }
 
 /**
- * Get the current date/time context string
+ * Get the current date/time context string. `timeZone`: where the user is, when that is known and may be another zone than this computer's (a cloud
+ * workspace has one clock, and the people in it have their own). Then both clocks are named, for commands and files go by this computer's.
  */
-export function getDateTimeContext(): string {
-  const now = new Date();
-  const formatted = now.toLocaleDateString('en-US', {
+export function getDateTimeContext(timeZone?: string, now: Date = new Date()): string {
+  const shown = (zone?: string) => now.toLocaleDateString('en-US', {
+    timeZone: zone,
     weekday: 'long',
     year: 'numeric',
     month: 'long',
@@ -437,8 +439,12 @@ export function getDateTimeContext(): string {
     minute: '2-digit',
     timeZoneName: 'short',
   });
+  const here = shown();
+  const zone = knownTimeZone(timeZone);
+  const theirs = zone ? shown(zone) : here;
+  const both = theirs === here ? '' : ` This computer is in another time zone: its clock says ${here}. Commands, files and logs on it go by that clock; what the user calls today or nine o'clock goes by their own.`;
 
-  return `**USER'S DATE AND TIME: ${formatted}; ISO: ${now.toISOString()}** - Use this as the current “now” for relative-date reasoning. Do not override explicit dates in the user's message, source data, files, or tool results.`;
+  return `**USER'S DATE AND TIME: ${theirs}${both && ` (${zone})`}; ISO: ${now.toISOString()}** - Use this as the current “now” for relative-date reasoning. Do not override explicit dates in the user's message, source data, files, or tool results.${both}`;
 }
 
 /**

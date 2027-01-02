@@ -510,6 +510,7 @@ export abstract class BaseAgent implements AgentBackend {
       bashFollowsFolder: config.provider === 'pi',
     });
     this.promptBuilder.setCustomAgentContextProvider(() => this.getCustomAgentContext());
+    this.promptBuilder.setClockZoneProvider(() => this.config.getClockZone?.());
     this.promptBuilder.setCurrentModeProvider(() => {
       const mode = this.getMode();
       return { slug: mode.slug, name: mode.name, model: this._model, groups: mode.groups };

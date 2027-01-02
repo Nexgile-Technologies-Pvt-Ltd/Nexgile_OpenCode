@@ -10,6 +10,9 @@ type Say = (key: string, values?: Record<string, string>) => string;
 /** The local day of a moment, as `2026-12-30`. */
 const dayIn = (at: Date, timeZone: string): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at);
 
+/** The day after one that `dayIn` names. Not 24 hours later: a day has 23 or 25 of them where the clocks change. */
+const dayAfter = (day: string): string => new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+
 const zoneOf = (timeZone: string): string => {
   try {
     new Intl.DateTimeFormat('en', { timeZone });
@@ -29,7 +32,7 @@ export function budgetGoesOn(end: Pick<BudgetEndNotice, 'resetsAt' | 'timeZone'>
   const timeZone = zoneOf(end.timeZone);
   const time = new Intl.DateTimeFormat(language, { timeZone, hour: 'numeric', minute: '2-digit' }).format(at);
   if (dayIn(at, timeZone) === dayIn(now, timeZone)) return say('chat.budgetEnd.goesOnToday', { time });
-  if (dayIn(at, timeZone) === dayIn(new Date(now.getTime() + 86_400_000), timeZone)) return say('chat.budgetEnd.goesOnTomorrow', { time });
+  if (dayIn(at, timeZone) === dayAfter(dayIn(now, timeZone))) return say('chat.budgetEnd.goesOnTomorrow', { time });
   return say('chat.budgetEnd.goesOnAt', { time, date: new Intl.DateTimeFormat(language, { timeZone, weekday: 'long', day: 'numeric', month: 'long' }).format(at) });
 }
 

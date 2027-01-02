@@ -29,6 +29,13 @@ export function startOfLocalDay(now: number): number {
   return day.getTime()
 }
 
+/** The next local midnight after `now` (ms): also of a day with 23 or 25 hours. */
+export function endOfLocalDay(now: number): number {
+  const day = new Date(now)
+  day.setHours(24, 0, 0, 0)
+  return day.getTime()
+}
+
 /** How many of `threads` were made at or after `since` (ms): resolved and moved ones count too. */
 export function threadsMadeSince(threads: ReadonlyArray<Pick<ThreadRecord, 'createdAt'>>, since: number): number {
   return threads.filter(th => Date.parse(th.createdAt) >= since).length
@@ -36,13 +43,15 @@ export function threadsMadeSince(threads: ReadonlyArray<Pick<ThreadRecord, 'crea
 
 /**
  * Why a new thread may not start, or null: `made` threads were started today and the cap is
- * `cap`. When the cap was lowered below what the day already made, the words name both.
+ * `cap`. When the cap was lowered below what the day already made, the words name both. `zone`: whose midnight it is, where
+ * people of other time zones read it.
  */
-export function dailyCapRefusal(cap: number, made: number): string | null {
+export function dailyCapRefusal(cap: number, made: number, zone?: string | null): string | null {
   if (made < cap) return null
+  const midnight = zone ? `midnight (${zone})` : 'midnight'
   return made > cap
-    ? `The daily cap is reached: ${made} threads were started today, over the cap of ${cap} (Settings → Workstreams → Daily cap). No new thread starts until midnight, or until the cap is raised.`
-    : `The daily cap is reached: ${cap} new ${cap === 1 ? 'thread' : 'threads'} a day (Settings → Workstreams → Daily cap). No new thread starts until midnight, or until the cap is raised.`
+    ? `The daily cap is reached: ${made} threads were started today, over the cap of ${cap} (Settings → Workstreams → Daily cap). No new thread starts until ${midnight}, or until the cap is raised.`
+    : `The daily cap is reached: ${cap} new ${cap === 1 ? 'thread' : 'threads'} a day (Settings → Workstreams → Daily cap). No new thread starts until ${midnight}, or until the cap is raised.`
 }
 
 /**
