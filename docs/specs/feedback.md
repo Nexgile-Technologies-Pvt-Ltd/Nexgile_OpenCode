@@ -128,6 +128,7 @@ role on the project sees nothing of its feedback; its addresses are not found.
 
 **All feedback**, in the menu of [What should happen?](#what-should-happen), lists every item, newest first, with its key
 (`FB-12`), title, source (**Web form**, **API**, **MCP**, **Member**, **Your application** or **Alarm from production**), status, theme and age, 50 at a time.
+A new message, and what somebody else changes, is there without a reload; what you ticked stays ticked.
 
 - **Filters**: status, theme (or **No theme**), source, when it was **Received** (the last 7, 30 or 90 days), and a search
   of the title and text. Typing a key such as `FB-12` finds that item. The filters are part of the address, so a copied link

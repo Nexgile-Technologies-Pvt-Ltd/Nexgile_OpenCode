@@ -22855,6 +22855,7 @@
   "web.apiTokens.numbers.takesOver": "Qualcun altro ha scelto questi numeri. Quando salvi, il token chiede a tuo nome.",
   "web.apiTokens.numbers.takesOverFrom": "{{name}} ha scelto questi numeri. Quando salvi, il token chiede a tuo nome.",
   "web.apiTokens.numbers.title": "Numeri di {{name}}",
+  "web.apiTokens.numbers.tokenGone": "Questo token è scaduto o è stato revocato nel frattempo, quindi non è stato salvato nulla.",
   "web.apiTokens.organisation": "Organizzazione",
   "web.apiTokens.organisation_personalSpace": "Spazio",
   "web.apiTokens.reveal.back": "Torna al token",

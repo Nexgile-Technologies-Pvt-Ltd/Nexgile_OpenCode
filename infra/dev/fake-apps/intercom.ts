@@ -6,13 +6,16 @@
  * Sources: `guide` at the end of this file. Where a document leaves something open, the code says `Not documented` and takes the stricter way.
  */
 import { BadCommand, bearerOf, isRecord, jsonOf, mediaType, onlyFields, partsOf, PEOPLE, personOf, textIn, uuidOf, type Answer, type AppCall, type AppService, type Around, type Input, type Person } from './core.ts'
-import { COMPANIES, cursorOf, customerOf, CUSTOMERS, deskId, deskToken, fromCursor, maybeText, pageOf, plainText } from './desk.ts'
+import { COMPANIES, cursorOf, customerOf, CUSTOMERS, type DeskFile, DeskFiles, deskId, deskToken, fromCursor, maybeText, pageOf, plainText } from './desk.ts'
 import { html } from './oauth.ts'
 
 const VERSION = '2.19'
 const DOCS = 'https://developers.intercom.com/docs/references/rest-api'
 const API = `${DOCS}/api.intercom.io`
 const HOST = 'api.intercom.io'
+/** Where a picture of a text lies, and where a file of a message does. */
+const CDN = 'downloads.intercomcdn.com'
+const STORE = 'acme.intercom-attachments-7.com'
 /** "If a contact has recently been created, there is a possibility that it will not yet be available when searching … This delay can take a few minutes." */
 const CONTACTS_BEHIND_MS = 3 * 60_000
 /** Not documented for conversations and tickets. */
@@ -61,9 +64,9 @@ const ARTICLES = [
 
 interface Contact { id: string; role: 'user' | 'lead'; email: string | null; name: string | null; phone: string | null; external_id: string | null; owner_id: string | null; language_override: string | null; companies: string[]; custom: Map<string, Value>; madeAt: number; changedAt: number }
 interface Company { id: string; company_id: string; name: string; plan: string | null; size: number | null; website: string | null; industry: string | null; monthly_spend: number; custom: Map<string, Value>; madeAt: number; changedAt: number }
-interface Part { id: string; kind: string; by: { type: 'user' | 'admin'; id: string }; html: string | null; at: number }
-interface Talk { id: string; customer: string; subject: string; html: string; state: 'open' | 'closed' | 'snoozed'; title: string | null; admin: string; team: string; tags: string[]; custom: Map<string, Value>; parts: Part[]; madeAt: number; changedAt: number }
-interface Ticket { id: string; number: number; type: TicketType; state: string; isOpen: boolean; title: string; text: string; customers: string[]; company: string | null; admin: string; team: string; custom: Map<string, Value>; parts: Part[]; madeAt: number; changedAt: number }
+interface Part { id: string; kind: string; by: { type: 'user' | 'admin'; id: string }; html: string | null; files?: DeskFile[]; at: number }
+interface Talk { id: string; customer: string; subject: string; html: string; files: DeskFile[]; state: 'open' | 'closed' | 'snoozed'; title: string | null; admin: string; team: string; tags: string[]; custom: Map<string, Value>; parts: Part[]; madeAt: number; changedAt: number }
+interface Ticket { id: string; number: number; type: TicketType; state: string; isOpen: boolean; title: string; text: string; customers: string[]; company: string | null; admin: string; team: string; custom: Map<string, Value>; photos?: DeskFile[]; parts: Part[]; madeAt: number; changedAt: number }
 
 /** An error in the words of the API. */
 class No extends Error {
@@ -89,6 +92,7 @@ const personWith = (id: string) => adminsOf().find(person => adminId(person) ===
 
 export function createIntercom(around: Around): AppService {
   const { now, limits } = around
+  const store = new DeskFiles(around, 3_600)
   let contacts: Contact[]
   let companies: Company[]
   let talks: Talk[]
@@ -103,6 +107,7 @@ export function createIntercom(around: Around): AppService {
   const shownTime = (at: number) => new Date(at * 1000).toISOString()
 
   function reset(): void {
+    store.reset()
     const old = second() - 400 * 86_400
     ended = new Set()
     onlyRead = new Set()
@@ -128,11 +133,12 @@ export function createIntercom(around: Around): AppService {
     return found
   }
   function beginTalk(input: Input, at: number): Talk {
-    onlyFields(input, 'customer', 'subject', 'text', 'tags', 'fields', 'team', 'assignee', 'state')
+    onlyFields(input, 'customer', 'subject', 'text', 'html', 'files', 'tags', 'fields', 'team', 'assignee', 'state')
     if (input.tags !== undefined && (!Array.isArray(input.tags) || input.tags.some(tag => !TAGS.some(({ name }) => name === tag)))) throw new BadCommand(`tags is a list of ${TAGS.map(({ name }) => name).join(', ')}`)
     if (input.state !== undefined && !['open', 'closed'].includes(input.state as string)) throw new BadCommand('state is open or closed')
+    const { html: page, files } = store.taken(input, asHtml)
     const talk: Talk = {
-      id: nextId(), customer: contactIn(input).id, subject: maybeText(input, 'subject') ?? '', html: asHtml(textIn(input, 'text')), state: (input.state as Talk['state'] | undefined) ?? 'open', title: null,
+      id: nextId(), customer: contactIn(input).id, subject: maybeText(input, 'subject') ?? '', html: page, files, state: (input.state as Talk['state'] | undefined) ?? 'open', title: null,
       admin: input.assignee === undefined ? '0' : adminId(personOf(input.assignee)), team: oneOf(TEAMS, input, 'team')?.id ?? '0', tags: ((input.tags as string[] | undefined) ?? []).map(tag => TAGS.find(({ name }) => name === tag)!.id),
       custom: spoken(() => customOf(CONVERSATION_FIELDS, input.fields ?? {}, new Map(), 'Conversation attribute', 'name')), parts: [], madeAt: at, changedAt: at,
     }
@@ -140,13 +146,14 @@ export function createIntercom(around: Around): AppService {
     return talk
   }
   function beginTicket(input: Input, at: number): Ticket {
-    onlyFields(input, 'customer', 'type', 'title', 'text', 'fields', 'state', 'assignee')
+    onlyFields(input, 'customer', 'type', 'title', 'text', 'fields', 'files', 'state', 'assignee')
     const type = oneOf(TYPES, { type: input.type ?? 'Repair' }, 'type')!
     const state = oneOf(STATES, input, 'state') ?? STATES[0]
     const ticket: Ticket = {
       id: nextId(), number: tickets.length + 1, type, state: state.id, isOpen: state.category !== 'resolved', title: textIn(input, 'title'), text: maybeText(input, 'text') ?? '', customers: [contactIn(input).id], company: null,
       admin: input.assignee === undefined ? '0' : adminId(personOf(input.assignee)), team: '0', custom: spoken(() => customOf(type.fields, input.fields ?? {}, new Map(), 'Ticket attribute', 'name')), parts: [], madeAt: at, changedAt: at,
     }
+    if (input.files !== undefined) ticket.photos = store.taken({ text: ticket.title, files: input.files }, asHtml).files
     tickets.push(ticket)
     return ticket
   }
@@ -180,14 +187,16 @@ export function createIntercom(around: Around): AppService {
   const contactsShown = (ids: readonly string[]) => listOf('contact.list', 'contacts', ids.flatMap(id => { const one = contactOf(id); return one ? [{ type: 'contact', id, external_id: one.external_id, email: one.email }] : [] }))
   /** Not documented: only the attributes that have a value stand there. */
   const shownCustom = (custom: Map<string, Value>) => Object.fromEntries([...custom].filter(([, value]) => value !== null))
-  const bodyShown = (body: string | null, isPlain: boolean) => (body === null ? null : isPlain ? readable(body) : body)
-  const partShown = ({ id, kind, by, html: body, at }: Part, type: string, isPlain = false) => ({
-    type, id, part_type: kind, body: bodyShown(body, isPlain), created_at: at, updated_at: at, notified_at: at, assigned_to: null, author: authorOf(by), attachments: [], external_id: null, redacted: false,
+  /** "The same picture has another host in the text than among the files", with the same signature. */
+  const bodyShown = (body: string | null, files: readonly DeskFile[], isPlain: boolean) => (body === null ? null : isPlain ? readable(body) : store.pageWith(body, files, (file) => store.addressOf(file, CDN, 'i/o')))
+  const filesShown = (files: readonly DeskFile[]) => files.map((file) => ({ type: 'upload', name: file.name, url: store.addressOf(file, STORE, 'i/o'), content_type: file.type, filesize: file.bytes.length, width: file.width, height: file.height }))
+  const partShown = ({ id, kind, by, html: body, files = [], at }: Part, type: string, isPlain = false) => ({
+    type, id, part_type: kind, body: bodyShown(body, files, isPlain), created_at: at, updated_at: at, notified_at: at, assigned_to: null, author: authorOf(by), attachments: filesShown(files), external_id: null, redacted: false,
   })
   const talkShown = (talk: Talk, { isPlain = false, parts }: { isPlain?: boolean; parts?: readonly Part[] } = {}) => ({
     type: 'conversation', id: talk.id, title: talk.title, created_at: talk.madeAt, updated_at: talk.changedAt, waiting_since: null, snoozed_until: null, open: talk.state === 'open', state: talk.state, read: false, priority: 'none',
     admin_assignee_id: Number(talk.admin), team_assignee_id: Number(talk.team), company: null,
-    source: { type: 'conversation', id: `s${talk.id}`, delivered_as: 'customer_initiated', subject: isPlain ? talk.subject : escaped(talk.subject), body: bodyShown(talk.html, isPlain), author: authorOf({ type: 'user', id: talk.customer }), attachments: [], url: null, redacted: false },
+    source: { type: 'conversation', id: `s${talk.id}`, delivered_as: 'customer_initiated', subject: isPlain ? talk.subject : escaped(talk.subject), body: bodyShown(talk.html, talk.files, isPlain), author: authorOf({ type: 'user', id: talk.customer }), attachments: filesShown(talk.files), url: null, redacted: false },
     contacts: contactsShown([talk.customer]), tags: listOf('tag.list', 'tags', TAGS.filter(({ id }) => talk.tags.includes(id)).map(tag => ({ type: 'tag', ...tag }))), custom_attributes: shownCustom(talk.custom), ticket: null,
     ...(parts && { conversation_parts: { type: 'conversation_part.list', conversation_parts: parts.map(one => partShown(one, 'conversation_part', isPlain)), total_count: parts.length } }),
   })
@@ -203,7 +212,7 @@ export function createIntercom(around: Around): AppService {
     ticket_states: listOf('list', 'data', STATES.map(stateShown)),
   })
   const ticketShown = (ticket: Ticket) => ({
-    type: 'ticket', id: ticket.id, ticket_id: String(ticket.number), category: ticket.type.category, ticket_attributes: { _default_title_: ticket.title, _default_description_: ticket.text, ...shownCustom(ticket.custom) }, ticket_state: stateShown(stateOf(ticket.state)), ticket_type: typeShown(ticket.type),
+    type: 'ticket', id: ticket.id, ticket_id: String(ticket.number), category: ticket.type.category, ticket_attributes: { _default_title_: ticket.title, _default_description_: ticket.text, ...shownCustom(ticket.custom), ...(ticket.photos && { Photos: filesShown(ticket.photos) }) }, ticket_state: stateShown(stateOf(ticket.state)), ticket_type: typeShown(ticket.type),
     contacts: contactsShown(ticket.customers), admin_assignee_id: Number(ticket.admin), team_assignee_id: Number(ticket.team), created_at: ticket.madeAt, updated_at: ticket.changedAt, open: ticket.isOpen, snoozed_until: null, linked_objects: { type: 'list', data: [], total_count: 0, has_more: false },
     ticket_parts: { type: 'ticket_part.list', ticket_parts: ticket.parts.map(one => partShown(one, 'ticket_part')), total_count: ticket.parts.length }, is_shared: ticket.type.category === 'Customer', ...(ticket.company !== null && { company_id: ticket.company }),
   })
@@ -355,8 +364,8 @@ export function createIntercom(around: Around): AppService {
   }
   /** One second later than before: to somebody who compares two versions they are not the same. */
   const touch = (one: { changedAt: number }) => { one.changedAt = Math.max(second(), one.changedAt + 1) }
-  function say(place: Talk | Ticket, by: Part['by'], kind: string, body: string | null): Part {
-    const part: Part = { id: nextId(), kind, by, html: body, at: second() }
+  function say(place: Talk | Ticket, by: Part['by'], kind: string, body: string | null, files: DeskFile[] = []): Part {
+    const part: Part = { id: nextId(), kind, by, html: body, files, at: second() }
     place.parts.push(part)
     if (kind === 'comment' && by.type === 'admin') sent.push({ to: contactOf('customer' in place ? place.customer : place.customers[0] ?? '')?.email ?? null, in: place.id, text: readable(body!), at: shownTime(part.at) })
     touch(place)
@@ -692,9 +701,10 @@ export function createIntercom(around: Around): AppService {
   return {
     name: 'intercom',
     label: 'Intercom: conversations, notes, tickets and customers',
-    hosts: [HOST],
+    hosts: [HOST, CDN, STORE],
     fixed: [`${HOST}/conversations/search`, `${HOST}/conversations/attributes`, `${HOST}/tickets/search`, `${HOST}/contacts/search`, `${HOST}/companies/search`, `${HOST}/articles/search`],
     handle(call) {
+      if (call.host === CDN || call.host === STORE) return store.give(call)
       try {
         return api(call)
       } catch (error) {
@@ -727,7 +737,7 @@ export function createIntercom(around: Around): AppService {
     guide: {
       follows: [`${DOCS}/errors/error-codes`, `${DOCS}/errors/rate-limiting`, `${API}/conversations`, `${API}/tickets`, `${API}/ticket-types`, `${API}/contacts`, `${API}/companies`, `${API}/data-attributes`, `${API}/articles`, `${API}/macros`],
       read: '2026-12-28',
-      notPlayed: ['the hosts of Europe and Australia', 'OAuth: it is for programs that reach the workspaces of others', 'files, side conversations, ratings, merged and archived contacts, custom objects, calls, news and Fin', 'webhooks: whoever wants news asks for them', 'the other versions of the API'],
+      notPlayed: ['the hosts of Europe and Australia', 'OAuth: it is for programs that reach the workspaces of others', 'side conversations, ratings, merged and archived contacts, custom objects, calls, news and Fin', 'webhooks: whoever wants news asks for them', 'the other versions of the API'],
       refusals: [
         { what: 'A token that is unknown or was taken back', answer: '401 unauthorized', document: `${DOCS}/errors/error-codes` },
         { what: 'A change with a token whose app may only read', answer: '401 token_unauthorized', document: `${API}/contacts/createcontact` },
@@ -742,16 +752,23 @@ export function createIntercom(around: Around): AppService {
       ],
     },
     commands: {
+      ...store.commands,
       write: {
-        takes: '{ "customer": "kim", "text": "It is hot", "subject"?: "My printer", "conversation"?: "<number or subject>", "ticket"?: "<number or title>" }: the customer writes, a new conversation or once more in one',
+        takes: '{ "customer": "kim", "text": "It is hot" or "html": "<p>…<img src=\\"cid:shot\\"></p>", "files"?: [{ "name": "a.png", "base64": "…", "cid"?: "shot" }], "subject"?: "My printer", "conversation"?: "<number or subject>", "ticket"?: "<number or title>" }: the customer writes, a new conversation or once more in one',
         run(input) {
-          onlyFields(input, 'customer', 'text', 'subject', 'conversation', 'ticket')
+          onlyFields(input, 'customer', 'text', 'html', 'files', 'subject', 'conversation', 'ticket')
           const by = { type: 'user', id: contactIn(input).id } as const
           const place = input.conversation !== undefined ? meant(talks, input, 'conversation') : input.ticket !== undefined ? meant(tickets, input, 'ticket') : null
-          if (!place) return { conversation: beginTalk({ customer: input.customer, text: input.text, ...(input.subject !== undefined && { subject: input.subject }) }, second()).id }
+          const { text, html: page, files: given } = input
+          if (!place) return { conversation: beginTalk({ customer: input.customer, text, html: page, files: given, ...(input.subject !== undefined && { subject: input.subject }) }, second()).id }
           if (!('type' in place)) (place as Talk).state = 'open'
-          return { message: say(place, by, 'comment', asHtml(textIn(input, 'text'))).id }
+          const { html: body, files } = store.taken({ text, html: page, files: given }, asHtml)
+          return { message: say(place, by, 'comment', body, files).id }
         },
+      },
+      fill_in: {
+        takes: '{ "customer": "kim", "type"?: "Repair", "title": "The printer burns", "text"?: "…", "fields"?: { "Serial number": "X-17" }, "files"?: [{ "name": "a.png", "base64": "…" }] }: the customer fills in the form of a ticket, with photos',
+        run: (input) => ({ ticket: beginTicket({ fields: { 'Serial number': 'X-19' }, ...input }, second()).id }),
       },
       change: {
         takes: '{ "person": "mia", "conversation"?: "<number or subject>", "ticket"?: "<number or title>", "state"?: "closed" or "Resolved", "answer"?: "…", "note"?: "…" }: a colleague works in Intercom',

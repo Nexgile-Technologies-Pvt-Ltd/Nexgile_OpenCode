@@ -87,7 +87,8 @@ another script, such as Russian, Greek, Hebrew or Arabic, it goes by the key whe
 Some shortcuts are letters, digits and signs without Ctrl, such as `G`, then `H`. They work where nobody writes. When the page takes a
 text away from somebody in the middle of a word (its document was approved, its system switched off, a colleague answered first), what
 they type on does nothing until they pause for a second and a half, or click, or press Escape, Tab or Enter
-(`apps/web/src/stray-letters.ts`). A new shortcut of a letter has to leave a key alone that is `defaultPrevented`.
+(`apps/web/src/stray-letters.ts`). It is the same when they were thinking as it went, or had just begun a new line of a document,
+pasted something or clicked into the text. Nothing else on the page hears these keys, so a new shortcut of a letter needs nothing for it.
 
 ## A computer whose clock is wrong
 

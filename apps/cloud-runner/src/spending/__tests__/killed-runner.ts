@@ -74,7 +74,7 @@ async function ask(agent: string, model: 'm' | 'n'): Promise<number> {
   const output = 100 + Math.floor(Math.random() * 1_000)
   const cost = 5 + output * (model === 'm' ? 10 : 3)
   const id = crypto.randomUUID()
-  await post('model', { id, cost, certain: pass.inputTokens ?? 0 })
+  await post('model', { id, cost, certain: pass.sent?.input ?? 0 })
   if (Math.random() < 0.3) await Bun.sleep(Math.random() * 4)
   pass.done({ ...NO_TOKENS, input: 5, output })
   void post('counted', { id }).catch(() => undefined)

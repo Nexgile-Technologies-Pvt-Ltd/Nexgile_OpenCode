@@ -8,6 +8,7 @@ import type { Approvals, Json, JsonObject, RunScope, SaidToBePromised, SeenThrou
 import { isLetter, isOurs } from '../person-requests/letters.ts'
 import { openRow, readCaseKey, type RuntimeKeys } from '../record/index.ts'
 import { listEventsOfFamily, type Store } from '../store/index.ts'
+import { saidOf } from './heard-first.ts'
 import { type AmountGiven, type Said, type SaidAmounts, numbersIn } from './said-amounts.ts'
 import { saidByPeople } from './taken.ts'
 
@@ -78,7 +79,7 @@ export class PromisedByUs {
     for (const row of events) {
       const { event } = await openRow(store, { areaId, caseId: row.caseId, runId: row.runId }, row, key)
       // the same request comes again after a restart, and hears the same again
-      if (event.type === 'action.refused' && event.problem.code === ONLY_PROMISED && !(row.runId === runId && event.requestKey === requestKey)) return true
+      if (event.type === 'action.refused' && saidOf(event.problem, ONLY_PROMISED).length > 0 && !(row.runId === runId && event.requestKey === requestKey)) return true
     }
     return false
   }

@@ -2,6 +2,7 @@
  * What an action is about, when an agent has read the letters of several people in one answer: the one that says that somebody was hurt holds up what is done
  * for whoever wrote it, and not what is done for the others. Pure.
  */
+import { startOf } from '@nexgile/agent-spec/cut'
 import type { Json } from '../contracts/index.ts'
 import type { Letter } from '../person-requests/letters.ts'
 
@@ -31,7 +32,7 @@ export function namedByInput(input: Json): string[] {
     if (names.size >= MOST || depth === 0 || one === null || typeof one === 'boolean') return
     if (typeof one === 'number') names.add(String(one))
     else if (typeof one === 'string') {
-      const text = one.trim().slice(0, 50_000)
+      const text = startOf(one.trim(), 50_000)
       if (text !== '' && text.length <= 200 && !/\s/u.test(text)) names.add(text.toLowerCase())
       for (const [address] of text.matchAll(MAIL)) names.add(address.toLowerCase())
       for (const number of numbersIn(text)) names.add(number)

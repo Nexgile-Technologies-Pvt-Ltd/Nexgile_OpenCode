@@ -33,6 +33,7 @@ import * as search from './salesforce/search.ts'
 import * as work from './salesforce/work.ts'
 import { htmlIn, isOurs, pageOf } from './texts/letter.ts'
 import { saidApart, saidIn, wholeGiven } from './texts/mail.ts'
+import { pictureByNumber } from './texts/mail-pictures.ts'
 
 // ── A case and its customer ────────────────────────────────────────────────────────────────
 
@@ -71,7 +72,7 @@ async function commentsOf(parts: PrepareParts, id: string, more: readonly string
 }
 /** What we look through for an answer of our own, or of a colleague, needs no more than its text. */
 const hasNoText = ({ TextBody: text }: JsonObject): boolean => !isText(text)
-const textOf = ({ TextBody: plain, HtmlBody: page }: JsonObject): string => wholeGiven({ plain, page })
+const textOf = ({ TextBody: plain, HtmlBody: page }: JsonObject): string => wholeGiven({ plain, page, pictureOf: pictureByNumber() })
 
 const readMessages: AppFunction = async (parts) => {
   const id = idOf(parts.input.case, 'case')
@@ -87,7 +88,7 @@ const readMessages: AppFunction = async (parts) => {
   if (mails.length + comments.length === 0) await parts.ask({ method: 'GET', path: '/sobjects/Case/{id}', query: { fields: 'Id' } }, { id })
   if (mails.length === MOST_MESSAGES || comments.length === MOST_MESSAGES) parts.note(`This case has very many messages: only the newest ${MOST_MESSAGES} mails and comments are here.`)
   const messages = [
-    ...mails.map((one) => ({ message: one.Id!, kind: 'mail', subject: one.Subject ?? null, text: textOf(one), given: { plain: one.TextBody, page: one.HtmlBody, subject: one.Subject }, from: one.FromName ?? null, mail: one.FromAddress ?? null, to: one.ToAddress ?? null, isFromCustomer: one.Incoming === true, isPublic: true, hasFiles: one.HasAttachment === true, at: one.CreatedDate! })),
+    ...mails.map((one) => ({ message: one.Id!, kind: 'mail', subject: one.Subject ?? null, text: textOf(one), given: { plain: one.TextBody, page: one.HtmlBody, subject: one.Subject, pictureOf: pictureByNumber() }, from: one.FromName ?? null, mail: one.FromAddress ?? null, to: one.ToAddress ?? null, isFromCustomer: one.Incoming === true, isPublic: true, hasFiles: one.HasAttachment === true, at: one.CreatedDate! })),
     ...comments.map((one) => ({ message: one.Id!, kind: 'comment', subject: null, text: one.CommentBody ?? '', given: { plain: one.CommentBody }, from: (one.CreatedBy as JsonObject | null)?.Name ?? null, mail: null, to: null, isFromCustomer: false, isPublic: one.IsPublished === true, hasFiles: false, at: one.CreatedDate! })),
   ]
   return { messages: saidApart(messages.sort((a, b) => String(a.at).localeCompare(String(b.at)))) }
@@ -98,7 +99,7 @@ const cameSince = (parts: Pick<FunctionParts, 'run'>): string => `SELECT Id, Par
 const mailsCame: AppFunction = async (parts) => {
   const all = await rowsOf(parts, `${cameSince(parts)} AND CreatedDate < ${moment(parts.run.until!, 'until')} ORDER BY CreatedDate ASC LIMIT ${parts.limit + 1}`)
   if (all.length > parts.limit) return { mails: all.map((one) => ({ ...one, older: [], passesOn: false })) }
-  return { mails: (await withPages(parts, all, undefined, all.length)).map((one) => ({ ...one, ...saidIn({ plain: one.TextBody, page: one.HtmlBody, subject: one.Subject }) })) }
+  return { mails: (await withPages(parts, all, undefined, all.length)).map((one) => ({ ...one, ...saidIn({ plain: one.TextBody, page: one.HtmlBody, subject: one.Subject, pictureOf: pictureByNumber() }) })) }
 }
 
 /** An answer goes to the customer of the case, and to nobody else: neither an input nor a model names an address. */

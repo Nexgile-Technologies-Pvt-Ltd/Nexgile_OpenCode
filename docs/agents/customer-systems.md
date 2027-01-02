@@ -65,6 +65,29 @@ Right before an answer goes to a customer, the Runtime asks the system who of th
 
 All of it is read with the rights that the action has already. It was tried with [made-up copies](made-up-apps.md) only, and the steps to try it with real accounts stand on the list in [#2113](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2113).
 
+## The pictures and files of a ticket
+
+"This comes up when I pay", and below it a screenshot. An agent that does not know of it asks the customer for what stands in front of every colleague. So the text says where somebody has put a picture, and by which name: `[image: image.png]`.
+
+- **The messages of a ticket** say it in all these systems.
+- **The ticket itself, and what starts a run,** say it in Zendesk and Freshdesk, and in the conversations of Intercom. So do the starts with a new mail of Salesforce and Dynamics 365. HubSpot gives the text of a ticket without a word about its pictures: there, read the conversation of a ticket before you answer it.
+
+**One action brings them.** "Read the files of a ticket" (`read-files`) of Zendesk, Freshdesk, Intercom and HubSpot gives the files and the pictures of all messages, the newest message first. Intercom has a second one for its tickets, `read-ticket-files`, which also brings what the customer has put into the form.
+
+| Field | What it holds |
+| --- | --- |
+| `name` | Its name. The text of its message says `[image: name]` where a picture stands. Freshdesk tells nobody the name of a pasted picture, so there it is a `picture` |
+| `message` | The number of its message. `first` is the one with which the ticket began, where the system gives that one no number |
+| `isInText` | Whether it is a picture that stands in the text, or a file beside it |
+| `type`, `size`, `at` | Its kind, its size in bytes, and the time of its message. HubSpot knows the kind and the size only of a file that came along |
+| `file` | The file itself. An agent reads it [like every other file](files.md), and the words in a picture [are recognised](files.md#scans-and-photos) |
+
+- **At most 20 come at once,** and 100 MB together. A sentence says how many more there are. `message` takes one message, `onlyFiles` the files with these names, and `withFiles: false` only says what is there.
+- **The logo below a mail stays away,** [as in a mailbox](old-mails.md#a-picture-that-somebody-has-pasted). It comes when `onlyFiles` names it. A picture on a foreign server is not loaded, because its owner would see that somebody has opened the mail.
+- **One that does not come is still named, with the reason:** somebody has deleted it, it is larger than the area allows, Zendesk has found malware in it, or HubSpot keeps it as a sensitive file.
+- **The place where the files lie hears nothing of your sign-in.** The address of a file holds the right to it and ends after a while, so it stands in no answer and in no record.
+- **Salesforce and Dynamics 365** say with "List the files" which ones there are, also those of mails, and "Read a file" brings one. In the text of a mail, a picture has the name that the mail program gave it, or is a `picture`.
+
 ## Zendesk
 
 ```yaml
@@ -94,6 +117,7 @@ desk:
 - **A macro** is not run by Zendesk itself: it says how the ticket would look, and the update writes that. "Use a macro for internal work" refuses a macro that writes to the customer, also when somebody has changed it since the package was tested. A macro that does something which nobody here knows, such as adding a follower, is refused whole.
 - **Starts** ask the export of changed tickets, which only an administrator of Zendesk may read, ten times a minute at most. What has changed in the last minute comes with the next look. For events at once, make a webhook in the Admin Center with the events of tickets, write down the address that the Console shows, and give its signing secret to the connection.
 - A deleted ticket can be brought back for 30 days, by an administrator on the page "Deleted tickets".
+- **Files.** When your Zendesk asks for a sign-in to open an attachment, the account of the connection needs to see the ticket. "Read the files of a ticket" looks at the last 1,000 messages.
 
 ## HubSpot
 
@@ -123,7 +147,7 @@ Nobody has to look at this property, and nobody has to fill it in. Take it off t
 | `{ area: { client_id } }` | The client secret of an app with OAuth | The app, after one administrator has agreed |
 | `{ person: { client_id } }` | The client secret of an app with OAuth | Each person, with the rights that they have in HubSpot, when the app has `isUserLevel: true` in the `config` of its `app-hsmeta.json`. **Without this line everybody who agrees can see and change what the app may in the whole account.** An app that is there already cannot be changed to it: make a new one |
 
-**Its rights** are the scopes `crm.objects.<contacts, companies, deals, tickets>.read` and `.write`, `crm.objects.owners.read` for the list of colleagues, and `conversations.read` and `conversations.write` for the conversation of a ticket. Notes need the scopes of contacts too. Choose those that the chosen actions need: the page of the connection lists them. Some scopes exist only in a larger plan, such as the one for the kinds of records that a company makes itself (Enterprise). An app with OAuth asks for these beside the others, so an account without the plan can connect too, and the page says which right is missing where. In `app-hsmeta.json` they belong under `optionalScopes`, and all others under `requiredScopes`.
+**Its rights** are the scopes `crm.objects.<contacts, companies, deals, tickets>.read` and `.write`, `crm.objects.owners.read` for the list of colleagues, `conversations.read` and `conversations.write` for the conversation of a ticket, and `files.ui_hidden.read` for its files. HubSpot keeps every file of a conversation as a hidden one, and without this right it says that there is none. Notes need the scopes of contacts too. Choose those that the chosen actions need: the page of the connection lists them. Some scopes exist only in a larger plan, such as the one for the kinds of records that a company makes itself (Enterprise). An app with OAuth asks for these beside the others, so an account without the plan can connect too, and the page says which right is missing where. In `app-hsmeta.json` they belong under `optionalScopes`, and all others under `requiredScopes`.
 
 **What it can do**
 

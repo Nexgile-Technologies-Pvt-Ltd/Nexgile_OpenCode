@@ -3,8 +3,8 @@
  * this one, that a colleague has answered the customer already, that nothing proves who has sent the email behind it, which day or number of it can be read in
  * two ways in the text that it comes from, which time goes by another clock there, which record of it is one of several that fit, that it waits for the morning
  * because it would wake somebody now, what
- * somebody writes that we have promised, what in its text nobody has finished or belongs to somebody else, which address of it the agent has read nowhere, and
- * what of it is far above the
+ * somebody writes that we have promised, what in its text nobody has finished, belongs to somebody else or is in another language, which address of it the agent has
+ * read nowhere, and what of it is far above the
  * ones before it that got their yes.
  */
 import { decimalIn, moneyIn, nameOf, wayOf } from '@nexgile/agent-spec/values'

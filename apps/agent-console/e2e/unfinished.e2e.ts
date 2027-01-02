@@ -178,3 +178,40 @@ test('whoever is asked reads whose account stands in the letter, beside the gap 
   const said = await page.request.get(`${bench.address}/api/v1/areas/${AREA}/approvals/${both.id}`)
   expect(await said.json()).toMatchObject({ state: 'refused', unfinished: [{ kind: 'of_another', read: 'Ben Weber (K-1002)' }, { kind: 'of_another', read: null }, { kind: 'gap' }], decisions: [{ answer: 'no', wanted: { text: right, invoiceId: 'INV-3' } }] })
 })
+
+test('whoever is asked reads that the letter is in German and the customer writes in Polish, and says no with the language', async ({ context, bench }) => {
+  const role = `writers-${crypto.randomUUID().slice(0, 8)}`
+  const text = 'Guten Tag Anna Nowak,\n\nIhre Lampe ist seit Montag unterwegs und kommt morgen bei Ihnen an. Bitte nennen Sie uns den номер, wenn sie nicht kommt.\n\nFreundliche Grüße\nIhr Lampenladen'
+  const unfinished = [{ kind: 'language', path: '/text', written: 'Guten Tag Anna Nowak, Ihre Lampe ist seit Montag unterwegs und kommt morgen bei Ihnen an.', language: 'de', theirs: ['pl'] }, { kind: 'letters', path: '/text', written: 'номер', language: 'ru' }]
+  const asked = await bench.tell('ask', { role, caseKey: 'L-8', title: 'Write to the customer L-8', input: { text, invoiceId: 'INV-3' }, amount: null, limits: [], agent: 'writer', askedBy: 'language-check', because: null, unfinished })
+  await bench.signInAs(context, 'Mia Meyer', { [AREA]: ['approver', role] })
+  const page = await context.newPage()
+  const main = page.getByRole('main')
+  await page.goto(`${bench.address}/areas/${AREA}/inbox/${asked.id}`)
+  const title = main.getByText('The text is in another language', { exact: true })
+  await expect(title).toBeVisible()
+  await expect(main.getByText('text is in German: “Guten Tag Anna Nowak, Ihre Lampe ist seit Montag unterwegs und kommt morgen bei Ihnen an.” It belongs in Polish.')).toBeVisible()
+  await expect(main.getByText('text: “номер” is in the letters of Russian, and the agent has read that nowhere.')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Why you are asked' })).toContainText('in another language than the one of whoever gets it')
+  const no = main.getByRole('button', { name: 'No, with a reason' })
+  expect((await title.boundingBox())!.y).toBeLessThan((await no.boundingBox())!.y)
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectAccessible(page)
+  }
+  await page.setViewportSize(PHONE)
+  await fits(page)
+  await page.getByLabel('Language').selectOption('de')
+  await expect(main.getByText('Der Text ist in einer anderen Sprache', { exact: true })).toBeVisible()
+  await expect(main.getByText('Er müsste auf Polnisch sein.')).toBeVisible()
+  await fits(page)
+  await page.getByLabel('Sprache').selectOption('en')
+
+  await no.click()
+  await page.getByLabel('Why not?').fill('Write it in English, she reads that.')
+  await fits(page)
+  await page.getByRole('button', { name: 'Say no' }).click()
+  await expect(main.getByText('You said no to')).toBeVisible()
+  const said = await page.request.get(`${bench.address}/api/v1/areas/${AREA}/approvals/${asked.id}`)
+  expect(await said.json()).toMatchObject({ state: 'refused', askedBy: 'language-check', unfinished: [{ kind: 'language', language: 'de', theirs: ['pl'] }, { kind: 'letters', language: 'ru' }], decisions: [{ answer: 'no', reason: 'Write it in English, she reads that.' }] })
+})

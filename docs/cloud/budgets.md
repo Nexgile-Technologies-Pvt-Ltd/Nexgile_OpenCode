@@ -179,6 +179,10 @@ it from a purse, passes the request on, measures the answer as it comes, and giv
 - **What counts in the end is the report** that the agent's engine writes about its use, as before. Where a report never
   comes (the runner was killed, or the engine reported much less than was measured), the measure counts, once: the book of
   open requests is on the workspace's disk and is worked off at the next start.
+- **An answer that a person stops**, or that breaks off, has no count of most providers. It counts for the words that had
+  come (a quarter of a token for each letter of the Latin alphabet), and for what was sent: as many tokens as the same model
+  made of such a request before, and what the chat had sent in the five minutes before as read from the cache
+  (`apps/cloud-runner/src/spending/measure.ts`, `sent.ts`). What a model thought and did not show is not known then.
 - **Dictation** counts for the person who speaks, by the length of the recording. At their end, a speech model that costs
   nothing or the one on the runner itself takes over; a dictation is never lost. **Web searches of a provider** are
   counted with the request they belong to. Requests whose answers come later (batches of a provider) are refused while money

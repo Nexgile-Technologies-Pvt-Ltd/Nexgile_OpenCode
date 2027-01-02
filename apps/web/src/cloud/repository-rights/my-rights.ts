@@ -6,18 +6,20 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { ClosedPlace, type MyRepositoryRights, type PlatformClient, type RepositoryRightsProblem } from '@nexgile/platform-client'
 import type { GuideId } from '../../guides/guides'
-import { detailsOf, reasonOf } from '../../shell/errors'
+import { busyWords, detailsOf, lastWords, reasonOf } from '../../shell/errors'
 import { useSetFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 
 /** So long an answer counts for the next page that asks. The platform asks the Git hosts again by itself. */
 export const FRESH_MS = 60_000
 
-/** Null: not read yet. `failed`: the platform did not answer, so nothing is known. */
-export type Reading = { rights: MyRepositoryRights; failed?: false } | { rights: null; failed: boolean } | null
+type Words = ReturnType<typeof lastWords>
 
-/** What somebody who pressed Look again reads when nothing opened: `still`, or that nobody answered. */
-export const outcomeOf = (reading: Reading, still: string): string => (reading?.failed ? 'cloud.common.offline' : still)
+/** Null: not read yet. `failed`: the platform did not say it, so nothing is known, and `why` after Look again. */
+export type Reading = { rights: MyRepositoryRights; failed?: false } | { rights: null; failed: boolean; why?: Words } | null
+
+/** What somebody who pressed Look again reads when nothing opened: `still`, or why nobody looked. */
+export const outcomeOf = (reading: Reading, still: string): Words => (reading?.failed ? reading.why ?? { key: 'cloud.common.offline' } : { key: still })
 
 type Client = Pick<PlatformClient, 'call'>
 
@@ -26,8 +28,8 @@ export class MyRights {
   private readAt = 0
   private running: Promise<Reading> | null = null
   private next: Promise<Reading> | null = null
-  /** The last question got no answer. What was known before it may still be shown. */
-  private isUnanswered = false
+  /** Why the last question got no answer. What was known before it may still be shown. */
+  private unanswered: Words | null = null
   private readonly listeners = new Set<() => void>()
 
   constructor(private readonly client: Client, private readonly orgId: string, private readonly now: () => number = Date.now) {}
@@ -59,19 +61,19 @@ export class MyRights {
   async look(): Promise<Reading> {
     await this.running
     const reading = await this.ask('repositoryRights.look')
-    return this.isUnanswered ? { rights: null, failed: true } : reading
+    return this.unanswered ? { rights: null, failed: true, why: this.unanswered } : reading
   }
 
   private ask(route: 'repositoryRights.mine' | 'repositoryRights.look'): Promise<Reading> {
     this.running = this.client.call(route, { params: { orgId: this.orgId } }).then(
       (rights): Reading => {
         this.readAt = this.now()
-        this.isUnanswered = false
+        this.unanswered = null
         return { rights }
       },
       // what was known stays: this page says more to a person, and closes nothing
-      (): Reading => {
-        this.isUnanswered = true
+      (error: unknown): Reading => {
+        this.unanswered = busyWords(error) ?? lastWords(error)
         return this.reading?.rights ? this.reading : { rights: null, failed: true }
       },
     ).then((reading) => {

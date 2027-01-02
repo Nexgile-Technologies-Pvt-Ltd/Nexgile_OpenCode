@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { DuckDBConnection } from '@duckdb/node-api'
 import { type FakeApps, startFakeApps } from '../../../../../../infra/dev/fake-apps.ts'
 import { type FakeBusiness, startFakeBusiness } from '../../../../../../infra/dev/fake-business.ts'
+import type { FakeDoor } from '../../../../../../infra/dev/fake-door.ts'
 import { shownRows, whole } from '../../../../../../packages/agent-runtime/src/connectors/sql/apps/__tests__/compare.ts'
 import { type AppConnection, behindDoors, CONNECTIONS } from '../../../../../../packages/agent-runtime/src/connectors/sql/apps/__tests__/connections.ts'
 import { asked, fill } from '../../../../../../packages/agent-runtime/src/connectors/sql/apps/__tests__/duck.ts'
@@ -30,6 +31,7 @@ interface AppWorld {
   crm: DataConnection
   /** The rows of both, in one place. */
   all: DuckDBConnection
+  doors: readonly FakeDoor[]
   /** What came to the doors of the system. */
   seen(): string[]
   stop(): Promise<void>
@@ -68,7 +70,7 @@ beforeAll(async () => {
     if ((await x.get(id)).state === 'confirm') { await x.change(id, { confirmsReading: true }); await x.work() }
     const [{ schema }] = (await x.call(x.P.admin, 'GET', `${x.at(id)}/tables?limit=100`, undefined, 200)).items
     const crm = await x.change(id, { seen: { schemas: [schema], tables: [] }, hidden: [{ schema: null, table: null, column: inWordsOf('Revenue', made.names), shown: 'nothing' }] })
-    worlds[system] = { made, crm, all, seen: () => doors.flatMap(({ seen }) => seen), stop }
+    worlds[system] = { made, crm, all, doors, seen: () => doors.flatMap(({ seen }) => seen), stop }
   }
   await erpShop.admin.query('analyze')
   erp = await x.connected(erpShop.body({ name: 'ERP' }))
@@ -138,6 +140,19 @@ describe.each(DATA_APPS.map((system) => [system] as const))('%s and the ERP', (s
     expect(answer!.notes.filter((note) => note.endsWith('such as "Berlin" and "BERLIN", and each of them is in one line with the others here.'))).toHaveLength(isByRegion && !made.ignoresCase ? 1 : 0)
   }, 60_000)
 
+  test.each([1, 2, 3, 4, 5, 6, 7])('the first %d regions are those of the whole list: what is written in two ways counts together, and nothing of the others is in a line without a name', async (most) => {
+    const { all } = worlds[system]
+    for (const [asks, same] of [
+      [`select c.region, sum(i.amount) as turnover from "invoice-${system}" i join "customer-${system}" c on c.customer_no = i.customer_no group by c.region order by turnover desc limit ${most}`, 'select min(c.Region__c), sum(i.amount) as n from Invoice i join Account c on c.Id = i.customer group by lower(c.Region__c)'],
+      [`select a.region, count(*) as customers from "account-${system}" a group by a.region order by customers desc, a.region limit ${most}`, 'select min(Region__c), count(*) as n from Account group by lower(Region__c)'],
+    ] as const) {
+      const { question, answer } = await ask(asks)
+      expect([question.state, question.message]).toEqual(['ok', null])
+      const lines = (await asked(all, `${same} order by n desc, lower(min(${same.includes('c.Region__c') ? 'c.' : ''}Region__c)) nulls last limit ${most}`)).rows
+      expect([asks, shownRows(answer!.rows, true, true)]).toEqual([asks, shownRows(lines, true, true)])
+    }
+  }, 60_000)
+
   test('the calls stand in the record, at most 20 for each question to the system, and no key and no row', async () => {
     const { question, answer } = await ask(QUESTIONS[0]![1](system))
     const sent = (await x.w.t.admin`select connection_name as name, state, calls, statement from data_questions where across_id = ${question.id} order by asked_at`) as unknown as Array<{ name: string; state: string; calls: number | null; statement: string }>
@@ -181,6 +196,29 @@ describe.each(DATA_APPS.map((system) => [system] as const))('%s and the ERP', (s
     }
   })
 })
+
+test('all values of the column come too late: each way of writing keeps its own line, the answer says so, and nothing is in a line without a name', async () => {
+  const { doors, seen } = worlds.sap
+  const asks = 'select a.region, count(*) as customers from "account-sap" a group by a.region order by a.region limit 4'
+  // the first question reads what the tables look like, too
+  await ask(asks)
+  let from = seen().length
+  const soon = await ask(asks)
+  // the list, all values of its column, and the list once more
+  const ofList = (seen().length - from - 1) / 2
+  from = seen().length
+  const watch = setInterval(() => { for (const door of doors) door.waitMs = seen().length - from === ofList ? 6_000 : 0 }, 1)
+  try {
+    const { answer } = await ask(asks)
+    expect(soon.answer!.rows.map(([region]) => region)).toEqual(['100%', 'Berlin', 'Bern', 'C:\\Ulm\\'])
+    expect(answer!.rows.map(([region]) => region)).toEqual(['100%', 'BERLIN', 'Berlin', 'Bern'])
+    expect(Number(answer!.rows[1]![1]) + Number(answer!.rows[2]![1])).toBe(Number(soon.answer!.rows[1]![1]))
+    expect(answer!.notes.filter((note) => note.endsWith('such as "Berlin" and "BERLIN", and each of them has a line of its own here.'))).toHaveLength(1)
+  } finally {
+    clearInterval(watch)
+    for (const door of doors) door.waitMs = 0
+  }
+}, 60_000)
 
 test('the system gives no answer: there is no number, and the sentence names it', async () => {
   const { salesforce } = worlds

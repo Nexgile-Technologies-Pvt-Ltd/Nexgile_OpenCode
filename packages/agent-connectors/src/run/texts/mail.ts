@@ -168,10 +168,10 @@ export function withoutSeen(mails: ReadonlyArray<JsonObject & InParts>): JsonObj
   })
 }
 
-/** A mail as a system for customers gives it: one of the two, or both. */
-export interface Given { plain?: Json | undefined; page?: Json | undefined; subject?: Json | undefined }
+/** A mail as a system for customers gives it: one of the two, or both. `pictureOf`: as in `Written`. */
+export interface Given { plain?: Json | undefined; page?: Json | undefined; subject?: Json | undefined; pictureOf?: Written['pictureOf'] }
 const has = (one: Json | undefined): one is string => typeof one === 'string' && one !== ''
-const writtenAs = ({ plain, page }: Given): Written => ({ plain: has(plain) ? plain.replace(/\r\n?/g, '\n').trim() : '', pages: has(page) ? [page] : [] })
+const writtenAs = ({ plain, page, pictureOf }: Given): Written => ({ plain: has(plain) ? plain.replace(/\r\n?/g, '\n').trim() : '', pages: has(page) ? [page] : [], ...(pictureOf && { pictureOf }) })
 /** All of it in one text, as people see it. */
 export const wholeGiven = (given: Given): string => wholeText(writtenAs(given)).text
 function partsGiven(given: Given): InParts {
@@ -184,7 +184,7 @@ const named = ({ text: said, older, passesOn }: InParts): Said => ({ said, older
 /** The fields that a mail has beside all of it in one text. */
 export const saidIn = (given: Given): Said => named(partsGiven(given))
 /** The same for the messages of one case or ticket, the oldest first. */
-export function saidApart(messages: ReadonlyArray<JsonObject & { given: Given }>): JsonObject[] {
+export function saidApart(messages: ReadonlyArray<Readonly<Record<string, Json | Given | undefined>> & { given: Given }>): JsonObject[] {
   const parts = withoutSeen(messages.map(({ given }) => partsGiven(given) as unknown as JsonObject & InParts)) as unknown as InParts[]
-  return messages.map(({ given: _, ...one }, index) => ({ ...one, ...named(parts[index]!) }))
+  return messages.map(({ given: _, ...one }, index) => ({ ...(one as JsonObject), ...named(parts[index]!) }))
 }

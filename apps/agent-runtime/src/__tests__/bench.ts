@@ -414,7 +414,7 @@ for (const id of CLOCK_CALL_AREAS) BUDGET_AREAS[id] = { parts: [...SCHEDULE_PART
 BUDGET_AREAS.pigeonry!.settings = '    twoPeople: [schedules]\n'
 BUDGET_AREAS.ticker!.settings = `    schedules: ${JSON.stringify(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`call__${String(i + 1).padStart(8, 'a')}`, { title: `Counter number ${i + 1}`, at: [`${i % 60} 3 1 1 *`], timeZone: 'Asia/Tokyo', call: { connection: 'stock', method: 'GET', path: `/stock/${i + 1}` } }])))}\n`
 // and those whose workflows send text messages over the same service (#2215, docs/agents/night-rest.md): where an administrator says from when until when, and where one waits for the morning
-const COURIER_AREAS = ['bellringer', 'sandman']
+const COURIER_AREAS = ['bellringer', 'sandman', 'nightwatch']
 for (const id of COURIER_AREAS) BUDGET_AREAS[id] = { parts: ['flows', 'settings', 'connections', 'runs'] }
 const stock = openStock()
 /** Each area has a path of its own there. In `intercom` a person connects it, so that it can go away. */

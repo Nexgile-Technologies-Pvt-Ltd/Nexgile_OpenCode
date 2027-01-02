@@ -2,7 +2,8 @@
  * Graceful stop (RUN-01 step 8). On SIGTERM or SIGINT: mark the runner not ready (new upgrades are
  * refused), run the steps in order (the engine's `stop()`, which pushes `server:shuttingDown`, then
  * ends and flushes the sessions; the health listener last) and exit 0. When `NEXGILE_RUNNER_SHUTDOWN_MS`
- * passes first, log the step that hung and exit 1. A second signal exits at once with 130.
+ * passes first, log the step that hung and exit 1. A second signal exits at once with 130. A runner that stops by itself
+ * may name another code than 0, which tells the platform why.
  */
 import { logEvent } from './log.ts'
 
@@ -22,8 +23,8 @@ export interface ShutdownOptions {
 }
 
 export interface ShutdownController {
-  /** Starts the stop (what a signal does); a second call exits with 130. */
-  trigger(signal: string): Promise<void>
+  /** Starts the stop (what a signal does) and exits with `exitCode` (0 when not given); a second call exits with 130. */
+  trigger(signal: string, exitCode?: number): Promise<void>
   readonly stopping: boolean
 }
 
@@ -37,7 +38,7 @@ export function createShutdown(opts: ShutdownOptions): ShutdownController {
     exit(code)
   }
 
-  const trigger = async (signal: string): Promise<void> => {
+  const trigger = async (signal: string, exitCode = 0): Promise<void> => {
     if (stopping) {
       logEvent('runner.shutdown_step', { step: 'second_signal', signal, exitCode: 130 }, 'warn')
       finish(130)
@@ -65,8 +66,8 @@ export function createShutdown(opts: ShutdownOptions): ShutdownController {
         if (exited) return
       }
       clearTimeout(watchdog)
-      logEvent('runner.shutdown_step', { step: 'done', result: 'ok', ms: Math.round(performance.now() - started), exitCode: 0 })
-      finish(0)
+      logEvent('runner.shutdown_step', { step: 'done', result: 'ok', ms: Math.round(performance.now() - started), exitCode })
+      finish(exitCode)
     } finally {
       clearTimeout(watchdog)
     }

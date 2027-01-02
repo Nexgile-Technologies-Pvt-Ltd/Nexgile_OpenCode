@@ -131,7 +131,7 @@ test('an editor makes a token for Turnover: a program gets what the database cou
   })
 })
 
-test('whoever looks after the tokens of the organisation makes one, and takes over the numbers of a colleague', async ({ page, org, browser }) => {
+test('whoever looks after the tokens of the organisation makes one, and takes over the numbers of a colleague', async ({ page, org, browser, consoleGuard }) => {
   let token = ''
   await asPerson(browser, org, SECOND, async (theirs) => {
     await theirs.goto(`/o/${org.slug}/settings/api-tokens`)
@@ -154,6 +154,22 @@ test('whoever looks after the tokens of the organisation makes one, and takes ov
   await page.locator('[data-org-token-numbers]').click()
   await expect(box(page, 'turnover')).toBeChecked()
   await expect(page.locator('[data-token-numbers-by]')).toHaveCount(0)
+
+  // a colleague revokes the token while the dialog is open: nothing is saved, the dialog says why, and behind it the token is gone
+  consoleGuard.allow(/status of 404/)
+  await asPerson(browser, org, SECOND, async (theirs) => {
+    const client = platformClient(theirs.request)
+    const { items } = await client.call('orgs.apiTokens.list', { params: { orgId: org.id }, query: { limit: 10, kind: 'service' } })
+    expect(items).toHaveLength(1)
+    await client.call('orgs.apiTokens.revoke', { params: { orgId: org.id, tokenId: items[0]!.id } })
+  })
+  await box(page, 'orders').check()
+  await dialog(page, 'token-numbers').locator('[data-token-numbers-save]').click()
+  await expect(dialog(page, 'token-numbers').getByRole('alert')).toHaveText(words('numbers.tokenGone'))
+  await expect(dialog(page, 'token-numbers').locator('[data-token-numbers-save]')).toBeDisabled()
+  await dialog(page, 'token-numbers').getByRole('button', { name: en('common.close'), exact: true }).last().click()
+  await expect(dialog(page, 'token-numbers')).toHaveCount(0)
+  await expect(page.locator('[data-org-token-numbers]')).toHaveCount(0)
 })
 
 test('on a phone and with the keyboard; the list that does not come can be read again; and without the switch nothing of it is there', async ({ page, org, consoleGuard }) => {

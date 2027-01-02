@@ -153,3 +153,73 @@ describe('a workspace in which many small things begin and end (LST-4)', () => {
     }
   })
 })
+
+describe('a runner that the platform refuses for good (LST-7)', () => {
+  /** A platform that answers as the list says, its last entry again and again. */
+  function answering(...answers: Array<'ok' | 'away' | 'busy' | { status: number; code: string }>) {
+    let at = 0
+    const api: PlatformApi = {
+      baseUrl: 'http://platform.test',
+      async call<T>(request: PlatformRequest<T>): Promise<T> {
+        const next = answers[Math.min(at++, answers.length - 1)]!
+        if (next === 'ok') return ANSWER as T
+        if (next === 'away') throw new PlatformApiError(request.route, null, 'network', 'away')
+        if (next === 'busy') throw new PlatformApiError(request.route, 429, 'rate_limited', 'too many')
+        throw new PlatformApiError(request.route, next.status, next.code, next.code)
+      },
+    }
+    return api
+  }
+  const refused = (code: string) => ({ status: 401, code })
+
+  async function endsAfter(api: PlatformApi, beats: number, refusedForGoodMs = 0) {
+    const ended: Array<{ beat: number; reason: string }> = []
+    let n = 0
+    const beat = start(api, { refusedForGoodMs, onRefused: reason => ended.push({ beat: n, reason }), retryBaseMs: 60_000 })
+    try {
+      for (n = 1; n <= beats; n++) await beat.beat()
+    } finally {
+      beat.stop()
+    }
+    return ended
+  }
+
+  it.each(['token_invalid', 'token_expired', 'token_revoked', 'instance_stopped'])('ends once after five refusals in a row: %s', async code => {
+    expect(await endsAfter(answering(refused(code)), 9)).toEqual([{ beat: 5, reason: code }])
+  })
+
+  it('waits for the time as well, not only for the number', async () => {
+    expect(await endsAfter(answering(refused('token_invalid')), 20, 60_000)).toEqual([])
+    const ended: string[] = []
+    const beat = start(answering(refused('token_invalid')), { refusedForGoodMs: 60, onRefused: reason => ended.push(reason), retryBaseMs: 60_000 })
+    try {
+      for (let i = 0; i < 6; i++) await beat.beat()
+      expect(ended).toEqual([])
+      await Bun.sleep(80)
+      await beat.beat()
+      expect(ended).toEqual(['token_invalid'])
+    } finally {
+      beat.stop()
+    }
+  })
+
+  it.each(['ok', 'away', 'busy', { status: 503, code: 'token_invalid' }] as const)('counts again from the start after any other answer: %p', async between => {
+    const four = Array.from({ length: 4 }, () => refused('token_invalid'))
+    expect(await endsAfter(answering(...four, between, ...four, between, ...four, 'ok'), 14)).toEqual([])
+    expect(await endsAfter(answering(...four, between, refused('token_invalid')), 12)).toEqual([{ beat: 10, reason: 'token_invalid' }])
+  })
+
+  it.each([refused('token_used'), refused('unauthenticated'), { status: 403, code: 'token_invalid' }, { status: 404, code: 'not_found' }, 'away'] as const)('goes on for ever with %p', async answer => {
+    expect(await endsAfter(answering(answer), 30)).toEqual([])
+  })
+
+  it('goes on as before when nobody asked to hear of it', async () => {
+    const beat = start(answering(refused('token_invalid')), { refusedForGoodMs: 0, retryBaseMs: 60_000 })
+    try {
+      for (let i = 0; i < 8; i++) expect(await beat.beat()).toBeNull()
+      expect(beat.failures()).toBe(8)
+    } finally {
+      beat.stop()
+    }
+  })
+})

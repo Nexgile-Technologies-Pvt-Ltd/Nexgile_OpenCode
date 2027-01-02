@@ -26,9 +26,11 @@ import * as offers from './hubspot/offers.ts'
 import * as setup from './hubspot/setup.ts'
 import * as starts from './hubspot/starts.ts'
 import { KINDS } from './hubspot/kinds.ts'
+import { type Attachment, filed, load } from './hubspot/talk-files.ts'
 import { askedFor, CRM, HUBSPOT_MARK, is, type Kind, link, namesOf, numberOf, since, time, usualOf, withOwn, written } from './hubspot/shared.ts'
 import { htmlIn, isOurs, wordsIn } from './texts/letter.ts'
 import { saidApart, wholeGiven } from './texts/mail.ts'
+import { filesOf, listedOf, picturesOf } from './ticket-files.ts'
 
 export { HUBSPOT_MARK } from './hubspot/shared.ts'
 export { FIELDS } from './hubspot/kinds.ts'
@@ -115,7 +117,7 @@ const noted = (kind: Kind): AppFunction => async ({ input, run, ask }) => {
 
 interface Thread { id: string; assignedTo?: string | null; latestMessageTimestamp?: string; spam?: boolean; archived?: boolean }
 interface Party { actorId?: string; name?: string; deliveryIdentifier?: { type: string; value: string } }
-interface Message { id: string; conversationsThreadId: string; type: string; createdAt: string; text?: string; richText?: string; subject?: string; direction?: string; channelId?: string; channelAccountId?: string; senders?: Party[]; recipients?: Party[]; status?: { statusType?: string } }
+interface Message { id: string; conversationsThreadId: string; type: string; createdAt: string; text?: string; richText?: string; subject?: string; direction?: string; channelId?: string; channelAccountId?: string; senders?: Party[]; recipients?: Party[]; attachments?: Attachment[]; status?: { statusType?: string } }
 
 /** The newest first. A ticket can have more than one, when the customer wrote in two ways. */
 async function threadsOf({ input, ask }: Pick<PrepareParts, 'input' | 'ask'>): Promise<Thread[]> {
@@ -136,15 +138,24 @@ async function messagesOf({ ask }: Pick<PrepareParts, 'ask'>, thread: string, pa
 const EMAIL_CHANNEL = '1002'
 const SAID = ['MESSAGE', 'COMMENT']
 
-const readConversation: AppFunction = async (parts) => {
+/** What people wrote, the oldest first. */
+async function talkOf(parts: Pick<PrepareParts, 'input' | 'ask'>): Promise<Message[]> {
   const all: Message[] = []
   for (const { id } of (await threadsOf(parts)).slice(0, 10)) all.push(...(await messagesOf(parts, inAnswer(id, 'the number of a conversation'))))
-  return {
-    messages: saidApart(all.filter(({ type }) => SAID.includes(type)).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)).map(({ id, conversationsThreadId, type, createdAt, text = '', richText: page, subject, direction, senders = [] }) => ({
-      id, conversationsThreadId, createdAt, text: wholeGiven({ plain: text, page: page ?? null }), given: { plain: text, page: page ?? null, subject: subject ?? null }, name: senders[0]?.name ?? null, isFromCustomer: direction === 'INCOMING', isPublic: type === 'MESSAGE',
-    }))),
-  }
+  return all.filter(({ type }) => SAID.includes(type)).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
 }
+const readConversation: AppFunction = async (parts) => ({
+  messages: saidApart((await talkOf(parts)).map(({ id, conversationsThreadId, type, createdAt, text: plain = '', richText: page = '', subject, direction, senders = [], attachments }) => {
+    const pictures = picturesOf(filed(page, attachments))
+    const given = { plain, page, pictureOf: pictures.pictureOf }
+    const text = wholeGiven(given)
+    return {
+      id, conversationsThreadId, createdAt, text, given: { ...given, subject: subject ?? null }, name: senders[0]?.name ?? null, isFromCustomer: direction === 'INCOMING', isPublic: type === 'MESSAGE',
+      files: listedOf(pictures).filter(({ isInText }) => !isInText).map(({ name }) => ({ name })),
+    }
+  })),
+})
+const readFiles = filesOf(async (parts) => (await talkOf(parts)).map(({ id, createdAt, richText: page = '', attachments }) => ({ message: inAnswer(id, 'the number of a message'), at: createdAt, ...filed(page, attachments) })), load)
 
 const answerCustomer: AppFunction = async (parts) => {
   const { input, ask } = parts
@@ -217,6 +228,6 @@ export const RUN: Readonly<Record<string, AppFunction>> = {
   ...each('changed-', changed),
   ...each('noted-on-', noted),
   'list-deal-stages': stages('deals'), 'list-ticket-stages': stages('tickets'),
-  'read-conversation': readConversation, 'answer-customer': answerCustomer, answered,
+  'read-conversation': readConversation, 'read-files': readFiles, 'answer-customer': answerCustomer, answered,
 }
 export const SHOW: Readonly<Record<string, Show>> = { ...offers.SHOW, ...marketing.SHOW, ...many.SHOW, ...around.SHOW }

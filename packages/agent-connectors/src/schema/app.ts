@@ -580,7 +580,7 @@ export const AppDescriptionSchema = z
     stores: z
       .array(IdSchema)
       .min(1)
-      .describe('Those of the addresses where only files lie. The system gives a link to a file there, and the link holds the right to it: a function follows it, or sends a file to it with PUT, and nothing of our sign-in goes along. Such an address may begin with "*.", when the names of its hosts differ: "https://*.example.com".')
+      .describe('Those of the addresses where only files lie. The system gives a link to a file there, and the link holds the right to it: a function follows it, or sends a file to it with PUT, and nothing of our sign-in goes along. Such an address may begin with "*.", when the names of its hosts differ: "https://*.example.com", which is also "https://example.com".')
       .optional(),
     settings: z.record(FieldNameSchema, SettingSchema).optional(),
     own_tokens: z

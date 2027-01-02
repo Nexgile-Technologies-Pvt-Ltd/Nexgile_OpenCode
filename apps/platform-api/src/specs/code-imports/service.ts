@@ -25,7 +25,7 @@ import { EVIDENCE_PUSH_JOB, EVIDENCE_PUSH_MAX_ATTEMPTS, evidencePushDedupeKey } 
 import { repositoryConnected, repositoryLeft } from '../design-docs/store.ts'
 import { queueImpactComparison } from '../impact/pushes.ts'
 import { NEW_CODE_JOB, NEW_CODE_MAX_ATTEMPTS, newCodeDedupeKey } from '../new-code/pushes.ts'
-import { connectRepository, type SpecsChangeActor, type SpecsContext } from '../store.ts'
+import { connectRepository, getProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { askForComparison, comparedSideChanged } from './comparison.ts'
 import { CODE_IMPORT_PACK_CLASS, CODE_IMPORT_UPLOAD_CLASS, CODE_UPLOAD_CLASS } from './object-class.ts'
 import { ReadingError, type ReadingInput, type ReadingResult } from './reading.ts'
@@ -304,6 +304,8 @@ async function dropImport(tx: OrgTx, env: Pick<CodeImportsEnv, 'objects'>, row: 
 
 export async function removeImport(tx: OrgTx, env: CodeImportsEnv, actor: SpecsChangeActor, importId: string): Promise<void> {
   const row = await requireImport(tx, importId, { lock: 'delete' })
+  // then its project: whoever makes a document there holds it and has read which repositories it has
+  await getProject(tx, row.projectId, { forUpdate: true })
   const versions = await versionsOf(tx, [importId])
   await dropImport(tx, env, row)
   const ready = versions.filter((v) => v.state === 'ready').length

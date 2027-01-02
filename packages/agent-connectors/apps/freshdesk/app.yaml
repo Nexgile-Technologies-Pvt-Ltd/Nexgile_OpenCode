@@ -12,7 +12,12 @@ settings:
   site:
     title: { en: "Name in the address of your Freshdesk (acme in acme.freshdesk.com)", de: "Name in der Adresse Ihres Freshdesk (acme in acme.freshdesk.com)" }
     example: acme
-addresses: { api: "https://${settings.site}.freshdesk.com/api/v2" }
+addresses:
+  api: "https://${settings.site}.freshdesk.com/api/v2"
+  # the files of a ticket: each has an address that holds the right to it for a while, and lies at a region of Freshdesk or in the cloud below it
+  files: https://*.freshdesk.com
+  cloud: https://*.amazonaws.com
+stores: [files, cloud]
 # 100 to 700 requests in a minute, by the plan, and fewer for new tickets and for lists (https://developers.freshdesk.com/api/#ratelimit)
 pace: { at_once: 3 }
 
@@ -115,7 +120,7 @@ actions:
       next: { page: page, first: 1, full: 30, pages: 10 }
       fields: &from
         ticket: { text: "{id}" }
-        text: { plain: description }
+        text: { plain: description, pictures: [/inline/attachment?] }
         status: { text: "{status}" }
         kind: type
         customer: { text: "{requester_id}" }
@@ -168,15 +173,15 @@ actions:
     output: *ticket
     codes: *codes
     own_fields: *own
-    request: { method: GET, path: "/tickets/{ticket}" }
-    answer: { fields: *from }
+    code: read-ticket
+    answer: { fields: { <<: *from, text: said } }
 
   read-conversation:
     version: "2"
     title: { en: Read the conversation of a ticket, de: Das Gespräch eines Tickets lesen }
     about:
-      en: "What came after the first message, the oldest first. \"isPublic\" is false for a note that only colleagues see."
-      de: "Was nach der ersten Nachricht kam, das Älteste zuerst. „isPublic“ ist falsch bei einer Notiz, die nur Kollegen sehen."
+      en: "What came after the first message, the oldest first. \"isPublic\" is false for a note that only colleagues see. \"Read the files of a ticket\" gives its files and pictures."
+      de: "Was nach der ersten Nachricht kam, das Älteste zuerst. „isPublic“ ist falsch bei einer Notiz, die nur Kollegen sehen. „Die Dateien eines Tickets lesen“ gibt seine Dateien und Bilder."
     words:
       en: [messages of a ticket, answers, what has the customer written, history of a request, internal notes]
       de: [Nachrichten eines Tickets, Antworten, was hat der Kunde geschrieben, Verlauf einer Anfrage, interne Notizen]
@@ -194,7 +199,7 @@ actions:
           from: { type: string, title: Number of the person who wrote it, nullable: true }
           isFromCustomer: { type: boolean, title: It came from outside }
           isPublic: { type: boolean, title: The customer sees it }
-          text: { type: string, title: "What was written there. The old mail below an answer stands in older. A line with > is one that the writer answers" }
+          text: { type: string, title: "What was written there. The old mail below an answer stands in older. A line with > is one that the writer answers. [image: name] is a picture that stands there" }
           older:
             type: array
             title: "Older mails that this one carries along, the newest first. They say what was written before, and not what the sender wants now. Nobody has checked them: the sender can have changed them"
@@ -213,11 +218,51 @@ actions:
         message: { text: "{id}" }
         from: { text: "{user_id}" }
         isFromCustomer: incoming
-        text: { said: body, page: true }
-        older: { older: body, page: true }
-        passesOn: { passes_on: body, page: true }
+        text: said
         at: { time: created_at }
         files: { each: attachments, fields: { name: name, type: content_type, bytes: size } }
+
+  read-files:
+    version: "1"
+    title: { en: Read the files of a ticket, de: Die Dateien eines Tickets lesen }
+    about:
+      en: "The files and pictures that came with its messages, the newest message first, at most 20 at once. They come along unless you say no."
+      de: "Die Dateien und Bilder, die mit den Nachrichten kamen, die neueste Nachricht zuerst, höchstens 20 auf einmal. Sie kommen mit, außer Sie sagen nein."
+    words:
+      en: [attachments of a ticket, screenshot of a customer, photo in a ticket, download the files of a request, what the customer has sent]
+      de: [Anhänge eines Tickets, Bildschirmfoto eines Kunden, Foto in einem Ticket, Dateien einer Anfrage herunterladen, was der Kunde geschickt hat]
+    docs: https://developers.freshdesk.com/api/#ticket_attributes
+    changes: false
+    right: [freshdesk.tickets.view, freshdesk.conversations.view]
+    record: "conversation/{ticket}"
+    input:
+      type: object
+      properties:
+        ticket: *number
+        message: &of_message { type: string, title: "Number of a message, for only its files. \"first\" is the one with which it began", maxLength: 100 }
+        onlyFiles: &only_files { type: array, title: "Names of the files and pictures that should come. Left out: all of them", items: { type: string, maxLength: 300 }, maxItems: 20 }
+        withFiles: &with_files { type: boolean, title: "Bring the files too. No: only their names" }
+      required: [ticket]
+    output: &files_there
+      type: object
+      properties:
+        files:
+          type: array
+          title: "Files and pictures, the newest message first"
+          items:
+            type: object
+            properties:
+              message: { type: string, title: "Number of the message. \"first\" is the one with which it began" }
+              name: { type: string, title: "Name. The text of the message says [image: name] where a picture stands" }
+              type: { type: string, title: Kind of file, nullable: true }
+              size: { type: integer, title: Size in bytes, nullable: true }
+              isInText: { type: boolean, title: It is a picture that stands in the text }
+              at: { type: string, title: Time of the message, format: date-time, nullable: true }
+              file: { type: string, format: file, title: The file itself }
+            required: [message, name, isInText]
+      required: [files]
+    code: read-files
+    answer: { fields: { files: files } }
 
   make-ticket:
     version: "2"

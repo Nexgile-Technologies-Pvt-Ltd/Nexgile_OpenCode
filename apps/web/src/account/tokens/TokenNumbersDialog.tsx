@@ -10,6 +10,7 @@ import { LoadFailed } from '../../settings/components/LoadFailed'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SettingsTableSkeleton } from '../../settings/components/SettingsLoading'
 import { useLoaded } from '../../settings/components/use-loaded'
+import { codeOf } from '../../shell/errors'
 import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
 import NumberChoice, { type ChosenNumbers } from './NumberChoice'
@@ -17,7 +18,7 @@ import { tokenProblem, type TokenProblem } from './token-form'
 
 export const mayAskNumbers = (token: Pick<ApiToken, 'scopes'>): boolean => token.scopes.includes(ASK_NUMBERS_SCOPE)
 
-export default function TokenNumbersDialog({ orgId, token, onClose }: { orgId: string; token: Pick<ApiToken, 'id' | 'name'>; onClose(): void }) {
+export default function TokenNumbersDialog({ orgId, token, onClose }: { orgId: string; token: Pick<ApiToken, 'id' | 'name'>; /** The token was revoked, or has ended, while the page was open. */ onClose(isTokenGone: boolean): void }) {
   const { t } = useTranslation()
   const { session } = useSession()
   const params = { orgId, tokenId: token.id }
@@ -25,6 +26,7 @@ export default function TokenNumbersDialog({ orgId, token, onClose }: { orgId: s
   const [changed, setChanged] = useState<ChosenNumbers | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<TokenProblem | null>(null)
+  const [isTokenGone, setTokenGone] = useState(false)
   const running = useRef(false)
   const now = state.status === 'ready' ? state.data : null
   const chosen = changed ?? now?.numbers.map(({ id, by }) => ({ id, by })) ?? []
@@ -39,9 +41,11 @@ export default function TokenNumbersDialog({ orgId, token, onClose }: { orgId: s
     setProblem(null)
     try {
       await platform.call('companyMapNumbers.choose', { params, body: { numbers: [...chosen] } })
-      onClose()
+      onClose(false)
     } catch (error) {
-      const told = tokenProblem(error)
+      const isGone = codeOf(error) === 'not_found'
+      const told: TokenProblem = isGone ? { key: 'web.apiTokens.numbers.tokenGone' } : tokenProblem(error)
+      setTokenGone(isGone)
       setProblem(told.reauth ? { ...told, key: 'web.apiTokens.numbers.reauth' } : told)
       setBusy(false)
     } finally {
@@ -57,12 +61,12 @@ export default function TokenNumbersDialog({ orgId, token, onClose }: { orgId: s
       title={t('web.apiTokens.numbers.title', { name: token.name })}
       description={<p>{t('web.apiTokens.numbers.body')}</p>}
       busy={busy}
-      onClose={onClose}
+      onClose={() => onClose(isTokenGone)}
       onSubmit={() => void save()}
       actions={
         <>
-          <SecondaryButton onClick={onClose} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton>
-          <PrimaryButton type="submit" disabled={busy || now === null} aria-busy={busy} data-token-numbers-save="">{t(busy ? 'web.apiTokens.numbers.saving' : 'web.apiTokens.numbers.save')}</PrimaryButton>
+          <SecondaryButton onClick={() => onClose(isTokenGone)} disabled={busy}>{t(isTokenGone ? 'common.close' : 'cloud.common.cancel')}</SecondaryButton>
+          <PrimaryButton type="submit" disabled={busy || now === null || isTokenGone} aria-busy={busy} data-token-numbers-save="">{t(busy ? 'web.apiTokens.numbers.saving' : 'web.apiTokens.numbers.save')}</PrimaryButton>
         </>
       }
     >

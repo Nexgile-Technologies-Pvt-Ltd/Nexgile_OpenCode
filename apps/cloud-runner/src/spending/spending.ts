@@ -19,6 +19,7 @@ import { sideSessionId } from '../telemetry/usage.ts'
 import { costOfUse, NO_TOKENS, SpendBook, type Who } from './book.ts'
 import { SpendGate } from './gate.ts'
 import type { UsedTokens } from './measure.ts'
+import { SentSizes } from './sent.ts'
 import { costOf, costOfAnswer, freeModelOf, priceOf, type KnownPrice } from './prices.ts'
 import { askedModel, isLater } from './request.ts'
 import { createVoiceMeter, speakerOf } from './voice.ts'
@@ -127,6 +128,7 @@ export function createSpending(o: SpendingOptions): Spending {
   const book = new SpendBook(join(o.configDir, SPENDING_FILE), (reason) =>
     o.log?.({ result: 'unreadable', reason, effect: 'a new book is begun; the platform counts what the purses of the old one held' }, 'warn'),
   )
+  const sizes = new SentSizes()
   const gate = new SpendGate({
     book,
     ask: (body) => o.api.call({ method: 'POST', route: 'spend', token: o.token(), body, schema: RunnerSpendResponse }),
@@ -267,12 +269,14 @@ export function createSpending(o: SpendingOptions): Spending {
       // The price of the moment in which it goes out
       const connection = connectionOf(connectionSlug)
       const call = { model: (asked?.model ?? 'unknown').slice(0, 200), price: priceOf(connection, asked?.model ?? null), priceOfAnother: (model: string) => priceOf(connection, model) }
-      const ended = (used: UsedTokens | null) => {
+      const sent = sizes.of(agent, call.model, asked?.inputTokens ?? 0)
+      const ended = (used: UsedTokens | null, isRough?: boolean) => {
+        if (used && asked && !isRough) sizes.heard(agent, call.model, asked.inputTokens, used)
         if (room === true || !asked) return
         const answer = used && costOfAnswer(call, used)
         room.ended(answer && (answer.priced ? answer.cost / 1e6 : undefined))
       }
-      if (!gate.mayCount()) return room === true || !asked ? null : { state: 'go', inputTokens: asked.inputTokens, done: ended }
+      if (!gate.mayCount()) return room === true || !asked ? null : { state: 'go', sent, done: ended }
       if (gate.isOn() && isLater(method, path)) return { state: 'refused', status: 403, message: 'The organisation counts what models cost, and a batch of requests cannot be counted. Ask the model directly.' }
       if (!asked) return null
       const answer = await gate.enter(
@@ -280,12 +284,13 @@ export function createSpending(o: SpendingOptions): Spending {
           agent,
           ...call,
           inputTokens: asked.inputTokens,
+          sent,
           outputTokens: asked.outputTokens,
           connectionKind: kindOf(connectionSlug),
         },
         signal,
       )
-      if (answer.state === 'go') return { state: 'go', inputTokens: asked.inputTokens, done: (used) => (ended(used), answer.call.done(used)) }
+      if (answer.state === 'go') return { state: 'go', sent, done: (used, isRough) => (ended(used, isRough), answer.call.done(used)) }
       ended(null)
       if (answer.state === 'unreachable') return { state: 'refused', status: 503, message: 'The budget of this work could not be asked for ten minutes, so the model was not asked. Try again.' }
       const { end } = answer

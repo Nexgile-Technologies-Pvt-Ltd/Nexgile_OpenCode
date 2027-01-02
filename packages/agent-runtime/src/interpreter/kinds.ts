@@ -36,6 +36,7 @@ import { readAgain } from './read-again.ts'
 import { personDecided, ruleDecidedBy, whyNotVariant } from './rule-decided.ts'
 import { classify, improve, rank } from './scores.ts'
 import { computer } from './computers.ts'
+import { sentLater } from './sent-later.ts'
 import { keepInKnowledge } from './keeping.ts'
 import { workbench } from './workbenches.ts'
 import { plan } from './plans.ts'
@@ -456,7 +457,7 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
     const request = await withDeeds(run, work, agentRequest(run, step, key, value, rests, asks), turn)
     const { limits } = request.agent
     const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
-    const asked: AgentStepRequest = { ...request, asksOther: asksOther(run, work), ...(words && { chat: words.message, files: words.files, isWatched: true }), ...(reader && { reader }), ...(onAsked && { onAsked }), budgets, until: frame.deadline, allowed: run.allowed, waitsForModel, waitsForRepair, agent: { ...request.agent, limits: { ...limits, activeMs } } }
+    const asked: AgentStepRequest = { ...request, ...(!turn && sentLater(run, work, request)), asksOther: asksOther(run, work), ...(words && { chat: words.message, files: words.files, isWatched: true }), ...(reader && { reader }), ...(onAsked && { onAsked }), budgets, until: frame.deadline, allowed: run.allowed, waitsForModel, waitsForRepair, agent: { ...request.agent, limits: { ...limits, activeMs } } }
     const result = await runAgentStep(asked, { ctx, ...services })
     run.hasWritten(result)
     if (result.receipts.length > 0 || (result.kind === 'failed' && result.code === 'action_unknown')) hasActed(step.id, frame.stretch)

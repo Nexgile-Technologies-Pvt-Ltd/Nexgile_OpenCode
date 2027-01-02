@@ -46,6 +46,7 @@ import {
   type OthersWords,
   type ToolCall,
   type OutOfPapers,
+  type ToldFirst,
   type UnfinishedText,
   type UnreadAddress,
 } from '../contracts/index.ts'
@@ -91,6 +92,7 @@ import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, BY_SYSTEM,
 import type { CountedMessages } from '../messages-to-one/index.ts'
 import { recipientsIn } from '../said-no/index.ts'
 import type { Accounts, AskedAbout, DocumentRead, DocumentReads, GatewayParts, PersonFacts, Repairs, RunFacts } from './parts.ts'
+import { allAtOnce, codesBeside, HeardFirst } from './heard-first.ts'
 import { outOfSeveral } from './papers.ts'
 import { asRunPerson, lacksOf, personNow, shownPerson, toldOf, withPersonIn } from './of-person.ts'
 import { type CheckWay, doorsOfCheck } from './of-check.ts'
@@ -101,6 +103,7 @@ import { type ActionNames, heldWords } from '../night-rest/index.ts'
 import { besideRefused, checkedOnItsWay, contentEvent, foundIn, heldInFiles } from './in-files.ts'
 import { AccessMissing, NotAtThisHour, Paused, Refused, RefusedForNow, SystemAsks, SystemBusy, SystemSilent, WorkerMissing } from './refused.ts'
 import { addressesRefused } from './recipients.ts'
+import { languageRefused } from './their-language.ts'
 import { type Entry, type Holder, PreparedRelease, type PreparedAction, type PreparedLimit, type PreparedRead, type PreparedTool } from './release.ts'
 import { isSignInRefused } from './sign-ins.ts'
 import { type AsksFirst, type Asking, type Back, errorName, NO_SUCH_FILE, personOf, type Seen, Systems, writeWithinMs } from './systems.ts'
@@ -223,6 +226,17 @@ const isPinned = ({ request: { pinned } }: Pick<Passage, 'request'>, tool: Prepa
 
 /** Whose input or answer it is, for a server of the company. */
 const aboutOf = ({ scope, agentId, tool }: Pick<ActionRequest, 'scope' | 'agentId' | 'tool'>, { workflowId }: Pick<RunFacts, 'workflowId'>): ContentAbout => ({ run: scope.runId, workflow: workflowId, ...(agentId !== null && { agent: agentId }), tool })
+
+/** What is odd about an action in a way that the agent behind it can put right most often. `told`: what that agent hears now, before a person is asked. */
+interface Odd {
+  several: SeveralFit | null
+  ofOthers: OfOthers | null
+  papers: OutOfPapers | null
+  promised: PromisedFit | null
+  asksFirst: AskReason[]
+  inLanguage: UnfinishedText[]
+  told: Refused[]
+}
 
 interface CheckedInput {
   /** With the true values: for the decisions of the gateway and for the business system alone. */
@@ -740,25 +754,14 @@ export class Gateway implements ActionGateway {
     const asksChosen = chosen !== null && (chosen.asks || request.approvalId !== undefined)
     // a text that nobody has finished. Whoever was asked has read the same
     const unfinished = p.undoes === null ? ((await this.parts.unfinished?.look(request.scope, tool, input.shown, request.approvalId !== undefined, dayOf(this.parts.clock.now(), who.timeZone), request.nowhere)) ?? []) : []
-    // a record that was taken out of several with one name. The agent hears it before a person is asked, and can look which one is meant
-    const several = p.undoes === null ? await this.severalFit(p, tool, input, who) : null
+    // what an agent hears before a person is asked, all of it at once. Whoever was asked has the last word about the same
+    const { several, ofOthers, papers, promised, asksFirst, inLanguage, told } = await this.odd(p, tool, input, who)
+    if (told.length > 0) throw allAtOnce(told)
     const asksSeveral = several !== null && (several.asks || request.approvalId !== undefined)
-    if (several?.asks && request.agentId !== null && request.approvalId === undefined && !several.isHeard) throw new Refused(ONE_OF_SEVERAL, tellAgent(several.all), detailsOf(several.all))
-    // the account of one customer in a letter to another one
-    const ofOthers = p.undoes === null ? await this.ofOthers(p, tool, input) : null
-    if (ofOthers && request.agentId !== null && request.approvalId === undefined && !ofOthers.isHeard) throw new Refused(OF_SOMEBODY_ELSE, tellOfOthers(ofOthers.all), othersDetails(ofOthers.all))
-    if (ofOthers) unfinished.push(...asUnfinished(ofOthers))
-    // values out of two papers of one scan. An agent hears that first, and then a person decides
-    const papers = p.undoes === null && p.run.piles?.length ? ((await this.parts.papers?.look(request.scope, p.run.piles, tool.input, input.value, request.observationIds)) ?? null) : null
-    if (papers?.isMixed && request.hearsPapers && request.approvalId === undefined) throw outOfSeveral(papers)
-    // money that only a letter speaks of, which says that we have promised it. Here too the agent hears it first, and can look whether it is so
-    const money = this.moneyOfAi(p, tool, input)
-    const promised = money.length > 0 ? await this.saidPromised(p, money) : null
     const asksPromised = promised !== null && (promised.asks || request.approvalId !== undefined)
-    if (promised?.asks && request.agentId !== null && request.approvalId === undefined && !promised.isHeard) throw new Refused(ONLY_PROMISED, tellPromised(promised), promisedDetails(promised))
-    // whoever takes something back decides about that themselves
-    const asksFirst = p.undoes === null ? await this.whoGets(p, input, await this.systems.asksFirst(this.asking(p), tool, input.value)) : []
+    if (ofOthers) unfinished.push(...asUnfinished(ofOthers))
     const unread = p.undoes === null ? (request.unread ?? []) : []
+    unfinished.push(...inLanguage)
     const danger = await this.danger(p, tool, input)
     let isHeld = isLarge || inParts !== null || elsewhere !== null || input.raisesApproval || asking.length > 0 || asksFirst.length > 0 || hasOpenDocuments || isCalculated || asksChosen || unfinished.some(asksPerson) || unread.length > 0 || asksSeveral || papers?.isMixed === true || asksPromised || danger.length > 0
     let takenBack: LedgerAttempt | null = null
@@ -1322,7 +1325,7 @@ export class Gateway implements ActionGateway {
    * Of the reasons of the system those that hold here. An agent is told once what is odd about its addresses, because most often it can put that right by
    * itself, and nobody has to look. When it sends the same once more, a person decides. Whoever was asked for that has the last word.
    */
-  private async whoGets(p: Passage, { shown }: CheckedInput, { reasons, see }: AsksFirst): Promise<AskReason[]> {
+  private async whoGets(p: Passage, { shown }: Pick<CheckedInput, 'shown'>, { reasons, see }: AsksFirst): Promise<AskReason[]> {
     const { agentId, scope, observationIds, unread = [], insists = false, approvalId } = p.request
     const isAnswered = approvalId !== undefined
     const { recipients } = this.parts
@@ -1366,6 +1369,83 @@ export class Gateway implements ActionGateway {
     const asked = approvalId === undefined || rule.over === 'refuse' ? null : await this.parts.approvals.get(areaId, approvalId)
     const reason = asked?.request.checks?.find(({ check }) => check === MESSAGES_CHECK)?.reason
     return reason ? { check: MESSAGES_CHECK, says: 'ask', reason } : null
+  }
+
+  /** `ActionGateway.inOtherLanguage`. Whoever cannot be asked now is asked when the action is. */
+  async inOtherLanguage({ scope, tool: ref, input, agentId, observationIds }: Parameters<NonNullable<ActionGateway['inOtherLanguage']>>[0]): Promise<UnfinishedText[]> {
+    const { run, release } = await this.begin(scope)
+    const tool = release.tool(ref)
+    if (tool?.kind !== 'action') return []
+    const by = { kind: 'workflow', id: run.workflowId } as const
+    const request: ActionRequest = { scope, requestKey: '', tool: ref, input, agentId: null, forPerson: null, observationIds, aiWords: true }
+    const passage: Passage = { request, undoes: null, by, shown: input, run, release, signal: undefined, first: null, accounts: new Map(), isLook: true }
+    return this.inTheirLanguage(passage, tool, { value: input, shown: input }, agentId)
+  }
+
+  /** `ActionGateway.heardFirst`. Whatever else stands in the way of this action, such as a stop, the agent hears when it asks for it. */
+  async heardFirst(request: ActionRequest): Promise<ToldFirst[]> {
+    try {
+      const { scope: { areaId, caseId }, input, agentId } = request
+      const known = agentId === null ? null : await this.begin(request.scope)
+      const tool = known?.release.tool(request.tool)
+      if (agentId === null || !known || tool?.kind !== 'action') return []
+      const by = { kind: 'agent', id: agentId } as const
+      const { own, others } = await this.accountsOf(areaId, known.release, by, known.run, connectionsOf(tool))
+      const passage: Passage = { request, undoes: null, by, shown: input, ...known, signal: undefined, first: null, accounts: new Map([...others, ...own]), isLook: true }
+      const who = await this.who(passage)
+      this.tool(passage, who, tool)
+      const { value, unknown } = await this.parts.content.reveal({ areaId, caseId, value: input, kinds: KINDS_FOR_WORK })
+      if (unknown.length > 0) return []
+      const { told } = await this.odd(passage, tool, { value: value as JsonObject, shown: input }, who)
+      return told.map(({ code, message, details }) => ({ code, message, ...(details && { details }) }))
+    } catch (err) {
+      if (!(err instanceof Refused)) this.parts.log.warn('not_looked_before', { tool: request.tool.id, problem: errorName(err) })
+      return []
+    }
+  }
+
+  /**
+   * What is odd about an action in a way that its agent can put right most often. `told`: what it has not heard of yet. It hears all of it in one answer, because a letter
+   * that is wrong in one way is often wrong in another one too, and for each it would write the whole letter again (`heard-first.ts`).
+   */
+  private async odd(p: Passage, tool: PreparedAction, input: Pick<CheckedInput, 'value' | 'shown'>, who: Pick<Who, 'person'>): Promise<Odd> {
+    const { request, run } = p
+    if (p.undoes !== null) return { several: null, ofOthers: null, papers: null, promised: null, asksFirst: [], inLanguage: [], told: [] }
+    const mayHear = request.agentId !== null && request.approvalId === undefined
+    const first = new HeardFirst()
+    // a record that was taken out of several with one name. It can look which one is meant
+    const several = await this.severalFit(p, tool, input, who)
+    if (several?.asks && mayHear && !several.isHeard) first.add(new Refused(ONE_OF_SEVERAL, tellAgent(several.all), detailsOf(several.all)))
+    // the account of one customer in a letter to another one
+    const ofOthers = await this.ofOthers(p, tool, input)
+    if (ofOthers && mayHear && !ofOthers.isHeard) first.add(new Refused(OF_SOMEBODY_ELSE, tellOfOthers(ofOthers.all), othersDetails(ofOthers.all)))
+    // values out of two papers of one scan
+    const papers = run.piles?.length ? ((await this.parts.papers?.look(request.scope, run.piles, tool.input, input.value, request.observationIds)) ?? null) : null
+    if (papers?.isMixed && request.hearsPapers && request.approvalId === undefined) first.add(outOfSeveral(papers))
+    // money that only a letter speaks of, which says that we have promised it. It can look whether that is so
+    const money = this.moneyOfAi(p, tool, input)
+    const promised = money.length > 0 ? await this.saidPromised(p, money) : null
+    if (promised?.asks && mayHear && !promised.isHeard) first.add(new Refused(ONLY_PROMISED, tellPromised(promised), promisedDetails(promised)))
+    const asksFirst = await first.of(this.systems.asksFirst(this.asking(p), tool, input.value).then((asks) => this.whoGets(p, input, asks)), [])
+    const inLanguage = await first.of(this.inTheirLanguage(p, tool, input), [])
+    return { several, ofOthers, papers, promised, asksFirst, inLanguage, told: first.told }
+  }
+
+  /**
+   * The texts that whoever gets them may not be able to read. What the company has written into a step is its own decision, so only words of a model are
+   * looked at. Like an odd address, the agent hears it once.
+   */
+  private async inTheirLanguage(p: Passage, tool: PreparedAction, { value, shown }: Pick<CheckedInput, 'value' | 'shown'>, writer = p.request.agentId): Promise<UnfinishedText[]> {
+    const { agentId, aiWords, scope, observationIds, keepsLanguage = false, approvalId } = p.request
+    const { theirLanguage } = this.parts
+    if (!theirLanguage || (agentId === null && aiWords !== true)) return []
+    const { languages, instructions = '' } = (writer === null ? p.release.workflow(p.run.workflowId) : p.release.agent(writer)) ?? {}
+    const found = await theirLanguage.look({
+      scope, observationIds, tool, input: { value, shown }, isNamed: (address) => p.release.says(address), isAnswer: () => this.systems.answers(this.asking(p), tool),
+      isVisitor: agentId !== null && p.release.forVisitors(agentId) !== null, languages, instructions, approvalId,
+    })
+    if (found.length > 0 && agentId !== null && !keepsLanguage && approvalId === undefined) throw new Refused('other_language', languageRefused(found))
+    return found
   }
 
   /** One agent writes. What a step of the workflow or a person does is no agent's. */
@@ -1443,7 +1523,7 @@ export class Gateway implements ActionGateway {
     const asking: ApprovalRequest = {
       scope: request.scope, requestKey: request.requestKey, digest, actionId: tool.id, input: input.shown, title: tool.title, amount, effect: tool.action.effect, observationIds: request.observationIds, ...shownPerson(tool, input.shown, p.worksFor ?? null),
       ...(request.agentId !== null && { agent: request.agentId }), ...(request.seenBy && { seenBy: request.seenBy }), ...(request.retries && { retries: request.retries }), ...(request.waitsUntil !== undefined && { waitsUntil: request.waitsUntil }),
-      limits: claim.limits, askedBy: isAsked ? `action:${tool.id}` : input.checks.some(({ check, judged }) => !judged && check !== SAID_NO_CHECK && check !== MESSAGES_CHECK) ? 'company-check' : input.checks.some(({ check }) => check === SAID_NO_CHECK) ? 'said-no' : input.checks.some(({ check }) => check === MESSAGES_CHECK) ? 'many-messages' : input.checks.length > 0 || input.raisesApproval ? 'content-check' : asksFirst.length > 0 ? 'system-check' : hasOpenDocuments ? 'documents-check' : isCalculated ? 'calculation-check' : chosen?.asks ? 'reading-check' : several?.asks ? 'one-of-several-check' : promised?.asks ? 'promise-check' : unfinished.some(asksPerson) ? 'letter-check' : unread.length > 0 ? 'address-check' : papers?.isMixed ? 'papers-check' : danger.length > 0 ? 'danger-check' : takenBack ? 'taken-back-check' : readsAlike ? 'reads-alike-check' : 'answered-check', ...(p.run.isMarked && p.undoes === null && { isMarked: true }), ...(asksFirst.length > 0 && { asksFirst }), ...(shows && { shows }), ...(hasOpenDocuments && { hasOpenDocuments }), ...(isCalculated && { isCalculated }), ...(chosen && chosen.all.length > 0 && { twoWays: chosen.all }), ...(unfinished.length > 0 && { unfinished: isForOthers ? unfinished : unfinished.map(({ read, ...one }) => ({ ...one, ...(read !== undefined && one.kind !== 'of_another' && { read }) })) }), ...(unread.length > 0 && { unread }), ...(danger.length > 0 && { danger }), ...(several && isForOthers && { oneOf: several.all }), ...(papers && { papers }), ...(said && isForOthers && { promised: said.shown }), ...(answered.length > 0 && { answered }), ...(input.inFiles.length > 0 && { inFiles: input.inFiles }), ...(input.checks.length > 0 && { checks: input.checks.map(({ check, reason, isAway, judged }) => ({ check, reason, ...(isAway && { isAway }), ...(judged && { judged }) })) }),
+      limits: claim.limits, askedBy: isAsked ? `action:${tool.id}` : input.checks.some(({ check, judged }) => !judged && check !== SAID_NO_CHECK && check !== MESSAGES_CHECK) ? 'company-check' : input.checks.some(({ check }) => check === SAID_NO_CHECK) ? 'said-no' : input.checks.some(({ check }) => check === MESSAGES_CHECK) ? 'many-messages' : input.checks.length > 0 || input.raisesApproval ? 'content-check' : asksFirst.length > 0 ? 'system-check' : hasOpenDocuments ? 'documents-check' : isCalculated ? 'calculation-check' : chosen?.asks ? 'reading-check' : several?.asks ? 'one-of-several-check' : promised?.asks ? 'promise-check' : unfinished.some(asksPerson) ? (unfinished.filter(asksPerson).every(({ kind }) => kind === 'language') ? 'language-check' : 'letter-check') : unread.length > 0 ? 'address-check' : papers?.isMixed ? 'papers-check' : danger.length > 0 ? 'danger-check' : takenBack ? 'taken-back-check' : readsAlike ? 'reads-alike-check' : 'answered-check', ...(p.run.isMarked && p.undoes === null && { isMarked: true }), ...(asksFirst.length > 0 && { asksFirst }), ...(shows && { shows }), ...(hasOpenDocuments && { hasOpenDocuments }), ...(isCalculated && { isCalculated }), ...(chosen && chosen.all.length > 0 && { twoWays: chosen.all }), ...(unfinished.length > 0 && { unfinished: isForOthers ? unfinished : unfinished.map(({ read, ...one }) => ({ ...one, ...(read !== undefined && one.kind !== 'of_another' && { read }) })) }), ...(unread.length > 0 && { unread }), ...(danger.length > 0 && { danger }), ...(several && isForOthers && { oneOf: several.all }), ...(papers && { papers }), ...(said && isForOthers && { promised: said.shown }), ...(answered.length > 0 && { answered }), ...(input.inFiles.length > 0 && { inFiles: input.inFiles }), ...(input.checks.length > 0 && { checks: input.checks.map(({ check, reason, isAway, judged }) => ({ check, reason, ...(isAway && { isAway }), ...(judged && { judged }) })) }),
       ...(takenBack && { takenBack: { attemptId: takenBack.attemptId, person: personBehind(takenBack), at: takenBack.changedAt } }), because: isLarge && asks && asks.when !== 'always' ? asks.when : null, ...(inParts && { inParts }), ...(elsewhere && { elsewhere }), ...(readsAlike && { readsAlike }),
       together: isLarge && !elsewhere && !input.raisesApproval && input.checks.length === 0 && asksFirst.length === 0 && !hasOpenDocuments && !isCalculated && !chosen?.all.length && !unfinished.some(asksPerson) && unread.length === 0 && danger.length === 0 && !several && !papers?.isMixed && !said && answered.length === 0 && !takenBack && !readsAlike && asks?.together && amount?.currency === asks.together.max_amount.currency && compareAmounts(amount.value, String(asks.together.max_amount.amount)) <= 0 ? asks.together.reason : null,
       ...namedIn(input.value), excluded: [...new Set([...(p.undoes === null ? p.run.startedBy : []), ...(request.forPerson === null ? [] : [request.forPerson])])],
@@ -1457,7 +1537,7 @@ export class Gateway implements ActionGateway {
   }
 
   /** The amounts of money that a model has given. What a step takes from a system or from its start, no model has chosen. */
-  private moneyOfAi({ undoes, request: { agentId, chosenByAi = [] } }: Passage, tool: PreparedAction, input: CheckedInput): AmountGiven[] {
+  private moneyOfAi({ undoes, request: { agentId, chosenByAi = [] } }: Passage, tool: PreparedAction, input: Pick<CheckedInput, 'shown'>): AmountGiven[] {
     if (undoes !== null || !this.parts.promised || (agentId === null && chosenByAi.length === 0)) return []
     return amountsIn(tool.input, input.shown).filter(({ field }) => agentId !== null || chosenByAi.includes(field))
   }
@@ -1486,7 +1566,7 @@ export class Gateway implements ActionGateway {
   }
 
   /** What in a text of the input was read in a record of somebody who does not get it (`LettersOfOthers`). What a step sends without a word of a model, the company has written. */
-  private async ofOthers(p: Passage, tool: PreparedAction, { value, shown }: CheckedInput): Promise<OfOthers | null> {
+  private async ofOthers(p: Passage, tool: PreparedAction, { value, shown }: Pick<CheckedInput, 'value' | 'shown'>): Promise<OfOthers | null> {
     const { scope, requestKey, agentId, observationIds, chosenByAi, approvalId } = p.request
     if (!this.parts.ofOthers || p.by.kind === 'person' || (agentId === null && !chosenByAi?.length)) return null
     return this.parts.ofOthers.look({
@@ -1496,7 +1576,7 @@ export class Gateway implements ActionGateway {
   }
 
   /** Whether a record of the input was taken out of several that fit just as well (`SeveralRecords`). What a step takes from a system or from its start, no model has chosen. */
-  private async severalFit(p: Passage, tool: PreparedAction, input: CheckedInput, { person }: Who): Promise<SeveralFit | null> {
+  private async severalFit(p: Passage, tool: PreparedAction, input: Pick<CheckedInput, 'shown'>, { person }: Pick<Who, 'person'>): Promise<SeveralFit | null> {
     const { scope, requestKey, agentId, observationIds, chosenByAi, approvalId } = p.request
     if (!this.parts.several || p.by.kind === 'person' || (agentId === null && !chosenByAi?.length)) return null
     return this.parts.several.look({
@@ -2218,7 +2298,8 @@ export class Gateway implements ActionGateway {
       this.parts.log.warn('refusal_not_written', { tool: request.tool.id, code: refused.code, problem: errorName(failed) })
     }
     if (request.approvalId !== undefined && !waits && !SAYS_NOTHING_ABOUT_A_YES.has(refused.code)) await this.tellApprovers(request, request.approvalId, refused.toApprovers ?? refused.message)
-    return { kind: 'refused', code: refused.code, message: refused.message, ...(refused.changed ? { changed: refused.changed } : {}), ...(refused instanceof RefusedForNow && { isAway: true as const }), ...(refused instanceof SystemSilent && { isSilent: true as const }), ...(refused instanceof Paused && { pause: refused.pause }), ...(refused instanceof NotAtThisHour && { until: refused.held.until.toISOString() }), ...(refused.quotesPerson && { said: { by: 'person' as const, words: refused.message } }) }
+    const also = codesBeside(refused.details)
+    return { kind: 'refused', code: refused.code, message: refused.message, ...(also.length > 0 && { also }), ...(refused.changed ? { changed: refused.changed } : {}), ...(refused instanceof RefusedForNow && { isAway: true as const }), ...(refused instanceof SystemSilent && { isSilent: true as const }), ...(refused instanceof Paused && { pause: refused.pause }), ...(refused instanceof NotAtThisHour && { until: refused.held.until.toISOString() }), ...(refused.quotesPerson && { said: { by: 'person' as const, words: refused.message } }) }
   }
 
   /** That it waits, and until when. Whoever asks the same again before that time writes nothing anew. */

@@ -215,6 +215,27 @@ def every_question(*, below: Literal["person", "say_so", "try_again"] | None = N
     return AnswerSources(written(every_sentence=False, every_question=True, below=below, model=used.id(model)), tuple(used.parts))
 
 
+#: The languages that a program can tell from the words or the letters of a text, by their short names.
+WrittenLanguage: TypeAlias = Literal[
+    "am", "ar", "bg", "bn", "ca", "cs", "cy", "da", "de", "el", "en", "es", "et", "fa", "fi", "fr", "ga", "gu", "he", "hi", "hr", "hu", "hy", "id", "is", "it", "ja", "ka",
+    "km", "kn", "ko", "lo", "lt", "lv", "ml", "my", "nl", "no", "pa", "pl", "pt", "ro", "ru", "si", "sk", "sl", "sr", "sv", "ta", "te", "th", "tr", "uk", "ur", "vi", "zh"
+]  # fmt: skip
+
+
+@dataclass(frozen=True, slots=True)
+class WrittenLanguages:
+    value: Mapping[str, Json]
+
+
+def only_in(*languages: WrittenLanguage, others: WrittenLanguage | None = None) -> WrittenLanguages:
+    """In which languages an agent writes to people: ``languages=only_in("en", "de", others="en")``.
+
+    Whoever writes in one of them gets the answer in it, and everybody else in ``others``. Without ``others``, the first one counts for them.
+    Languages have their short names: ``"en"`` is English, ``"de"`` German.
+    """
+    return WrittenLanguages(written(only=list(languages), others=others))
+
+
 ListForm: TypeAlias = Literal["json", "table", "itself"]
 """``json``: with the names of the fields at every entry. ``table``: a short form with the names once. ``itself``: the short form where it is shorter."""
 
@@ -455,6 +476,7 @@ def agent(
     write_files: WriteFiles | None = None,
     input: Fields | None = None,
     output: Fields,
+    languages: WrittenLanguages | Sequence[WrittenLanguage] | None = None,
     lists: ShortLists | ListForm | None = None,
     sources: AnswerSources | bool | None = None,
     chat: Chat | None = None,
@@ -490,6 +512,8 @@ def agent(
     Each model of the agent and of its helpers has the ``model_labels``, such as "eu": one without them never answers for it. ``temperature`` ("0" to
     "2") and ``top_p`` ("0" to "1") say how different the answers may be, as far as the area lets an agent go; choose one of the two.
     With ``sources``, every sentence of the answer rests on what the agent has read: ``every_sentence(least="0.8", below="person")``.
+    With ``languages``, it writes to people in these and in no other: ``["en", "de"]``, or ``only_in("en", "de", others="en")``. Without it, everybody is
+    answered in the language in which they write.
     With ``lists``, long lists stand in what the model reads with the names of their fields once: ``"itself"``, or ``short_lists(tools="itself")``.
     ``skills`` are read by the model when it needs them. The whole text of those in ``always_read`` stands in the instructions at every call, in this
     order, before everything else that the agent is told.
@@ -509,6 +533,7 @@ def agent(
         calculate=None if calculate is None else calculate.value, workbench=None if workbench is None else workbench.value,
         write_files=None if write_files is None else write_files.value,
         input=maybe_shape(input), output=shape_of(output),
+        languages=None if languages is None else (languages if isinstance(languages, WrittenLanguages) else only_in(*languages)).value,
         lists=None if lists is None else (short_lists(lists) if isinstance(lists, str) else lists).value, sources=None if held is None else held.value, chat=None if chat is None else chat.value,
         team=None if team is None else team.value, open_to=open_to, budget=written(money=money_fields(budget), tokens=budget_tokens),
         sign_of_life=None if sign_of_life is None else written(question=sign_of_life), max_model_calls=max_model_calls, max_answer_tokens=max_answer_tokens,

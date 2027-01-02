@@ -32883,10 +32883,12 @@ export interface ApiRoutes {
       } | null
       unfinished: Array<{
         path: Array<string>
-        kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another"
+        kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters"
         written: string
         read: string | null
         is: string | null
+        language?: string
+        theirs?: Array<string>
       }>
       papers: {
         file: string
@@ -33699,10 +33701,12 @@ export interface ApiRoutes {
         } | null
         unfinished: Array<{
           path: Array<string>
-          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another"
+          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters"
           written: string
           read: string | null
           is: string | null
+          language?: string
+          theirs?: Array<string>
         }>
         papers: {
           file: string
@@ -34384,10 +34388,12 @@ export interface ApiRoutes {
         } | null
         unfinished: Array<{
           path: Array<string>
-          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another"
+          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters"
           written: string
           read: string | null
           is: string | null
+          language?: string
+          theirs?: Array<string>
         }>
         papers: {
           file: string
@@ -35067,10 +35073,12 @@ export interface ApiRoutes {
         } | null
         unfinished: Array<{
           path: Array<string>
-          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another"
+          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters"
           written: string
           read: string | null
           is: string | null
+          language?: string
+          theirs?: Array<string>
         }>
         papers: {
           file: string

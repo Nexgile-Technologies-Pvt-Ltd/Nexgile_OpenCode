@@ -268,6 +268,20 @@ from the lower edge of the window; a test brings the button to the middle). `soo
 `data-press-result` on the place of the result, in Studio `<SaidHere isResult>`: the page then brings it into the window by itself
 (`@nexgile/ui/answer-in-sight`).
 
+### The page opened anew
+
+```bash
+NEXGILE_E2E_OPENED_ANEW=/tmp/anew.jsonl bun run test:e2e:web -- cowork-searches.e2e.ts --project=chromium --timeout 240000
+```
+
+A page reads what it shows once, and after a change it has to say by itself what is different now: the count in the heading, the list beside, the button
+that is not needed any more. With this switch a second tab opens the same address after each change that the server took, over HTTP or on the line of a
+workspace, and a line of the log says what stands on only one of the two (`support/opened-anew.ts`): `here` on the page that was changed, `anew` on the
+one that was opened after it. What to look for is a line with something under `anew`: the person sees it only after a reload. Most of these lines come
+from the test itself: it has changed something behind the page, or answers in the place of the server (`page.route`), or the page keeps a filter or words that are
+not saved yet and does not promise more. `moved` says that the page went on by itself meanwhile, and that says nothing. The same change on the same kind of page
+is looked at twice in a run. Each look takes three to eight seconds, in which the test waits, so give the tests more time.
+
 ### Wider spaces, a contrast theme, and what is too pale
 
 ```bash

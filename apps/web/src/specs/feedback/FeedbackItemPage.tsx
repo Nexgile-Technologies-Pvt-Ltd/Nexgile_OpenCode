@@ -40,6 +40,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_LINK, SPECS_LINK_WRAP, SPECS_SECTION } from '../components/specs-styles'
 import { useSearchAndAgent } from '../components/useSearchAndAgent'
 import { useTitleFocus, WalkNote, WalkSteps } from '../components/walk/WalkSteps'
+import { useProjectEventsOf } from '../design-docs/links-store'
 import { useProjectEvents, useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
 import { useAnswerOrder } from '../hooks/answer-order'
 import { WithProject } from '../pages/WithProject'
@@ -48,7 +49,7 @@ import { MentionedIn } from '../design-docs/MentionedIn'
 import { AddFeedbackLink, FeedbackLinksView, removeFeedbackLink, withLink } from './FeedbackLinks'
 import { ForgetSender } from './ForgetSender'
 import { changeItem, findItemByKey } from './lookups'
-import { detailsOf, feedbackProblem, isFeedbackKey, mayTriage, quoteProblem, SETTABLE_STATUSES, SOURCE_KEYS, STATUS_KEYS, submitterWords, type FeedbackProblem } from './model'
+import { detailsOf, feedbackProblem, isFeedbackEvent, isFeedbackKey, mayTriage, quoteProblem, SETTABLE_STATUSES, SOURCE_KEYS, STATUS_KEYS, submitterWords, type FeedbackProblem } from './model'
 import { ALARMS_REFRESH_MS } from './alarm-model'
 import { FeedbackFiles } from './FeedbackFiles'
 import { FromApplication, KindBadge } from './FromApplication'
@@ -330,6 +331,7 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
   const themes = readThemes ?? NO_THEMES
   const [themesUnread, setThemesUnread] = useState<SpecsProblem | null>(null)
   const [themesRound, setThemesRound] = useState(0)
+  const areThemesRead = useRef(false)
   const [busy, setBusy] = useState(false)
   const [linkBusy, setLinkBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<FeedbackProblem | null>(null)
@@ -388,6 +390,8 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
   // an alarm came again, somebody moved the message or gave its theme another name: not everything of it is an event of the project
   usePeriodicRefresh(follow, ALARMS_REFRESH_MS)
   useProjectEvents(org.orgId, project.id, follow)
+  // a theme that somebody else makes meanwhile is one to choose from as well
+  useProjectEventsOf(org.orgId, project.id, isFeedbackEvent, () => setThemesRound((n) => n + 1))
   const seenRound = useRef(round)
   useEffect(() => {
     if (seenRound.current === round) return
@@ -400,9 +404,11 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
     let isOver = false
     void client.call('specs.themes.list', { params: { orgId: org.orgId, projectId: project.id }, query: {} }).then((answer) => {
       if (isOver) return
+      areThemesRead.current = true
       setThemes(answer.items)
       setThemesUnread(null)
-    }, (error: unknown) => { if (!isOver) setThemesUnread(notRead('themes', error)) })
+      // the ones that were read before stay when only a later look fails
+    }, (error: unknown) => { if (!isOver && !areThemesRead.current) setThemesUnread(notRead('themes', error)) })
     return () => { isOver = true }
   }, [client, org.orgId, project.id, itsTheme?.id, itsTheme?.title, themesRound])
   // the agent drawer reads this item first (AGT-1)

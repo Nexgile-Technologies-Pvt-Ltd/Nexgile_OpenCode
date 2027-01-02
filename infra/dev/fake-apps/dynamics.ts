@@ -784,9 +784,9 @@ export function createDynamics(around: Around): AppService {
         },
       },
       write: {
-        takes: '{ "customer": "kim", "text": "It is hot", "subject"?: "My printer", "case"?: "<number or subject>", "queue"?: "Support", "files"?: [{ "name", "text" }] }: the customer sends a mail, for a new case or once more for one',
+        takes: '{ "customer": "kim", "text": "It is hot", "html"?: "<p>It is hot</p>", "subject"?: "My printer", "case"?: "<number or subject>", "queue"?: "Support", "files"?: [{ "name", "text" }] }: the customer sends a mail, for a new case or once more for one',
         run(input) {
-          onlyFields(input, 'customer', 'text', 'subject', 'case', 'queue', 'files')
+          onlyFields(input, 'customer', 'text', 'html', 'subject', 'case', 'queue', 'files')
           const text = textIn(input, 'text')
           const { key, email } = customerOf(input.customer ?? 'kim')
           const queue = QUEUES.find(([name]) => name === (maybeText(input, 'queue') ?? 'Support'))
@@ -794,7 +794,7 @@ export function createDynamics(around: Around): AppService {
           const row = input.case === undefined ? beginCase({ customer: key, subject: maybeText(input, 'subject') ?? text.slice(0, 40), text }) : meant(input)
           const subject = maybeText(input, 'subject') ?? wordOf(row.values.get('title'))
           const mail = put(tableOf('email')!, {
-            subject, description: `<div>${text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('\n', '<br>')}</div>`, directioncode: false, statecode: 1, statuscode: 4, regardingobjectid: { table: 'incident', id: row.id }, senton: at(),
+            subject, description: maybeText(input, 'html') ?? `<div>${text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('\n', '<br>')}</div>`, directioncode: false, statecode: 1, statuscode: 4, regardingobjectid: { table: 'incident', id: row.id }, senton: at(),
             from: [{ table: 'contact', id: customerId(key), address: email, kind: 1 }], to: [{ table: 'queue', id: queueId(queue[0]), address: queue[1], kind: 2 }], attachmentcount: filesIn(input).length,
           }, APP_USER)
           for (const { name, bytes } of filesIn(input)) put(tableOf('activitymimeattachment')!, { filename: name, mimetype: typeOf(name), body: Buffer.from(bytes).toString('base64'), objectid: { table: 'email', id: mail.id } }, APP_USER)

@@ -10,13 +10,14 @@ import { type Contact, contactsIn, type Given } from './contacts.ts'
 import { gapsIn, isQuoted, withoutCode } from './gaps.ts'
 import { salutationsIn } from './salutations.ts'
 import { saidToUs } from './to-us.ts'
+import { strayLettersIn } from '../written-in/letters.ts'
 
 export { type WorkedOut } from './adds-up.ts'
 export { type Contact, contactBeginsAt, contactsIn, Given } from './contacts.ts'
 export { salutationBeginsAt } from './salutations.ts'
 export { type ActionWithTexts, type InputTexts, textsOfInput } from './fields.ts'
 
-export const UNFINISHED_KINDS = ['gap', 'attachment', 'to_us', 'nowhere', 'salutation', 'sum', 'weekday', 'of_another'] as const
+export const UNFINISHED_KINDS = ['gap', 'attachment', 'to_us', 'nowhere', 'salutation', 'sum', 'weekday', 'of_another', 'language', 'letters'] as const
 export type UnfinishedKind = (typeof UNFINISHED_KINDS)[number]
 
 export interface WrittenText {
@@ -38,6 +39,8 @@ export interface Unfinished {
   read?: string
   /** Of a sum what comes out, in the way of the text. Of a day of the week the number of the right one, from 1 for Monday on. Null: nobody can say. */
   is?: string | null
+  /** For `letters`, a language that is written with them: `zh`. */
+  language?: string
 }
 export interface AroundIt {
   /** `none`: nothing goes along with it. `unknown`: nobody can tell, so nothing is said about it. */
@@ -123,6 +126,10 @@ export function salutationsOfTexts(texts: readonly WrittenText[], given: Given):
 }
 /** Whether a person is asked because of it, when nobody asks for another reason. */
 export const asksPerson = ({ kind, read }: Pick<Unfinished, 'kind' | 'read'>): boolean => kind !== 'salutation' || read !== undefined
+
+/** Words in other letters than the rest of a letter, which its writer has read nowhere: "Please send us the 订单号" (docs/agents/their-language.md#a-word-in-other-letters). */
+export const strayIn = (texts: readonly WrittenText[], given: Pick<Given, 'texts'>): Unfinished[] =>
+  texts.flatMap(({ path, text }) => strayLettersIn(withoutOlder(text), given.texts).map(({ written, letters }) => ({ kind: 'letters' as const, path, written: cut(written), language: letters }))).slice(0, MOST_UNFINISHED)
 
 /** What was written before and stands below the letter: whoever wrote that has sent it already. */
 const OLDER = /^(?:>.*|-{2,}\s*(?:original message|ursprüngliche nachricht|message d'origine|mensaje original|messaggio originale|oorspronkelijk bericht|mensagem original|forwarded message|weitergeleitete nachricht)\s*-{2,}|(?:on|am|le|el|il|op|em) .{4,120}(?:wrote|schrieb|a écrit|escribió|ha scritto|schreef|escreveu).{0,80}:\s*)$/imu

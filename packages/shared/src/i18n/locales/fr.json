@@ -26623,6 +26623,7 @@
   "web.apiTokens.numbers.takesOver": "Quelqu’un d’autre a choisi ces nombres. À l’enregistrement, le jeton interroge en votre nom.",
   "web.apiTokens.numbers.takesOverFrom": "{{name}} a choisi ces nombres. À l’enregistrement, le jeton interroge en votre nom.",
   "web.apiTokens.numbers.title": "Nombres de {{name}}",
+  "web.apiTokens.numbers.tokenGone": "Ce jeton a expiré ou a été révoqué entre-temps, rien n’a donc été enregistré.",
   "web.apiTokens.organisation": "Organisation",
   "web.apiTokens.organisation_personalSpace": "Espace",
   "web.apiTokens.reveal.back": "Retour au jeton",

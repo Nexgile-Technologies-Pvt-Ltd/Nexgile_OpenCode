@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { LockKeyhole } from 'lucide-react'
 import type { MyRepositoryRights, RepositoryRightsProblem } from '@nexgile/platform-client'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
-import { GIT_ACCOUNTS_PATH, helpsToLink, useMyRights } from './my-rights'
+import { GIT_ACCOUNTS_PATH, helpsToLink, outcomeOf, useMyRights } from './my-rights'
 
 const PLACE_KEYS: Readonly<Record<Exclude<RepositoryRightsProblem, 'no_access'>, string>> = {
   not_linked: 'cloud.rights.place.notLinked',
@@ -30,13 +30,13 @@ export function RightsNote({ orgId, onlyProblems = false, onLooked }: {
 }) {
   const { t } = useTranslation()
   const { rights, isLooking, look } = useMyRights(orgId)
-  const [said, setSaid] = useState<string | null>(null)
+  const [said, setSaid] = useState<ReturnType<typeof outcomeOf> | null>(null)
   if (!showsNote(rights, onlyProblems, said !== null)) return null
   const again = async () => {
     setSaid(null)
-    const { failed } = (await look()) ?? {}
-    setSaid(failed ? 'cloud.common.offline' : 'cloud.rights.looked')
-    if (!failed) onLooked()
+    const reading = await look()
+    setSaid(outcomeOf(reading, 'cloud.rights.looked'))
+    if (!reading?.failed) onLooked()
   }
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-sunken px-3 py-2.5 text-label-sm" data-rights-note={rights.places.length}>
@@ -48,7 +48,7 @@ export function RightsNote({ orgId, onlyProblems = false, onLooked }: {
             {rights.places.map(({ why, host }) => why !== 'no_access' && <li key={host} data-rights-place={why}>{t(PLACE_KEYS[why], { host })}</li>)}
           </ul>
         )}
-        <p role="status" data-press-result="" className="text-secondary empty:hidden">{said && t(said)}</p>
+        <p role="status" data-press-result="" className="text-secondary empty:hidden">{said && t(said.key, said.values)}</p>
       </div>
       <div className="flex flex-wrap gap-2">
         {rights.places.some(({ why }) => helpsToLink(why)) && <a href={GIT_ACCOUNTS_PATH} className={`${SECONDARY_BUTTON_CLASS} min-h-9 pointer-coarse:min-h-11`} data-rights-link="">{t('cloud.rights.link')}</a>}

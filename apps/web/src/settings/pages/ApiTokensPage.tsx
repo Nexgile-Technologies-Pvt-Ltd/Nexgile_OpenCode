@@ -265,7 +265,7 @@ export default function ApiTokensPage() {
       {mapOn && <MapToolsCard />}
       {settings && <WhatATokenCanSet />}
 
-      {numbersOf && <Suspense fallback={null}><TokenNumbersDialog orgId={org.orgId} token={numbersOf} onClose={() => setNumbersOf(null)} /></Suspense>}
+      {numbersOf && <Suspense fallback={null}><TokenNumbersDialog orgId={org.orgId} token={numbersOf} onClose={(isTokenGone) => { setNumbersOf(null); if (isTokenGone) readAgain(numbersOf.kind) }} /></Suspense>}
       {naming && <TokenWorkspacesDialog token={naming} onClose={() => setNaming(null)} />}
       {creating && (
         <CreateTokenDialog

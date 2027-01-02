@@ -4469,6 +4469,29 @@ export const BUTTONS: Record<string, PressedButton> = {
       }
     },
   },
+  'a message that waits for the morning, and cannot': {
+    route: 'runs.let_out',
+    hears: /^It goes out now\.$/,
+    async open(bench, context) {
+      const area = 'nightwatch'
+      const { id: sponsor } = await bench.signInAs(context, unique('Ada'), { [area]: ['administrator'] })
+      const { hours } = await bench.tell('textsPeople', { area, sponsor })
+      const text = unique('Your invoice is open')
+      let run = ''
+      const { page } = await at(bench, context, area, 'runs', ['operator', 'administrator'], {
+        async first(send, get) {
+          const now = (await get('settings')).settings.find((one: { name: string }) => one.name === 'nightRest')
+          if (now?.value?.hours !== hours) await send('PUT', 'settings/nightRest', { value: { hours, freeDays: [] }, replaces: now?.change?.number ?? null, reason: 'Nobody wants this at night' })
+          run = (await bench.tell('speaks', { area, workflow: 'text-at-once', input: { to: '+81 3 1234 5678', text } })).runId
+          await expect.poll(async () => (await get(`runs/${run}`)).waitsFor?.length ?? 0, { timeout: 20_000 }).toBe(1)
+        },
+      })
+      await page.goto(`${bench.address}/areas/${area}/runs/${run}`)
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Send it now', exact: true }), 'Why can it not wait?', 'Send it at once')
+      const sent = async (): Promise<number> => (await bench.tell('stock', { area })).asked.filter(({ body }: { body: string }) => body.includes(text)).length
+      return { page, ...form, shows: says(page, / did not let .* wait for the morning\./), count: sent }
+    },
+  },
   'a lower class that somebody asks for': {
     route: 'runs.ask_lower_class',
     hears: /^Asked\. Until another person agrees, the class stays as it is\./,

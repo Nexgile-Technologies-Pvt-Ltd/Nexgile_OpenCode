@@ -810,8 +810,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'said_no.list': { who: ['operator', 'auditor'], status: 200, request: at(SAID_NO) },
   'said_no.add': { who: ['operator'], status: 201, request: async () => ({ path: SAID_NO, body: saidNoForm() }) },
   'said_no.end': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `${await newSaidNo(program)}/end`, body: {} }) },
-  'danger_reports.list': { who: ['operator', 'auditor'], status: 200, request: at(DANGER_REPORTS) },
-  'danger_reports.get': { who: ['operator', 'auditor'], status: 200, request: async (program) => ({ path: await newDanger(program) }) },
+  'danger_reports.list': { who: ['operator', 'auditor', 'administrator'], status: 200, request: at(DANGER_REPORTS) },
+  'danger_reports.get': { who: ['operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: await newDanger(program) }) },
   'danger_reports.decide': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `${await newDanger(program)}/state`, body: { was: 'open', state: 'looked_after', note: 'I have called them.' } }) },
   'danger_reports.read_package': {
     who: ['administrator'], keys: false, status: 204,

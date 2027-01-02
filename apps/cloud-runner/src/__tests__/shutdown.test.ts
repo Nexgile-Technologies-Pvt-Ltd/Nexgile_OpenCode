@@ -41,6 +41,20 @@ describe('createShutdown', () => {
     expect(stepLines().map(s => [s.step, s.result])).toEqual([['engine', 'ok'], ['jwks', 'ok'], ['health', 'ok'], ['done', 'ok']])
   })
 
+  it('exits with the code that whoever stops it named, and the steps run as ever', async () => {
+    const exits: number[] = []
+    const ran: string[] = []
+    await createShutdown({
+      limitMs: 2_000,
+      beginStopping: () => {},
+      steps: [{ name: 'volume', run: () => { ran.push('volume') } }],
+      exit: code => exits.push(code),
+    }).trigger('the platform refuses this runner', 75)
+    expect(ran).toEqual(['volume'])
+    expect(exits).toEqual([75])
+    expect(stepLines().at(-1)).toMatchObject({ step: 'done', result: 'ok', exitCode: 75 })
+  })
+
   it('logs a failed step and goes on with the next ones', async () => {
     const exits: number[] = []
     const ran: string[] = []

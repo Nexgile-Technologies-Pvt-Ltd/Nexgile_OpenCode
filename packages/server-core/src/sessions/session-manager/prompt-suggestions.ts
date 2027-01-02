@@ -17,13 +17,14 @@ import type { Message } from '@nexgile/core/types'
 import { getPromptSuggestionsEnabled } from '@nexgile/shared/config/storage'
 import { isThreadSession } from '@nexgile/shared/agent'
 import { cleanPromptSuggestion, PROMPT_SUGGESTION_USER_MESSAGES } from '@nexgile/shared/utils'
+import { isOnlyDelegated } from './delegation'
 import { isAttendedSession, type ManagedSession } from './managed-session'
 import { sessionLog } from './runtime'
 import type { SessionManager } from '../SessionManager'
 
 /** Whether this chat shows next-message guesses: the setting is on and a person is at its message box. */
 export function wantsPromptSuggestions(managed: ManagedSession): boolean {
-  return getPromptSuggestionsEnabled() && isAttendedSession(managed) && !isThreadSession(managed.id) && !managed.turnReadByApp
+  return getPromptSuggestionsEnabled() && isAttendedSession(managed) && !isThreadSession(managed.id) && !managed.turnReadByApp && !isOnlyDelegated(managed)
 }
 
 /** The person's own latest messages, oldest first (no hidden messages and no app-sent words). */

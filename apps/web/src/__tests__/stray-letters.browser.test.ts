@@ -20,8 +20,8 @@ afterAll(async () => {
   for (const browser of browsers.values()) if (typeof browser !== 'string') await browser.close()
 })
 
-const PAGE = `<div id="document" contenteditable="true">The basket</div><textarea id="answer"></textarea><input id="name"><input id="all" type="checkbox">
-<ul id="menu" role="menu" tabindex="-1"><li role="menuitem">Open</li></ul><button id="again">Open it again</button>`
+const PAGE = `<div id="document" contenteditable="true">The basket <a id="link" href="#there">there</a></div><textarea id="answer"></textarea><input id="name"><input id="all" type="checkbox">
+<ul id="menu" role="menu" tabindex="-1"><li role="menuitem">Open</li></ul><button id="again">Open it again</button><input id="pair-note"><section id="pair" tabindex="-1">Are these the same?</section>`
 
 /** `heard`: each key that a shortcut of the page would have taken. */
 const open = async (browser: Browser, isInstalled = true): Promise<Page> => {
@@ -34,6 +34,8 @@ const open = async (browser: Browser, isInstalled = true): Promise<Page> => {
       if (!event.defaultPrevented && !isInText && event.key.length === 1 && !event.ctrlKey) heard.push(event.key)
     })
     document.getElementById('again')!.addEventListener('click', () => heard.push('pressed'))
+    // a card whose letters decide, and which does not ask whether anybody has dealt with the key
+    for (const kind of ['keydown', 'keyup'] as const) document.getElementById('pair')!.addEventListener(kind, (event) => heard.push(`${kind} ${event.key}`))
   })
   if (isInstalled) {
     const built = await Bun.build({ entrypoints: [join(import.meta.dir, '../stray-letters.ts')], format: 'esm', target: 'browser' })
@@ -72,6 +74,87 @@ for (const engine of ENGINES) {
         expect(await heard(page)).toBe('gh')
         await page.context().close()
       }, 30_000)
+
+    test('nobody hears them, also a shortcut that does not ask whether the key was taken', async () => {
+      const page = await open(on)
+      // as the shortcuts listen that people choose themselves
+      await page.evaluate(() => {
+        const unasked: string[] = ((window as unknown as { unasked: string[] }).unasked = [])
+        window.addEventListener('keydown', ({ key, target }) => void (target === document.body && unasked.push(key)), true)
+      })
+      const unasked = () => page.evaluate(() => (window as unknown as { unasked: string[] }).unasked.join(''))
+      await type(page, 'document', 'Free ')
+      await page.evaluate(CLOSED['the editor is gone'][1])
+      await page.keyboard.type('eight')
+      expect(await unasked()).toBe('')
+      await page.waitForTimeout(1_700)
+      await page.keyboard.type('gh')
+      expect(await unasked()).toBe('gh')
+      await page.context().close()
+    }, 30_000)
+
+    test('a new line, a key on the words and a click into the text are still writing in it', async () => {
+      const page = await open(on)
+      for (const [last, press] of Object.entries({
+        Enter: () => page.keyboard.press('Enter'),
+        bold: () => page.keyboard.press('Control+b'),
+        'taken back': () => page.keyboard.press('Control+z'),
+        'a word back': () => page.keyboard.press('Control+ArrowLeft'),
+        'a click into it': () => page.locator('#document').click({ position: { x: 5, y: 5 } }),
+      })) {
+        await type(page, 'document', 'Free')
+        await press()
+        await page.evaluate(() => { const text = document.getElementById('document')!; const next = text.cloneNode(true); text.remove(); document.body.prepend(next) })
+        await page.keyboard.type('eight')
+        // whoever writes a document writes the next line as well
+        await page.keyboard.press('Enter')
+        await page.keyboard.type('gh')
+        expect([last, await heard(page)]).toEqual([last, ''])
+      }
+      await page.context().close()
+    }, 30_000)
+
+    test('a link in the text leads away from it, and what is pressed then is meant', async () => {
+      const page = await open(on)
+      await type(page, 'document', 'Free')
+      await page.locator('#link').click()
+      await page.evaluate(CLOSED['the editor is gone'][1])
+      await page.keyboard.type('gh')
+      expect(await heard(page)).toBe('gh')
+      await page.context().close()
+    }, 30_000)
+
+    test('whoever was thinking when the text went writes on as if it were there', async () => {
+      const page = await open(on)
+      for (const what of ['the editor is gone', 'the form waits'] as const) {
+        const [id, close] = CLOSED[what]
+        await type(page, id, 'Free')
+        await page.waitForTimeout(1_700)
+        await page.evaluate(close)
+        await page.keyboard.type('eight')
+        expect([what, await heard(page)]).toEqual([what, ''])
+        // who comes back to it later does not
+        await page.waitForTimeout(1_700)
+        await page.keyboard.type('gh')
+        expect([what, await heard(page)]).toEqual([what, 'gh'])
+      }
+      await page.context().close()
+    }, 30_000)
+
+    test('a document that is locked and opened again takes the letters, and is watched as before', async () => {
+      const page = await open(on)
+      const lock = (isOpen: boolean) => page.evaluate((to) => void (document.getElementById('document')!.contentEditable = String(to)), isOpen)
+      await type(page, 'document', 'Free')
+      await lock(false)
+      await page.keyboard.type('eight')
+      await lock(true)
+      await type(page, 'document', 'Free')
+      await page.waitForTimeout(1_700)
+      await lock(false)
+      await page.keyboard.type('eight')
+      expect(await heard(page)).toBe('')
+      await page.context().close()
+    }, 30_000)
 
     test('without it every letter is heard', async () => {
       const page = await open(on, false)
@@ -116,6 +199,15 @@ for (const engine of ENGINES) {
       await page.evaluate(() => { document.getElementById('answer')!.remove(); document.getElementById('again')!.focus() })
       await page.keyboard.type(' eight of ')
       expect(await heard(page)).toBe('')
+      // a card that got the focus and decides with a letter hears nothing, nor of the keys of an input method; after a pause it does
+      await type(page, 'pair-note', 'Free')
+      await page.evaluate(() => { document.getElementById('pair-note')!.remove(); document.getElementById('pair')!.focus() })
+      await page.keyboard.type('yes no')
+      await page.evaluate(() => { for (const key of ['Process', 'Dead']) document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, code: 'KeyY', bubbles: true, cancelable: true })) })
+      expect(await heard(page)).toBe('')
+      await page.waitForTimeout(1_700)
+      await page.keyboard.press('y')
+      expect(await heard(page)).toBe('keydown yykeyup y')
       // a tick is no text
       await page.waitForTimeout(1_700)
       await page.locator('#all').focus()

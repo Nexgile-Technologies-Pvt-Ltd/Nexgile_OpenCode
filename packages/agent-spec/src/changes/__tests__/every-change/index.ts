@@ -184,6 +184,8 @@ export function* largerChanges(): Generator<OneChange> {
   const branches = (...list: [string, string][]) => step({ kind: 'choose', branches: list.map(([id, title]) => ({ id, title, when: 'true', steps: [{ id: `end-${title}`, title, kind: 'end', result: 'x' }] })) })
   yield pair('a new branch', branches(['a', 'one']), branches(['a', 'one'], ['b', 'two']))
   yield pair('branches in another order', branches(['a', 'one'], ['b', 'two']), branches(['b', 'two'], ['a', 'one']))
+  const speaks = (others: string) => versionOf({ agents: { a: { ...whole.agents.helper, languages: { only: ['en', 'de'], others } } } as unknown as AgentPackage['agents'] })
+  yield pair('another language for everybody else', speaks('en'), speaks('de'))
   const wait = (one: object) => step({ kind: 'wait', ...one })
   yield pair('it waits for an event', wait({ for: '2d' }), wait({ event: 'paid', key: '${input.a}', deadline: '9d' }))
   yield pair('it waits for a day', wait({ for: '2d' }), wait({ until: '${input.a}' }))

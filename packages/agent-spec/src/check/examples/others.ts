@@ -1100,6 +1100,10 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
     changes: [swap(READER, 'budget:\n', 'sources: { every_sentence: false, every_question: true }\nbudget:\n')],
   },
   {
+    code: 'LANGUAGE_IN_INSTRUCTIONS', name: 'always-in-german', base: 'lamp-help', at: { file: LAMPS, path: 'instructions' },
+    changes: [swap(LAMPS, 'Answer in the language in which the visitor writes.', 'Always answer in polite German.')],
+  },
+  {
     code: 'NO_LIST_IN_ANSWER', name: 'an-amount-in-the-short-form', base: 'refund', at: { file: READER, path: 'lists.answer' },
     changes: [swap(READER, 'budget:\n', 'lists: { as: itself, answer: table }\nbudget:\n')],
     repair: [swap(READER, 'lists: { as: itself, answer: table }', 'lists: { as: itself }')],

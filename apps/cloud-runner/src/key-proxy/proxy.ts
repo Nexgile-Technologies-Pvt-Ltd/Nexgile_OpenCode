@@ -49,7 +49,8 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { readdirSync, readFileSync, readlinkSync } from 'node:fs'
 import type { LookPass } from '../message-rules/gate.ts'
 import { LEFT_OUT } from '../message-rules/says.ts'
-import { readUsage, type Reader, type UsedTokens } from '../spending/measure.ts'
+import { readUsage, type UsedTokens } from '../spending/measure.ts'
+import type { SentTokens } from '../spending/sent.ts'
 import { awsRegionOfHost, sigV4AccessKeyId, signAwsRequest, SIGV4_REQUEST_HEADERS, type AwsCredentials } from './sigv4.ts'
 import { CredentialRefused } from './token-sources.ts'
 
@@ -126,7 +127,8 @@ export interface AskedRequest {
 /** Null: the request asks no model, or nobody counts. */
 export type SpendPass =
   | null
-  | { state: 'go'; inputTokens: number; done: (used: UsedTokens | null) => void }
+  /** `sent`: what it sends, as far as anybody can say before its provider counts. `isRough`: the provider never said what it used. */
+  | { state: 'go'; sent: SentTokens; done: (used: UsedTokens | null, isRough?: boolean) => void }
   | { state: 'refused'; status: 403 | 503; message: string }
 
 export interface KeyGrantInput {
@@ -329,9 +331,6 @@ export function pathAllowed(path: string, prefixes: readonly string[]): boolean 
   return prefixes.some(prefix => path === prefix || path.startsWith(`${prefix}/`))
 }
 
-/** What an answer is charged that broke off or never said what it used: what was sent, and what came back until then. */
-const estimateOf = (inputTokens: number, reader: Reader): UsedTokens => ({ input: inputTokens, output: reader.roughOutput(), cacheRead: 0, cacheWrite: 0 })
-
 /** The answer as it came, read on its way. `done` hears once what it used, however it ends. */
 function counted(body: ReadableStream<Uint8Array>, contentType: string | null, pass: Extract<SpendPass, { state: 'go' }>): ReadableStream<Uint8Array> {
   const reader = readUsage(contentType)
@@ -340,7 +339,10 @@ function counted(body: ReadableStream<Uint8Array>, contentType: string | null, p
   const finish = () => {
     if (isOver) return
     isOver = true
-    pass.done(reader.end() ?? estimateOf(pass.inputTokens, reader))
+    const used = reader.end()
+    // one that broke off or never said what it used is charged for what was sent, and for what came back until then
+    if (used) pass.done(used)
+    else pass.done({ ...pass.sent, output: reader.roughOutput() }, true)
   }
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
@@ -352,6 +354,8 @@ function counted(body: ReadableStream<Uint8Array>, contentType: string | null, p
           return
         }
         reader.push(value)
+        // Counted before whoever asked sees the end: an engine reports its use in that moment, and the report takes the place of what was measured
+        if (reader.isOver()) finish()
         controller.enqueue(value)
       } catch (error) {
         finish()
@@ -526,7 +530,7 @@ export async function startKeyProxy(opts: KeyProxyOptions = {}): Promise<KeyProx
         upstream = await upstreamFetch(upstreamUrl, { method: req.method, headers, ...(body ? { body } : {}), redirect: 'manual', signal: req.signal })
       } catch {
         // Broken off after it left: the model may have read it
-        if (req.signal.aborted) pass?.done({ input: pass.inputTokens, output: 0, cacheRead: 0, cacheWrite: 0 })
+        if (req.signal.aborted) pass?.done({ ...pass.sent, output: 0 }, true)
         return denyFree(502, 'upstream_error')
       }
       if (found && upstream.status === 401 && credential.kind === 'bearer' && typeof secret === 'string' && credential.rejected) {
@@ -561,7 +565,7 @@ export async function startKeyProxy(opts: KeyProxyOptions = {}): Promise<KeyProx
       }
       let answer = upstream.body
       // An error costs nothing; an answer without a body says nothing of what it used
-      if (pass && (upstream.status >= 400 || !answer)) pass.done(upstream.status >= 400 ? null : { input: pass.inputTokens, output: 0, cacheRead: 0, cacheWrite: 0 })
+      if (pass && (upstream.status >= 400 || !answer)) pass.done(upstream.status >= 400 ? null : { ...pass.sent, output: 0 }, true)
       else if (pass && answer) answer = counted(answer, upstream.headers.get('content-type'), pass)
       return new Response(answer, { status: upstream.status, statusText: upstream.statusText, headers: out })
     },

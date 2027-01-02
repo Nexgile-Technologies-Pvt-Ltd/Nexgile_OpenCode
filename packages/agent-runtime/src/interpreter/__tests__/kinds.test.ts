@@ -367,7 +367,8 @@ describe.each(Object.entries(KINDS))('%s', (_name, kind) => {
         expect(workflows.journal.stepsOf('run-flow')).toEqual(whole.journal.stepsOf('run-flow'))
       }
     }
-  })
+    // a plan has 43 steps, and so this plays it 130 times
+  }, 30_000)
 
   test('is canceled at each of its steps: nothing goes on, nobody is asked any more, and the record has one end', async () => {
     const whole = make(kind)

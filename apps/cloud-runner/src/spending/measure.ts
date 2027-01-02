@@ -138,10 +138,27 @@ function usageIn(value: unknown): Partial<UsedTokens> | null {
 const NAMES = /"usage(?:Metadata)?"/
 /** A plain answer larger than this is not read (a picture as text, for example): what was sent is then estimated. */
 export const MAX_READ_BYTES = 16 * 1024 * 1024
-/** What one event of a stream holds at least, of an answer that broke off, and how long an event is without the words in it. */
-const TOKENS_PER_EVENT = 4
-const EVENT_BYTES = 100
-const roughlyIn = (bytes: number): number => Math.max(TOKENS_PER_EVENT, Math.round((bytes - EVENT_BYTES) / 4))
+/**
+ * What the model wrote, in one event of a stream, by the names that the providers have for it. An event of 300 bytes mostly holds a single word: the rest is
+ * numbers and names. `delta` is a text with OpenAI's Responses and an object elsewhere.
+ */
+const WORDS = /"(?:content|text|reasoning_content|reasoning|thinking|partial_json|arguments|input|response|delta)"\s*:\s*"([^"\\]*(?:\\.[^"\\]*)*)"/g
+const BYTES_PER_TOKEN = 4
+const MAX_EVENT_CHARS = 65_536
+/** Events of OpenAI's Responses that say again what came before: what was asked at the start, and each text once more at its end. */
+const SAYS_AGAIN = /"type"\s*:\s*"response\.(?![\w.]*delta")/
+/** The last event of an answer: Anthropic's, that of OpenAI's Responses, and that of a server with one piece of JSON on each line. */
+const LAST = /"type"\s*:\s*"(?:message_stop|response\.(?:completed|incomplete|failed))"/
+const LAST_LINE = /"done"\s*:\s*true/
+/** Roughly the tokens in one event of an answer that broke off, and one at least. The longest alone: some say the same text under two names. */
+function roughlyIn(event: string): number {
+  if (SAYS_AGAIN.test(event)) return 0
+  // a whole answer, or a picture, in one piece
+  if (event.length > MAX_EVENT_CHARS) return event.length / BYTES_PER_TOKEN
+  let longest = 0
+  for (const [, words] of event.matchAll(WORDS)) longest = Math.max(longest, Buffer.byteLength(words!))
+  return Math.max(1, longest / BYTES_PER_TOKEN)
+}
 
 export interface Reader {
   push(chunk: Uint8Array): void
@@ -149,6 +166,8 @@ export interface Reader {
   end(): UsedTokens | null
   /** What came back so far, roughly. */
   roughOutput(): number
+  /** The event that is the last of its answer has come. The connection can stay open after it, and whoever asked does not wait for that. */
+  isOver(): boolean
 }
 
 const NOTHING: UsedTokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
@@ -164,7 +183,7 @@ function keeper(): { take: (value: unknown) => void; used: (roughOutput: number)
       used = { ...(used ?? NOTHING), ...found }
       isBegun = isObject(value) && value.type === 'message_start'
     },
-    used: (roughOutput) => (used && isBegun ? { ...used, output: Math.max(used.output, roughOutput) } : used),
+    used: (roughOutput) => (used && isBegun ? { ...used, output: Math.max(used.output, Math.round(roughOutput)) } : used),
   }
 }
 
@@ -188,11 +207,14 @@ export function readUsage(contentType: string | null): Reader {
   const isLines = type.includes('text/event-stream') || type.includes('ndjson') || type.includes('jsonl')
   const decoder = new TextDecoder()
   let rest = ''
+  let isOver = false
   let whole: string[] | null = isLines ? null : []
   const line = (text: string) => {
     const data = text.startsWith('data:') ? text.slice(5).trim() : text.startsWith('{') ? text : ''
+    if (data === '[DONE]') isOver = true
     if (!data || data === '[DONE]') return
-    rough += roughlyIn(data.length)
+    isOver ||= (text.startsWith('{') ? LAST_LINE : LAST).test(data)
+    rough += roughlyIn(data)
     takeText(data)
   }
   return {
@@ -222,7 +244,8 @@ export function readUsage(contentType: string | null): Reader {
       }
       return used(rough)
     },
-    roughOutput: () => (isLines ? rough : Math.round(bytes / 4)),
+    roughOutput: () => Math.round(isLines ? rough : bytes / BYTES_PER_TOKEN),
+    isOver: () => isOver,
   }
 }
 
@@ -231,13 +254,16 @@ function amazonReader(take: (value: unknown) => void, used: (roughOutput: number
   let rest: Uint8Array = new Uint8Array(0)
   let rough = 0
   let isBroken = false
+  let isOver = false
   const payload = (bytes: Uint8Array) => {
-    rough += roughlyIn(bytes.byteLength)
     try {
-      const value = JSON.parse(new TextDecoder().decode(bytes)) as unknown
+      let text = new TextDecoder().decode(bytes)
+      let value = JSON.parse(text) as unknown
       // InvokeModelWithResponseStream wraps the model's own event
-      if (isObject(value) && typeof value.bytes === 'string') take(JSON.parse(Buffer.from(value.bytes, 'base64').toString('utf8')))
-      else take(value)
+      if (isObject(value) && typeof value.bytes === 'string') value = JSON.parse((text = Buffer.from(value.bytes, 'base64').toString('utf8')))
+      rough += roughlyIn(text)
+      take(value)
+      isOver ||= isObject(value) && ('metadata' in value || value.type === 'message_stop')
     } catch {
       // an event without JSON
     }
@@ -264,6 +290,7 @@ function amazonReader(take: (value: unknown) => void, used: (roughOutput: number
       rest = all.slice(at)
     },
     end: () => used(rough),
-    roughOutput: () => rough,
+    roughOutput: () => Math.round(rough),
+    isOver: () => isOver,
   }
 }

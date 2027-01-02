@@ -1,5 +1,5 @@
 import type { Round } from '../round.ts'
-import { always, has, neededFields } from './help.ts'
+import { always, customersFiles, has, neededFields } from './help.ts'
 
 export const zendesk: Round = {
   there: {
@@ -28,6 +28,8 @@ export const zendesk: Round = {
     await change('write-note', { ticket, text: name('a note') })
     await change('answer-customer', { ticket, text: name('an answer') })
     await read('read-conversation', { ticket }, { has: (all: any[]) => all.some(({ text }) => text.includes(name('an answer'))) })
+    await read('read-files', { ticket }, { has: { files: (all: any[]) => all.length === 0 } })
+    await part(async () => customersFiles(here, 'ticket', (await read('find-tickets', { madeSince: here.at(-60 * 1_440) }, { limit: 15 })).map((one: any) => one.ticket)))
     await part(async () => {
       const macros: any[] = []
       const found = [...(await read('find-macros', { words: 'a' })), ...(await read('find-macros', { words: 'e' }))].map(({ macro }: any) => macro)

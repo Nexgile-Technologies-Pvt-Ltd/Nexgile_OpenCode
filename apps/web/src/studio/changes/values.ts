@@ -597,6 +597,13 @@ export const scriptLimits: Phrase = (value, say) => {
 /** In which language a judge that is a program of the package is written (EVA-5). */
 export const languageOfJudge: Phrase = (value, say) => scriptLanguage(fieldsOf(value).language, say)
 /** In which a script is written, or how the numbers and dates of a file are. */
+/** The languages in which an agent writes, and the one for everybody else. */
+export const languageNames: Phrase = (value) => (Array.isArray(value) ? formatList(value.map((one) => formatLanguageName(raw(one)))) : formatLanguageName(raw(value)))
+export const writtenLanguages: Phrase = (value, say) => {
+  const { only, others } = fieldsOf(value)
+  const languages = languageNames(only, say)
+  return has(others) ? say.t('studio.changes.value.languagesAnd', { languages, others: languageNames(others, say) }) : languages
+}
 export const languageOf: Phrase = (value, say) => (isScriptLanguage(value) || typeof value !== 'string' ? scriptLanguage(value, say) : formatLanguageName(value))
 /** The columns of a table that a step writes: the heading of each one, and the field when that has another name. */
 export const columnsOf = (value: Json | undefined): string[] => itemsOf(value).map(fieldsOf).map(({ field, heading }) => (heading === undefined || heading === field ? raw(field) : `${raw(heading)} (${raw(field)})`))

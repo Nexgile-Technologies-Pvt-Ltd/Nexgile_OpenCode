@@ -7,7 +7,7 @@ const SCRIPTS: ReadonlyArray<[JudgeLanguage, RegExp]> = [
 ]
 
 /** The most usual small words of each language. A word that several have counts less for each of them. */
-const WORDS: Partial<Record<JudgeLanguage, string>> = {
+export const WORDS: Partial<Record<JudgeLanguage, string>> = {
   cs: 'a je se na v že to s do z si jsem by ale jako tak jsou po pro od nebo když jsme vás vám bude byl není váš prosím děkujeme',
   da: 'og i at det er en til på af for ikke der den med de har som kan vi du jeg om et men vil din dit os når hvis tak være bliver',
   de: 'der die das und ist nicht wir sie ich ein eine zu den mit für auf von im dem es sich haben auch ihre ihr ihnen wird sind bei an nach oder wenn aus bitte vielen dank uns werden kann',

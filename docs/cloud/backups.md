@@ -203,6 +203,7 @@ URL with its user or password.
 | `bun infra/dr/restore-db.ts --env <env> --from-dump <latest\|file\|key> --target <name>` | Restore a dump into a new database. Locally `latest` first writes a fresh dump of `nexgile` to `infra/.data/dr/` |
 | `bun infra/dr/restore-db.ts --env local --cleanup [--target <name>]` | Drop a database a restore made (default `drill`); refuses one without the restore mark |
 | `bun infra/dr/verify-db.ts --endpoint <url> [--source <url>] [--release <sha>] [--smoke-env <file> \| --no-smoke]` | Check a restored database (below) |
+| `bun infra/dr/after-restore.ts --replaced <url> --restored <url> --since <ISO time> [--apply]` | Bring a restored copy up to what the world knows before it takes the database's place: ended rights, switches, running workspaces, money, the audit log ([the runbook](../runbooks/restore-database.md#switch-over)). Changes nothing without `--apply` |
 | `bun infra/dr/restore-volume.ts --env <env> --workspace <id> --snapshot <id\|latest>` | Restore a snapshot of the workspace (`latest`: its newest) as its volume, never over one that exists: through OPS-11's `VolumeSnapshots` (locally the stack's Docker snapshots; a workspace without them gets a folder copy in `infra/.data/dr/restored/<workspace>`) |
 | `bun infra/dr/restore-volume.ts --env <env> --list`, `--env local --take <folder>` | List volume snapshots, locally also the ones platform-api took, each with its workspace and why it was taken; take a local one of a folder in `infra/.data/` (drills) |
 | `bun infra/dr/restore-object.ts --env <env> --bucket objects --key orgs/<orgId>/<class>/<objectId> --version <id>` | Copy an earlier version of an object over the current one |
@@ -237,6 +238,9 @@ is a count, a name or the smoke start, never customer content.
 | `foreign keys` | no row points at a row that is not there (one `not exists` per foreign key, multi-column keys included) |
 | `row counts` | with `--source`: every table's count is within 1% of the source's, except the tables marked `"counts": false` |
 | `smoke` | platform-api, started against the restored database with `PLATFORM_ROLE=api` on ports 4198 and 4199 and the environment of `--smoke-env` (default `infra/.env.local`), answers `GET /readyz` with 200; refused when a port is taken |
+
+What `after-restore.ts` takes, and of which table, stands in `infra/dr/after-restore-rules.ts`. A migration that adds a table
+which lets somebody in or holds a key fails its test until the table has a rule there, or a reason in `NOT_TAKEN`.
 
 `infra/dr/tables.json` lists every table of the platform database as `{ "<table>": { "optional": boolean, "counts":
 false } }`, with `counts` only where it is false. `"counts": false` marks a queue, cache or lock table whose rows come

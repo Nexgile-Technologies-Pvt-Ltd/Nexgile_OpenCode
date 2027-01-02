@@ -24,6 +24,7 @@ import {
   togglePersonReaction,
   wantsAgentReaction,
 } from '@nexgile/shared/reactions'
+import { isOnlyDelegated } from './delegation'
 import { isAttendedSession, type ManagedSession } from './managed-session'
 import { acquireSessionMiniAgent } from './mini-completion'
 import { sessionLog } from './runtime'
@@ -75,7 +76,7 @@ export async function toggleMessageReaction(this: SessionManager, sessionId: str
 export function wantsAgentReactionTo(managed: ManagedSession, message: Message): boolean {
   if (message.role !== 'user' || message.hidden || message.sender) return false
   if (!wantsAgentReaction(message.content)) return false
-  return getAgentReactionsEnabled() && isAttendedSession(managed)
+  return getAgentReactionsEnabled() && isAttendedSession(managed) && !isOnlyDelegated(managed)
 }
 
 /** The agent's latest final reply before `message` (the situation it answers), if any. */

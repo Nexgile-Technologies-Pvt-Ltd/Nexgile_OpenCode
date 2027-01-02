@@ -328,6 +328,33 @@ test('A4: two Editors change one item at once; the second is told, sees the firs
   expect((await itemOf(team, project.id, 'FB-1')).status).toBe('planned')
 })
 
+test('while the list and a message are open: a message that comes, a theme that somebody makes and what somebody else sorts are there without a reload', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: SECOND, orgRole: 'editor' }])
+  const project = await newProject(team, 'FBL', { [EDITOR]: 'editor', [SECOND]: 'editor' })
+  await memberItems(team, project.id, ['Search is slow'])
+  const list = team.people[EDITOR]!.page
+  const message = team.people[SECOND]!.page
+  const themeOfList = list.locator('[data-filter="theme"]')
+  const themeOfMessage = message.locator('select[data-feedback-set-theme]')
+  await list.goto(allFeedbackPath(team, project.key))
+  await expect(row(list, 'FB-1')).toBeVisible()
+  await message.goto(itemPath(team, project.key, 'FB-1'))
+  await expect(themeOfMessage).toBeVisible()
+
+  const params = { orgId: team.orgId, projectId: project.id }
+  await clientOf(team).call('specs.feedback.submit', { params, body: { title: 'The total is wrong', body: 'It counts the basket twice.' } }, { idempotencyKey: `e2e-${project.id}-later` })
+  await expect(row(list, 'FB-2')).toContainText('The total is wrong')
+  const { theme } = await clientOf(team).call('specs.themes.create', { params, body: { title: 'Speed of the search' } }, { idempotencyKey: `e2e-${project.id}-theme` })
+  await expect(themeOfList.locator('option', { hasText: 'Speed of the search' })).toHaveCount(1)
+  await expect(themeOfMessage.locator('option', { hasText: 'Speed of the search' })).toHaveCount(1)
+
+  // what is ticked stays ticked while the list follows
+  await row(list, 'FB-2').getByRole('checkbox').check()
+  await themeOfMessage.selectOption(theme.id)
+  await expect(row(list, 'FB-1')).toContainText('Speed of the search')
+  await expect(row(list, 'FB-2').getByRole('checkbox')).toBeChecked()
+})
+
 test('WI-7: an item and a theme link a web address with its host; http is refused in words; a Viewer only reads; Remove; axe', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
   const project = await newProject(team, 'FBW', { [EDITOR]: 'editor', [VIEWER]: 'viewer' })

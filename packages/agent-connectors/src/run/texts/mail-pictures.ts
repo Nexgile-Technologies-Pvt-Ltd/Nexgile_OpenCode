@@ -7,8 +7,11 @@ import { type PictureSeen, seenIn } from '../../calls/html.ts'
 import { bytesOfBase64 } from '../files.ts'
 import { sizeOfPicture } from '../pictures.ts'
 
-/** What lies beside the page of a mail. `id`: its `Content-ID`. Null: nobody has told it. `isInline`: its program says that it belongs to the text. */
-export interface Beside { id: string | null; name: string; type: string | null; isInline: boolean }
+/**
+ * What lies beside the page of a mail. `id`: its `Content-ID`. Null: nobody has told it. `isInline`: its program says that it belongs to the text. `width`, `height`: of the picture
+ * itself, where the system knows them.
+ */
+export interface Beside { id: string | null; name: string; type: string | null; isInline: boolean; width?: number | null; height?: number | null }
 /** One that stands on the page. Without `of` its bytes stand in the page itself. */
 export interface OnPage<One extends Beside> { name: string; type: string; of: One | null; data?: string; isSizeKnown: boolean }
 
@@ -22,14 +25,18 @@ const OF_PICTURE = /\.(?:png|jpe?g|jfif|gif|webp|bmp|tiff?|heic|heif|avif|svg|em
 export const isPictureFile = ({ name, type }: Pick<Beside, 'name' | 'type'>): boolean => /^image\//i.test(type ?? '') || (!/^(?:text|audio|video)\//i.test(type ?? '') && OF_PICTURE.test(name))
 
 const bare = (id: string): string => id.trim().replace(/^<|>$/g, '').toLowerCase()
-function numberIn(src: string): string | null {
+function asWritten(src: string): string | null {
   const said = /^cid:(.+)$/is.exec(src)?.[1]
   if (said === undefined) return null
   try {
-    return bare(decodeURIComponent(said))
+    return decodeURIComponent(said)
   } catch {
-    return bare(said)
+    return said
   }
+}
+function numberIn(src: string): string | null {
+  const said = asWritten(src)
+  return said === null ? null : bare(said)
 }
 /** Whether this page shows one that lies beside it, and no logo. Who knows that need not ask for the list of what lies there. */
 export function namesPictures(page: string): boolean {
@@ -47,6 +54,55 @@ function nameBeside(wanted: string, isTaken: (name: string) => boolean): string 
   return name
 }
 
+/**
+ * For a mail whose files nobody has asked for: where its pictures stand. Most programs write the name of the file into its number, as in "image001.png@01DB…",
+ * and the others are a "picture". Each time the same answer for the same picture.
+ */
+export function pictureByNumber(): (one: PictureSeen) => string | null {
+  const names = new Map<string, string | null>()
+  return ({ src, width, height }) => {
+    const known = names.get(src)
+    if (known !== undefined) return known
+    const [begin = ''] = (asWritten(src) ?? '').split('@')
+    const name = numberIn(src) === null || isSmall({ width, height }) ? null : OF_PICTURE.test(begin) ? safe(begin) : 'picture'
+    names.set(src, name)
+    return name
+  }
+}
+
+/**
+ * For a text whose files nobody has asked for, in a system that writes the address of each picture into it. `parts`: what only the addresses of those have
+ * that somebody has put there.
+ */
+export function pictureAtAddress(parts: readonly string[]): (one: PictureSeen) => string | null {
+  const names = new Map<string, string | null>()
+  return ({ src, width, height }) => {
+    const known = names.get(src)
+    if (known !== undefined) return known
+    let name: string | null = null
+    if (parts.some((part) => src.includes(part)) && !isSmall({ width, height }) && names.size < MOST_PICTURES) {
+      const taken = new Set([...names.values()].map((one) => one?.toLowerCase()))
+      name = nameBeside(safe(nameAt(src) ?? 'picture'), (wanted) => taken.has(wanted))
+    }
+    names.set(src, name)
+    return name
+  }
+}
+/** The name of the file in an address: what stands last in its path, or behind "?name=". */
+function nameAt(src: string): string | null {
+  const [path = '', behind = ''] = src.split(/[?#]/, 2)
+  for (const one of [/(?:^|&)name=([^&]{1,500})/.exec(behind)?.[1], path.slice(path.lastIndexOf('/') + 1)]) {
+    if (one === undefined) continue
+    try {
+      const name = decodeURIComponent(one.replaceAll('+', ' '))
+      if (OF_PICTURE.test(name)) return name
+    } catch {
+      if (OF_PICTURE.test(one)) return one
+    }
+  }
+  return null
+}
+
 /** For a part that says no name. */
 export function nameFor(type: string): string {
   const kind = /^image\/(?:x-)?([a-z0-9]{2,5})(?:\+xml)?$/i.exec(type)?.[1]?.toLowerCase()
@@ -62,8 +118,8 @@ export class MailPictures<One extends Beside> {
   private readonly names = new Map<string, string | null>()
   private readonly there = new Map<string, OnPage<One>>()
   private readonly standing = new Set<One>()
-  /** `beside`: all that lies beside the page. */
-  constructor(private readonly beside: readonly One[]) {}
+  /** `beside`: all that lies beside the page. `atAddress`: which of them this web address leads to. A page that a system keeps names its pictures so, and not by a number. */
+  constructor(private readonly beside: readonly One[], private readonly atAddress: (src: string) => One | undefined = () => undefined) {}
 
   /** For the reader of the page (`pictureOf`): each time the same answer for the same picture. */
   readonly nameOf = (one: PictureSeen): string | null => {
@@ -77,18 +133,20 @@ export class MailPictures<One extends Beside> {
     const isSizeKnown = width !== null && height !== null
     const isOut = isSmall({ width, height }) || this.there.size >= MOST_PICTURES
     const number = numberIn(src)
-    if (number === null) {
+    const there = number === null ? this.atAddress(src) : undefined
+    if (number === null && there === undefined) {
       const [, type = '', data] = /^data:image\/(png|jpe?g|gif|webp|bmp)(?:;[\w=-]{1,40}){0,3};base64,([A-Za-z0-9+/=\s]+)$/i.exec(src) ?? []
       if (data === undefined || isOut) return null
       const kind = type.toLowerCase()
       return this.put({ name: `picture.${kind.replace('jpeg', 'jpg')}`, type: `image/${kind.replace(/^jpg$/, 'jpeg')}`, of: null, data, isSizeKnown })
     }
-    const own = this.beside.find((one) => one.id !== null && bare(one.id) === number) ?? this.beside.find((one) => one.id === null && one.name.toLowerCase() === number.split('@')[0])
+    const own = there ?? this.beside.find((one) => one.id !== null && bare(one.id) === number) ?? this.beside.find((one) => one.id === null && one.name.toLowerCase() === number?.split('@')[0])
     if (own === undefined || !isPictureFile(own)) return null
     this.standing.add(own)
     // one file can stand on the page twice, under two ways to write its number
     const same = [...this.there.values()].find(({ of }) => of === own)
-    return same ? same.name : isOut ? null : this.put({ name: own.name, type: own.type ?? 'image/png', of: own, isSizeKnown })
+    const itself = { width: own.width ?? null, height: own.height ?? null }
+    return same ? same.name : isOut || isSmall(itself) ? null : this.put({ name: own.name, type: own.type ?? 'image/png', of: own, isSizeKnown: isSizeKnown || (itself.width !== null && itself.height !== null) })
   }
   private put(one: OnPage<One>): string {
     const isOther = (name: string): boolean => this.beside.some((other) => other !== one.of && !(other.isInline && isPictureFile(other)) && other.name.toLowerCase() === name)
@@ -129,6 +187,9 @@ export const withoutPictures = (text: string): string => text.replace(MARKS, (ma
 export const signOf = (name: string): string => `[image: ${name}]`
 /** Whether this text says where the picture stands. */
 export const isIn = (text: string, name: string): boolean => text.includes(signOf(name)) || text.includes(`[image: ${name}, `)
+/** A text with its pictures as Markdown writes them: "![](https://…)". */
+export const withSigns = (text: string, nameOf: (one: PictureSeen) => string | null): string =>
+  text.replace(/!\[[^\][\n]{0,300}\]\((https?:\/\/[^\s()]{1,2000})\)/g, (mark, src: string) => { const name = nameOf({ src, width: null, height: null }); return name === null ? mark : signOf(name) })
 /** A mail without a page: its program has written "[cid:image001.png@01DB…]" where the picture stood. */
 export const withNames = (text: string, nameOf: (one: PictureSeen) => string | null): string =>
   text.replace(/\[(cid:[^\]\s]{1,500})\]/gi, (mark, src: string) => { const name = nameOf({ src, width: null, height: null }); return name === null ? mark : signOf(name) })

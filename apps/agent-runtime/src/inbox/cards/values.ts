@@ -101,6 +101,11 @@ export class CardWriter {
     return new Intl.ListFormat(LOCALE[this.language]).format(names)
   }
 
+  /** `Polish or English` */
+  either(names: readonly string[]): string {
+    return new Intl.ListFormat(LOCALE[this.language], { type: 'disjunction' }).format(names)
+  }
+
   private format(style: Intl.DateTimeFormatOptions, at: Date): string {
     return new Intl.DateTimeFormat(LOCALE[this.language], { timeZone: this.timeZone, ...style }).format(at)
   }

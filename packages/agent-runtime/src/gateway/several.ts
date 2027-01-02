@@ -8,6 +8,7 @@ import { canBeOneOf, oneOfSeveral, standsBesideOthers } from '@nexgile/agent-spe
 import type { Approvals, Json, JsonObject, Observations, OneOfSeveral, RunScope, SeenThrough } from '../contracts/index.ts'
 import { openRow, readCaseKey, type RuntimeKeys } from '../record/index.ts'
 import { listEventsOfFamily, type Store } from '../store/index.ts'
+import { saidOf } from './heard-first.ts'
 import type { SaidAmounts } from './said-amounts.ts'
 import { saidByPeople, sayable } from './taken.ts'
 
@@ -87,9 +88,11 @@ export class SeveralRecords {
     for (const row of events) {
       const { event } = await openRow(store, { areaId, caseId: row.caseId, runId: row.runId }, row, key)
       // the same request comes again after a restart, and hears the same again
-      if (event.type !== 'action.refused' || event.problem.code !== ONE_OF_SEVERAL || (row.runId === runId && event.requestKey === requestKey)) continue
-      for (const name of namesOfDetails(event.problem.details, 'names')) heard.add(name)
-      for (const name of namesOfDetails(event.problem.details, 'first')) looked.add(name)
+      if (event.type !== 'action.refused' || (row.runId === runId && event.requestKey === requestKey)) continue
+      for (const details of saidOf(event.problem, ONE_OF_SEVERAL)) {
+        for (const name of namesOfDetails(details, 'names')) heard.add(name)
+        for (const name of namesOfDetails(details, 'first')) looked.add(name)
+      }
     }
     return namesIn(all.filter(({ isCut }) => !isCut)).every((name) => heard.has(name)) && namesIn(all.filter(({ isCut }) => isCut)).every((name) => heard.has(name) || looked.has(name))
   }

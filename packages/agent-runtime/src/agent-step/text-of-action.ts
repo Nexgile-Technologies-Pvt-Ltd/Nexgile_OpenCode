@@ -49,12 +49,20 @@ export interface ActionWithText {
   /** Whether this is an input that the tool takes. */
   fits: (input: JsonObject) => boolean
   onWait?: Parameters<typeof askAboutSentences>[0]['onWait']
+  /** What else is odd about the action. The agent hears it at the same time, and writes its text once. */
+  alsoOdd?: () => Promise<AlsoOdd>
+}
+
+/** `text`: what stands behind the rest of what the agent hears. `details`: the same for the record. */
+export interface AlsoOdd {
+  text: string
+  details?: JsonObject
 }
 
 /** What the action is done with, or what the agent hears in its place. `note`: what it has to know behind the answer of the system. */
 export type TextHeld = { input: JsonObject; note?: string } | { outcome: Extract<ToolOutcome, { kind: 'told' }> }
 
-export async function holdTextOfAction(step: TextOfAction, { key, tool, input, fits, onWait }: ActionWithText): Promise<TextHeld> {
+export async function holdTextOfAction(step: TextOfAction, { key, tool, input, fits, onWait, alsoOdd }: ActionWithText): Promise<TextHeld> {
   const { sources: { below, deeds, asks }, things, done, letter, heard } = step
   const schema = withWords(textsOf(tool.input), input)
   const texts = textsIn(input, schema)
@@ -72,8 +80,9 @@ export async function holdTextOfAction(step: TextOfAction, { key, tool, input, f
   const refuse = async (became: 'again' | 'stopped', text: string, person: string | null = null): Promise<TextHeld> => {
     await recordSentences(of, looked, became, person)
     const why = withoutSource(looked).length > 0 || looked.share.asks === undefined ? NOT_TRUE : NOT_COMPLETE
-    await step.write(`${key}/not-true`, refusal(step, key, tool.id, input, why))
-    return { outcome: told(`Refused (${why.code}). Nothing happened.`, ` ${text}`) }
+    const also = became === 'again' ? await alsoOdd?.() : undefined
+    await step.write(`${key}/not-true`, refusal(step, key, tool.id, input, { ...why, ...(also?.details && { details: also.details }) }))
+    return { outcome: told(`Refused (${why.code}). Nothing happened.`, ` ${text}${also?.text ?? ''}`) }
   }
   const goesOut = async (became: 'enough' | 'said' | 'let_go', person: string | null = null): Promise<TextHeld> => {
     // of a text that says nothing of the kind, there is nothing to tell
@@ -131,7 +140,7 @@ export const refusal = ({ step, agentId, forPerson }: Pick<TextOfAction, 'step' 
   { type: 'action.asked', v: 1, requestKey, step, tool: { kind: 'action', id }, agentId, forPerson, input, undoes: null },
   { type: 'action.refused', v: 2, requestKey, problem: recordedProblem(why), allowedBy: [] },
 ]
-interface Why { code: Refusal; message: string }
+interface Why { code: Refusal; message: string; details?: JsonObject }
 const NOT_TRUE: Why = { code: 'not_true', message: 'The text of the action says that something was done or will be done, and nothing shows it.' }
 const NOT_COMPLETE: Why = { code: 'not_complete', message: 'The text of the action is for whoever asked, and leaves out something that they asked for.' }
 

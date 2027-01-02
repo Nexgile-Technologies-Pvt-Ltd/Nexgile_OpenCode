@@ -279,7 +279,7 @@ export function codeImportHandlers(deps: AppDeps): Handlers<typeof SPECS_CODE_IM
         const row = await found(ctx, params.importId)
         if (row.kind !== 'database') throw new ApiError('conflict', 'Uploaded code has no routines of a database to compare.', { details: { reason: 'other_kind' } })
         if (!(await readyVersion(tx, params.importId))) throw new ApiError('conflict', 'The import has no version yet.', { details: { reason: 'no_version' } })
-        await askForComparison(tx, deps.db, params.importId, new Date(deps.now()))
+        if (!(await askForComparison(tx, deps.db, params.importId, new Date(deps.now())))) throw new ApiError('not_found')
         return readComparison(tx, params.importId)
       },
     },

@@ -255962,7 +255962,9 @@
                               "salutation",
                               "sum",
                               "weekday",
-                              "of_another"
+                              "of_another",
+                              "language",
+                              "letters"
                             ]
                           },
                           "written": {
@@ -255979,6 +255981,15 @@
                               "string",
                               "null"
                             ]
+                          },
+                          "language": {
+                            "type": "string"
+                          },
+                          "theirs": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
                           }
                         },
                         "required": [
@@ -261148,7 +261159,9 @@
                                   "salutation",
                                   "sum",
                                   "weekday",
-                                  "of_another"
+                                  "of_another",
+                                  "language",
+                                  "letters"
                                 ]
                               },
                               "written": {
@@ -261165,6 +261178,15 @@
                                   "string",
                                   "null"
                                 ]
+                              },
+                              "language": {
+                                "type": "string"
+                              },
+                              "theirs": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
                               }
                             },
                             "required": [
@@ -265347,7 +265369,9 @@
                                   "salutation",
                                   "sum",
                                   "weekday",
-                                  "of_another"
+                                  "of_another",
+                                  "language",
+                                  "letters"
                                 ]
                               },
                               "written": {
@@ -265364,6 +265388,15 @@
                                   "string",
                                   "null"
                                 ]
+                              },
+                              "language": {
+                                "type": "string"
+                              },
+                              "theirs": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
                               }
                             },
                             "required": [
@@ -269527,7 +269560,9 @@
                                   "salutation",
                                   "sum",
                                   "weekday",
-                                  "of_another"
+                                  "of_another",
+                                  "language",
+                                  "letters"
                                 ]
                               },
                               "written": {
@@ -269544,6 +269579,15 @@
                                   "string",
                                   "null"
                                 ]
+                              },
+                              "language": {
+                                "type": "string"
+                              },
+                              "theirs": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
                               }
                             },
                             "required": [

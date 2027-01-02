@@ -10,6 +10,7 @@ import type { Json, JsonObject, Observations, RunScope, SeenThrough, UnfinishedT
 import { openRow, readCaseKey, type RuntimeKeys } from '../record/index.ts'
 import { getsIt, isLetter } from '../said-no/index.ts'
 import { listEventsOfFamily, type Store, whoIsOurs } from '../store/index.ts'
+import { saidOf } from './heard-first.ts'
 import type { PreparedAction } from './release.ts'
 import type { SaidAmounts } from './said-amounts.ts'
 
@@ -95,8 +96,8 @@ export class LettersOfOthers {
     for (const row of events) {
       const { event } = await openRow(store, { areaId, caseId: row.caseId, runId: row.runId }, row, key)
       // the same request comes again after a restart, and hears the same again
-      if (event.type !== 'action.refused' || event.problem.code !== OF_SOMEBODY_ELSE || (row.runId === runId && event.requestKey === requestKey)) continue
-      for (const written of writtenIn(event.problem.details)) heard.add(written)
+      if (event.type !== 'action.refused' || (row.runId === runId && event.requestKey === requestKey)) continue
+      for (const details of saidOf(event.problem, OF_SOMEBODY_ELSE)) for (const written of writtenIn(details)) heard.add(written)
     }
     return all.every(({ written }) => heard.has(written))
   }

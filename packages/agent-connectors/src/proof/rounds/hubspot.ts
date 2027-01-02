@@ -1,5 +1,5 @@
 import { about, type Here, type Round } from '../round.ts'
-import { always, has, neededFields } from './help.ts'
+import { always, customersFiles, has, neededFields } from './help.ts'
 
 type Ids = Readonly<Record<'contact' | 'company' | 'deal' | 'ticket', any>>
 
@@ -232,9 +232,10 @@ export const hubspot: Round = {
     await read('find-tickets', { words: name('a ticket') }, { within: '2m', has: has('ticket', ticket) })
 
     await part(async () => {
-      const words = { en: `Write a mail with the subject "${mark}" to your help desk address in HubSpot.`, de: `Schreiben Sie eine Mail mit dem Betreff „${mark}“ an die Adresse Ihres Helpdesks in HubSpot.` }
+      const words = { en: `Write a mail with the subject "${mark}" and a picture in its text to your help desk address in HubSpot.`, de: `Schreiben Sie eine Mail mit dem Betreff „${mark}“ und einem Bild im Text an die Adresse Ihres Helpdesks in HubSpot.` }
       const { ticket: of } = await person('make-ticket', { words })
       await read('read-conversation', { ticket: of }, { has: (all: unknown[]) => all.length > 0 })
+      await part(() => customersFiles(here, 'ticket', [of]))
       await change('answer-customer', { ticket: of, text: name('an answer'), user: pick(colleagues, (one: any) => one.user !== null, 'a colleague').user })
     })
     await part(async () => {

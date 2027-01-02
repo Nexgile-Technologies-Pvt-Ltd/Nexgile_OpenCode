@@ -8,7 +8,7 @@
  */
 import { createHmac } from 'node:crypto'
 import { BadCommand, isRecord, jsonOf, mediaType, onlyFields, partsOf, PEOPLE, personOf, textIn, type Answer, type AppCall, type AppService, type Around, type Input, type Person, type SentAnswer } from './core.ts'
-import { COMPANIES, cursorOf, customerOf, CUSTOMERS, DeskHook, deskId, DeskSignIn, fromCursor, inSeconds, maybeText, pageOf, plainText, sizeOf } from './desk.ts'
+import { COMPANIES, cursorOf, customerOf, CUSTOMERS, type DeskFile, DeskFiles, DeskHook, deskId, DeskSignIn, fromCursor, inSeconds, maybeText, pageOf, plainText, sizeOf } from './desk.ts'
 import { html } from './oauth.ts'
 
 export const DEV_ZENDESK = {
@@ -24,6 +24,8 @@ export const DEV_ZENDESK = {
 
 const DOCS = 'https://developer.zendesk.com'
 const HOST = `${DEV_ZENDESK.site}.zendesk.com`
+/** Where Zendesk keeps the files. The number in front is the one of a group of servers. */
+const STORE = 'p19.zdusercontent.com'
 /** "It can take up to a few minutes for new tickets, users, and other resources to be indexed for search." */
 const INDEX_MS = 2 * 60_000
 /** "the ticket and ticket event export endpoints will not return data for the most recent minute" */
@@ -55,7 +57,8 @@ const isOwn = ({ type }: Field) => !['subject', 'status'].includes(type)
 
 const GROUPS = ['Support', 'Billing'].map(name => ({ id: deskId('zendesk/group', name), name }))
 interface User { id: number; name: string; email: string; phone: string | null; role: 'end-user' | 'agent' | 'admin'; organization: number | null; tags: string[]; locale: string }
-interface Comment { id: number; author: number; body: string; isPublic: boolean; at: string; files: Array<{ id: number; name: string; type: string; size: number }> }
+/** `html`: as it came in a mail. Without it, the text says everything. */
+interface Comment { id: number; author: number; body: string; html?: string; isPublic: boolean; at: string; files: DeskFile[] }
 interface Audit { id: number; author: number; at: string; custom: Record<string, unknown> }
 interface Ticket { id: number; externalId: string | null; subject: string; description: string; status: string; priority: string | null; type: string | null; tags: string[]; requester: number; assignee: number | null; group: number | null; organization: number | null; createdAt: string; updatedAt: string; fields: Map<number, FieldValue>; comments: Comment[]; audits: Audit[]; deleted: boolean }
 interface Macro { id: number; title: string; description: string | null; active: boolean; does: { status?: string; priority?: string; tags?: string[]; comment?: string; isPublic?: boolean; fields?: Array<[string, FieldValue]>; more?: Record<string, unknown> } }
@@ -88,10 +91,11 @@ const forbidden = () => new No(403, { error: 'Forbidden', description: 'You are 
 const tooMany = (seconds: number) => new No(429, { error: 'APIRateLimitExceeded', description: 'Number of allowed API requests per minute exceeded' }, { 'retry-after': String(seconds) })
 
 const agentsOf = () => PEOPLE.filter(({ outside, email }) => !outside && email.endsWith('@acme.test'))
-const START_FIELDS = ['id', 'customer', 'subject', 'text', 'status', 'priority', 'type', 'tags', 'group', 'assignee', 'fields'] as const
+const START_FIELDS = ['id', 'customer', 'subject', 'text', 'html', 'files', 'status', 'priority', 'type', 'tags', 'group', 'assignee', 'fields'] as const
 
 export function createZendesk(around: Around): AppService {
   const { now, limits } = around
+  const store = new DeskFiles(around, 60)
   const signIn = new DeskSignIn(now, { system: 'zendesk', title: 'Zendesk', clientId: DEV_ZENDESK.clientId, clientSecret: DEV_ZENDESK.clientSecret, scopes: DEV_ZENDESK.scopes, between: ' ', lasts: DEV_ZENDESK.lasts, replacesRefresh: true, itself: 'adam' })
   const hook = new DeskHook(around, (body) => {
     const id = crypto.randomUUID()
@@ -119,6 +123,7 @@ export function createZendesk(around: Around): AppService {
 
   function reset(): void {
     signIn.reset()
+    store.reset()
     hook.url = null
     users = [
       ...agentsOf().map((person): User => ({ id: agentId(person), name: person.name, email: person.email, phone: null, role: ['olivia', 'adam'].includes(person.key) ? 'admin' : 'agent', organization: null, tags: [], locale: 'en-US' })),
@@ -132,6 +137,16 @@ export function createZendesk(around: Around): AppService {
     begin({ customer: 'una', subject: 'Order "2027/03" is late', text: "Where is my order? It's been two weeks.", status: 'pending', priority: 'normal', type: 'question', group: 'Support', assignee: 'eddie' }, before(5))
     begin({ customer: 'otto', subject: 'Refund', text: 'I would like my money back.', status: 'new', group: 'Billing', fields: { refund: '49.90' } }, before(1))
     begin({ customer: 'kim2', subject: 'Danke', text: 'Alles gut.', status: 'closed' }, before(60))
+  }
+
+  const asPage = (text: string) => `<div class="zd-comment" dir="auto">${text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('\n', '<br>')}</div>`
+  /** The address of a file says which one it is, and leads on to the store for whoever may see the ticket. */
+  const linkTo = ({ key, name }: DeskFile) => `https://${HOST}/attachments/token/${key}/?name=${encodeURIComponent(name)}`
+  /** A mail of a customer. Its text alone has the picture in the words of Markdown. */
+  function mailIn(input: Input): Required<Pick<Comment, 'body' | 'html' | 'files'>> {
+    const { html: page, files } = store.taken(input, asPage)
+    const shown = page.replace(/<img [^>]*src="cid:([^"]*)"[^>]*>/g, (_, cid: string) => `![](${linkTo(files.find(one => one.cid === cid)!)})`)
+    return { html: page, files, body: input.html === undefined ? textIn(input, 'text') : shown.replace(/<br[^>]*>|<\/(?:p|div)>/g, '\n').replace(/<[^>]*>/g, '').replaceAll('&lt;', '<').replaceAll('&amp;', '&').trim() }
   }
 
   function begin(input: Input, at: string): Ticket {
@@ -151,10 +166,11 @@ export function createZendesk(around: Around): AppService {
       values.set(found.id, value as FieldValue)
     }
     if (input.tags !== undefined && (!Array.isArray(input.tags) || input.tags.some(tag => typeof tag !== 'string'))) throw new BadCommand('tags is a list of texts')
-    const text = maybeText(input, 'text') ?? ''
+    const came = input.html === undefined && input.files === undefined ? null : mailIn(input)
+    const text = came?.body ?? maybeText(input, 'text') ?? ''
     const id = input.id === undefined ? nextId() : Number(input.id)
     if (!Number.isInteger(id) || tickets.some(ticket => ticket.id === id)) throw new BadCommand('id is a number that no other ticket has')
-    const ticket: Ticket = { id, externalId: null, subject: textIn(input, 'subject'), description: text, status: one(input.status, 'status', STATUSES) ?? 'new', priority: one(input.priority, 'priority', PRIORITIES) ?? null, type: one(input.type, 'type', TYPES) ?? null, tags: (input.tags as string[] | undefined) ?? [], requester: customer.id, assignee: input.assignee === undefined ? null : agentId(personOf(input.assignee)), group: group?.id ?? null, organization: customer.organization, createdAt: at, updatedAt: at, fields: values, comments: [{ id: nextId(), author: customer.id, body: text, isPublic: true, at, files: [] }], audits: [{ id: nextId(), author: customer.id, at, custom: {} }], deleted: false }
+    const ticket: Ticket = { id, externalId: null, subject: textIn(input, 'subject'), description: text, status: one(input.status, 'status', STATUSES) ?? 'new', priority: one(input.priority, 'priority', PRIORITIES) ?? null, type: one(input.type, 'type', TYPES) ?? null, tags: (input.tags as string[] | undefined) ?? [], requester: customer.id, assignee: input.assignee === undefined ? null : agentId(personOf(input.assignee)), group: group?.id ?? null, organization: customer.organization, createdAt: at, updatedAt: at, fields: values, comments: [{ id: nextId(), author: customer.id, body: text, ...(came && { html: came.html }), isPublic: true, at, files: came?.files ?? [] }], audits: [{ id: nextId(), author: customer.id, at, custom: {} }], deleted: false }
     tickets.push(ticket)
     remember(ticket, Date.parse(at))
     return ticket
@@ -552,7 +568,16 @@ export function createZendesk(around: Around): AppService {
       asks(call, 'tickets:read')
       const ticket = ticketOf(parts.ticket!)
       const comments = query.get('sort') === '-created_at' ? [...ticket.comments].reverse() : ticket.comments
-      const page = byCursor(comments, call, 'comments', ({ id, author, body, isPublic, at: when, files }) => ({ id, type: 'Comment', audit_id: ticket.audits.find(one => one.at === when && one.author === author)?.id, via: { channel: 'web', source: { from: {}, to: {}, rel: null } }, author_id: author, body, plain_body: body, html_body: `<div class="zd-comment" dir="auto">${body.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('\n', '<br>')}</div>`, public: isPublic, created_at: when, attachments: files.map(file => ({ id: file.id, file_name: file.name, content_type: file.type, size: file.size, content_url: `https://${HOST}/attachments/token/made-up/?name=${encodeURIComponent(file.name)}` })) }))
+      // "When true, inline images are also listed as attachments in the response"
+      const withInline = query.get('include_inline_images') === 'true'
+      const page = byCursor(comments, call, 'comments', ({ id, author, body, html: kept, isPublic, at: when, files }) => ({
+        id, type: 'Comment', audit_id: ticket.audits.find(one => one.at === when && one.author === author)?.id, via: { channel: kept === undefined ? 'web' : 'email', source: { from: {}, to: {}, rel: null } }, author_id: author, body, plain_body: body,
+        html_body: kept === undefined ? asPage(body) : `<div class="zd-comment" dir="auto">${store.pageWith(kept, files, linkTo)}</div>`, public: isPublic, created_at: when, metadata: { system: {}, custom: {} },
+        attachments: files.filter(({ cid }) => withInline || cid === null).map(file => ({
+          url: `https://${HOST}/api/v2/attachments/${file.id}.json`, id: file.id, file_name: file.name, content_url: linkTo(file), mapped_content_url: linkTo(file), content_type: file.type, size: file.bytes.length, width: file.width, height: file.height,
+          inline: file.cid !== null, deleted: file.isGone, malware_access_override: false, malware_scan_result: file.isBad ? 'malware_found' : 'malware_not_found', thumbnails: [],
+        })),
+      }), 100)
       if (query.get('include') !== 'users') return page
       const { comments: shownOnes } = page.body as { comments: Array<{ author_id: number }> }
       return { ...page, body: { ...(page.body as object), users: users.filter(({ id }) => shownOnes.some(one => one.author_id === id)).map(shownUser) } }
@@ -602,13 +627,21 @@ export function createZendesk(around: Around): AppService {
   return {
     name: 'zendesk',
     label: 'Zendesk: tickets, answers, notes and macros',
-    hosts: [HOST],
+    hosts: [HOST, STORE],
     fixed: [`${HOST}/api/v2/users/me`, `${HOST}/api/v2/users/search`, `${HOST}/api/v2/help_center/articles/search`, `${HOST}/api/v2/macros/search`],
     async handle(call) {
       try {
         if (call.path === '/oauth/authorizations/new' && call.method === 'GET') return signIn.authorize(call)
         if (call.path === '/oauth/tokens' && call.method === 'POST') return await signIn.token(call)
+        if (call.host === STORE) return store.give(call)
         if (call.path.startsWith('/api/v2/')) return api(call)
+        const key = /^\/attachments\/token\/([^/]+)\/?$/.exec(call.path)?.[1]
+        if (key !== undefined && call.method === 'GET') {
+          // as with "private attachments": whoever may not see the ticket gets no file
+          asks(call, 'tickets:read')
+          const file = store.file(key)
+          return file && !file.isGone ? { status: 302, headers: { location: store.addressOf(file, STORE, 'attachment/10001') } } : html(404, 'Not here', '<h1>Not here</h1>')
+        }
         return html(404, 'Not here', '<h1>Not here</h1>')
       } catch (error) {
         if (error instanceof No) return refusal(error)
@@ -633,7 +666,7 @@ export function createZendesk(around: Around): AppService {
     guide: {
       follows: [`${DOCS}/api-reference/ticketing/tickets/tickets/`, `${DOCS}/api-reference/ticketing/ticket-management/search/`, `${DOCS}/api-reference/ticketing/ticket-management/incremental_exports/`, `${DOCS}/api-reference/ticketing/business-rules/macros/`, `${DOCS}/api-reference/webhooks/event-types/ticket-events/`, `${DOCS}/documentation/webhooks/verifying/`, `${DOCS}/api-reference/introduction/rate-limits/`],
       read: '2026-12-28',
-      notPlayed: ['the other hosts: only the site "acme" is there', 'files, forms, brands, custom statuses, followers, side conversations and merged tickets', 'the search of anything but tickets, and other properties than status, priority, requester, assignee, organization, tags, updated and created', 'triggers other than the mail to the customer about a public comment'],
+      notPlayed: ['the other hosts: only the site "acme" is there', 'forms, brands, custom statuses, followers, side conversations and merged tickets', 'the search of anything but tickets, and other properties than status, priority, requester, assignee, organization, tags, updated and created', 'triggers other than the mail to the customer about a public comment'],
       refusals: [
         { what: 'A token that is unknown, ended or taken back', answer: '401 invalid_token', document: `${DOCS}/documentation/ticketing/working-with-oauth/creating-and-using-oauth-tokens-with-the-api/` },
         { what: 'A call that needs a scope the token does not have, or somebody without a seat', answer: '403 Forbidden', document: `${DOCS}/api-reference/introduction/security-and-auth/` },
@@ -649,13 +682,19 @@ export function createZendesk(around: Around): AppService {
     commands: {
       app: hook.command,
       write: {
-        takes: '{ "customer": "kim", "text": "It is hot", "subject"?: "My printer", "ticket"?: "<number or subject>" }: the customer writes, a new ticket or once more to one',
+        takes: '{ "customer": "kim", "text": "It is hot" or "html": "<p>…<img src=\\"cid:shot\\"></p>", "files"?: [{ "name": "a.png", "base64": "…", "cid"?: "shot" }], "subject"?: "My printer", "ticket"?: "<number or subject>" }: the customer writes, a new ticket or once more to one',
         async run(input) {
-          onlyFields(input, 'customer', 'text', 'subject', 'ticket')
+          onlyFields(input, 'customer', 'text', 'html', 'files', 'subject', 'ticket')
           const customer = users.find(({ email }) => email === customerOf(input.customer).email)!
-          const text = textIn(input, 'text')
-          if (input.ticket !== undefined) return byHand(meant(input), customer, { comment: { body: text, public: true } })
-          const ticket = begin({ customer: input.customer, subject: maybeText(input, 'subject') ?? text.slice(0, 80), text }, stamp())
+          const { text, html: page, files } = input
+          if (input.ticket !== undefined) {
+            const { body, html: kept, files: came } = mailIn({ text, html: page, files })
+            const ticket = meant(input)
+            const done = await byHand(ticket, customer, { comment: { body, public: true } })
+            Object.assign(ticket.comments.at(-1)!, { ...(page !== undefined && { html: kept }), files: came })
+            return done
+          }
+          const ticket = begin({ customer: input.customer, subject: maybeText(input, 'subject') ?? (maybeText(input, 'text') ?? 'A mail').slice(0, 80), ...(text !== undefined && { text }), ...(page !== undefined && { html: page }), ...(files !== undefined && { files }) }, stamp())
           return { ticket: ticket.id, sent: await tell(ticket, 'created', {}) }
         },
       },
@@ -669,6 +708,7 @@ export function createZendesk(around: Around): AppService {
           return byHand(meant(input), by, { ...(input.status !== undefined && { status: input.status }), ...(input.priority !== undefined && { priority: input.priority }), ...(said !== undefined && { comment: { body: said, public: input.answer !== undefined } }) })
         },
       },
+      ...store.commands,
       ...signIn.commands,
     },
     messages: () => tickets.flatMap(({ subject, comments }) => comments.map(({ author, body, isPublic, at }) => ({ at, from: userOf(author)!.name, place: subject, text: body, more: isPublic ? '' : 'a note for colleagues' }))),
