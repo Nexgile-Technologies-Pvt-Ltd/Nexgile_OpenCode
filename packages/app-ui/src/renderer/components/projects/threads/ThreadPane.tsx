@@ -700,7 +700,7 @@ function ThreadMessageBox({ workspaceId, projectSlug, thread, threadsConnection,
             sendTestId="thread-pane-send"
           />
         }
-        toolbarEnd={!readOnly ? <>{OwnUseSign && <OwnUseSign work="thread" isWorking={!!thread.running} />}<ThreadModelPicker workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} inheritedConnection={threadsConnection} /></> : undefined}
+        toolbarEnd={!readOnly ? <>{OwnUseSign && <OwnUseSign work="thread" isWorking={!!thread.running && !thread.retry} />}<ThreadModelPicker workspaceId={workspaceId} projectSlug={projectSlug} thread={thread} inheritedConnection={threadsConnection} /></> : undefined}
         toolbarTestId="thread-profile"
       >
         <ComposerTextarea

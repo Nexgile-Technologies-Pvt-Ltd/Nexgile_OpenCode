@@ -376,6 +376,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
           paused={!!state.pausedAt}
           runningElsewhere={state.runningElsewhere}
           working={state.coordinatorWorking && !state.runningElsewhere}
+          isThreadWorking={state.threads.some(thread => thread.running && !thread.retry)}
           onStop={stopCoordinator}
           onSent={() => { showNewest(); onSent?.() }}
           leading={state.folder ? <ProjectFolderChip folder={state.folder} onOpen={openFolderSettings} /> : undefined}

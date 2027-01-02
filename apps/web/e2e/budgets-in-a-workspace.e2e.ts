@@ -201,13 +201,16 @@ test('a thread waits and goes on by itself, also after its container was killed;
     return { text: 'The chat goes on.' }
   })
   await startThreadsWithoutAsking(page, project)
-  await page.reload() // the project knows then that its repository is trusted
+  // its repository was trusted beside it, and the workstream that is open knows that
+  await expect(page.getByTestId('project-chat-input')).toBeVisible()
+  await expect(page.getByTestId('threads-untrusted-folder')).toHaveCount(0)
   await page.getByTestId('project-chat-input').fill('Count to six')
   await page.keyboard.press('Enter')
   const waits = page.locator('[data-retry-kind="budget"]')
   await expect(cardState(page, 'Count to six')).toHaveAttribute('data-thread-state', 'working', { timeout: 60_000 })
   await expect(waits.first()).toBeVisible({ timeout: 60_000 })
   await expect(waits.first()).toContainText(en('chat.budgetEnd.organization.month'))
+  await expect(page.locator('[data-use-sign="end"]').first()).toBeVisible()
   // three dollars: at most one answer more than that
   const before = steps
   expect(before).toBeGreaterThanOrEqual(3)
