@@ -37,7 +37,8 @@ and a config folder.
   every browser; closed when no page has been open for `CHROMIUM_IDLE_CLOSE_MS` (10 min).
   Chromium's own sandbox is always asked for (`chromiumSandbox: true`); nothing in the package
   can turn it off. The runner's shutdown closes it (`handleSIGTERM: false`). WebRTC is kept to the
-  proxy (`--force-webrtc-ip-handling-policy=disable_non_proxied_udp`). More than 3 crashes in
+  proxy (`--force-webrtc-ip-handling-policy=disable_non_proxied_udp`), and letters have no coloured edges
+  (`--disable-lcd-text`), so that one page gives one picture on every machine. More than 3 crashes in
   10 minutes pause browser calls for 5 minutes with a message that says so. Under Bun the host
   keeps every child started with extra pipes reachable (`keepBunChildPipes`): Bun 1.3.10 closes an
   ended Chromium's pipe numbers (fd 3 and 4, Playwright's) a second time when it garbage-collects

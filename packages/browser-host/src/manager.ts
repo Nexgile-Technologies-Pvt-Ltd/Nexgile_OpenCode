@@ -755,8 +755,9 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       log: this.log,
       launch: options.launch,
       executablePath: options.executablePath,
-      // WebRTC must not reach the network around the gateway: only proxied traffic leaves
-      args: ['--force-webrtc-ip-handling-policy=disable_non_proxied_udp', ...(options.network.chromiumArgs ?? []), ...(options.chromiumArgs ?? [])],
+      // WebRTC must not reach the network around the gateway: only proxied traffic leaves.
+      // Letters without coloured edges, which a system's fonts may ask for: what is drawn anew for a part of a page cuts them off, so the same page gave two pictures.
+      args: ['--force-webrtc-ip-handling-policy=disable_non_proxied_udp', '--disable-lcd-text', ...(options.network.chromiumArgs ?? []), ...(options.chromiumArgs ?? [])],
       proxy: options.network.proxy,
       now: this.now,
       onLost: (detail) => {
