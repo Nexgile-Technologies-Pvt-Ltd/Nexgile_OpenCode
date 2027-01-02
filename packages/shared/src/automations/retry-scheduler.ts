@@ -13,6 +13,7 @@
  */
 
 import { readFile, writeFile, appendFile } from 'fs/promises';
+import { saveFileSync } from '../utils/files.ts';
 import { join } from 'path';
 import { createLogger } from '../utils/debug.ts';
 import { executeWebhookRequest, createWebhookHistoryEntry, type WebhookReplay } from './webhook-utils.ts';
@@ -240,7 +241,7 @@ export class RetryScheduler {
         await writeFile(queuePath, '', 'utf-8');
       } else {
         const content = remaining.map(e => JSON.stringify(e)).join('\n') + '\n';
-        await writeFile(queuePath, content, 'utf-8');
+        saveFileSync(queuePath, content);
       }
     } catch (err) {
       log.debug(`[RetryScheduler] Tick error: ${err}`);

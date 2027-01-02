@@ -13,6 +13,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSyn
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { exactTunnelHost } from '@nexgile/platform-client'
+import { overwriteFileSync } from '@nexgile/shared/utils/overwrite'
 import { FailedError } from '../exit-codes'
 import type { Launch } from '../engine/start'
 import { installedAs } from '../update/place'
@@ -219,9 +220,9 @@ function changePersonsFile(at: SshPlace, change: (text: string) => string): bool
     replaceFile(path, after, mode)
     if (process.platform !== 'win32') chmodSync(path, mode)
   } catch (error) {
-    // a folder in which nobody may make a file, with a file that may be written
+    // a folder in which nobody may make a file, with a file that may be written; on a full disk it stays as it was
     try {
-      writeFileSync(path, after)
+      overwriteFileSync(path, after)
     } catch {
       throw new FailedError(`${why(error)}\nAdd this line at its top yourself: Include nexgile/config`)
     }

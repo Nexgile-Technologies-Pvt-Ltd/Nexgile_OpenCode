@@ -1,7 +1,8 @@
 /** What a person wrote in a folder, for the up key. One line for each message, so that two programs can write at the same time. */
 import { createHash } from 'node:crypto'
-import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { overwriteFileSync } from '@nexgile/shared/utils/overwrite'
 
 const KEPT = 500
 const MOST_BYTES = 2_000_000
@@ -23,7 +24,7 @@ export function openHistory(configDir: string, folder: string): History {
         return []
       }
     }).slice(-KEPT)
-    if (statSync(file).size > MOST_BYTES) writeFileSync(file, entries.map((text) => `${JSON.stringify(text)}\n`).join(''), { mode: 0o600 })
+    if (statSync(file).size > MOST_BYTES) overwriteFileSync(file, entries.map((text) => `${JSON.stringify(text)}\n`).join(''), { mode: 0o600 })
   } catch { /* none yet */ }
   return {
     entries,

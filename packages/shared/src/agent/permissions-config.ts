@@ -12,6 +12,7 @@
  */
 
 import { existsSync, readFileSync, mkdirSync, writeFileSync } from '../utils/guarded-fs.ts';
+import { saveFileSync } from '../utils/files.ts';
 import { resolveConfigDir } from '../config/paths.ts';
 import { join } from 'path';
 import { debug } from '../utils/debug.ts';
@@ -124,7 +125,7 @@ export function ensureDefaultPermissions(): void {
 
     if (bundledVersion > installedVersion) {
       const merged = migratePermissions(installed, bundled);
-      writeFileSync(destPath, JSON.stringify(merged, null, 2), 'utf-8');
+      saveFileSync(destPath, JSON.stringify(merged, null, 2));
       debug('[Permissions] Migrated from', installedVersion, 'to', bundledVersion);
     } else {
       debug('[Permissions] Already up to date:', installedVersion);
@@ -584,7 +585,7 @@ export function loadRawSourcePermissions(workspaceRootPath: string, sourceSlug: 
 export function saveWorkspacePermissions(workspaceRootPath: string, config: PermissionsConfigFile): void {
   const filePath = getWorkspacePermissionsPath(workspaceRootPath);
   mkdirSync(workspaceRootPath, { recursive: true });
-  writeFileSync(filePath, `${JSON.stringify(config, null, 2)}\n`, 'utf-8');
+  saveFileSync(filePath, `${JSON.stringify(config, null, 2)}\n`);
   permissionsConfigCache.invalidateWorkspace(workspaceRootPath);
 }
 
@@ -595,7 +596,7 @@ export function saveSourcePermissions(workspaceRootPath: string, sourceSlug: str
   const filePath = getSourcePermissionsPath(workspaceRootPath, sourceSlug);
   const sourceDir = getSourcePath(workspaceRootPath, sourceSlug);
   mkdirSync(sourceDir, { recursive: true });
-  writeFileSync(filePath, `${JSON.stringify(config, null, 2)}\n`, 'utf-8');
+  saveFileSync(filePath, `${JSON.stringify(config, null, 2)}\n`);
   permissionsConfigCache.invalidateSource(workspaceRootPath, sourceSlug);
 }
 

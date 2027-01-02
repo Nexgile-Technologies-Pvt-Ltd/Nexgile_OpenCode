@@ -1,4 +1,5 @@
-import { readFile, writeFile } from '@nexgile/shared/utils/guarded-fs-promises'
+import { saveFileSync } from '@nexgile/shared/utils/files'
+import { readFile } from '@nexgile/shared/utils/guarded-fs-promises'
 import { join } from 'path'
 import { RPC_CHANNELS, AUTOMATIONS_LOAD_ISSUES_KEY } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
@@ -76,7 +77,7 @@ async function withAutomationMatcher(workspaceId: string, eventName: string, mat
       }
     }
 
-    await writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf-8')
+    saveFileSync(configPath, JSON.stringify(config, null, 2) + '\n')
   })
 }
 
@@ -102,7 +103,7 @@ export async function updateAutomationsFile<T>(
       }
     }
     const { changed, result } = mutate(config)
-    if (changed) await writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf-8')
+    if (changed) saveFileSync(configPath, JSON.stringify(config, null, 2) + '\n')
     return result
   })
 }
@@ -403,7 +404,7 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
         ...(!project && input.permissionMode !== undefined ? { permissionMode: input.permissionMode } : {}),
       }, generateShortId(), Date.now())
       scheduled.push(matcher as unknown as Record<string, unknown>)
-      await writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf-8')
+      saveFileSync(configPath, JSON.stringify(config, null, 2) + '\n')
       log.info(`[Automations] Added scheduled task ${matcher.id} to ${project ? `project ${project.config.slug}` : 'the workspace'}`)
       return { id: matcher.id, matcherIndex: scheduled.length - 1 }
     })
@@ -446,7 +447,7 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
         ...(projectId && input.runMode ? { runMode: input.runMode } : {}),
         ...(projectId && input.githubTrigger !== undefined ? { githubTrigger: input.githubTrigger } : {}),
       }, Date.now())
-      await writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf-8')
+      saveFileSync(configPath, JSON.stringify(config, null, 2) + '\n')
       log.info(`[Automations] Edited scheduled task ${input.id}`)
       return { id: input.id, matcherIndex: index }
     })

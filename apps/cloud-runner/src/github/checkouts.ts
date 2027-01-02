@@ -35,7 +35,8 @@
  * Each clone or fetch is one `github.checkout` line (repository, action, result, code, seconds).
  */
 import { spawn } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync } from 'node:fs'
+import { saveFileSync } from '@nexgile/shared/utils/files'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import type { CodePage } from '@nexgile/platform-client'
@@ -1050,7 +1051,7 @@ export class Checkouts {
   private saveRemembered(): void {
     try {
       mkdirSync(dirname(this.opts.stateFile), { recursive: true, mode: 0o700 })
-      writeFileSync(this.opts.stateFile, `${JSON.stringify({ repositories: [...this.remembered.values()] }, null, 2)}\n`, { mode: 0o600 })
+      saveFileSync(this.opts.stateFile, `${JSON.stringify({ repositories: [...this.remembered.values()] }, null, 2)}\n`, 0o600)
     } catch (error) {
       logEvent('github.workspace', { result: 'error', step: 'save_state', reason: error instanceof Error ? error.message.slice(0, 200) : String(error) }, 'warn')
     }

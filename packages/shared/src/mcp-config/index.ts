@@ -17,7 +17,8 @@
  * server to one of the files after the user confirms it in a dialog.
  */
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from '../utils/guarded-fs.ts'
+import { existsSync, mkdirSync, readFileSync, readdirSync } from '../utils/guarded-fs.ts'
+import { saveFileSync } from '../utils/files.ts'
 import { dirname, join } from 'node:path'
 import { CONFIG_DIR } from '../config/paths.ts'
 import { stripJsonComments } from '../keybindings/format.ts'
@@ -58,7 +59,7 @@ function writeServers(path: string, raw: Record<string, unknown>, servers: Recor
   const text = `${JSON.stringify({ ...raw, mcpServers: servers }, null, 2)}\n`
   if (path === getUserMcpConfigPath()) {
     mkdirSync(dirname(path), { recursive: true })
-    return writeFileSync(path, text, 'utf-8')
+    return saveFileSync(path, text)
   }
   makeProjectFolder(dirname(path))
   writeProjectFile(path, text)

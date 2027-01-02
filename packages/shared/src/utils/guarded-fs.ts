@@ -17,8 +17,9 @@ import { dirname } from 'node:path';
 import { isSandboxForced } from '../sandbox/settings.ts';
 import { leadsToClosed } from '../agent/core/cloud-path-guard.ts';
 import { realPlace } from './file-place.ts';
+import { overwriteFileSync, overwriteSync } from './overwrite.ts';
 
-export { chmodSync, closeSync, constants, fstatSync, lstatSync, mkdtempSync, readlinkSync, readSync, realpathSync, unwatchFile, watch, watchFile } from 'node:fs';
+export { accessSync, chmodSync, closeSync, constants, fstatSync, lstatSync, mkdtempSync, readlinkSync, readSync, realpathSync, unwatchFile, watch, watchFile } from 'node:fs';
 export type { BigIntStats, Dirent, FSWatcher, Stats } from 'node:fs';
 
 /** `path` when it is a name that a link could lead away from here, in the cloud. */
@@ -78,15 +79,13 @@ export const readdirSync = ((path: fs.PathLike, options?: never) => (isNotThere(
 
 export const mkdirSync = ((path: fs.PathLike, options?: never) => (isNotThere(path) ? notThere('mkdir', path) : fs.mkdirSync(path, options))) as typeof fs.mkdirSync;
 
+/** As that of Node, and what the file held stays in it when there is no room for the new (`overwrite.ts`). */
 export const writeFileSync: typeof fs.writeFileSync = (path, data, options) => {
   const name = nameOf(path);
-  const { flag = 'w', mode } = typeof options === 'object' && options !== null ? options : {};
-  if (name === null) return fs.writeFileSync(path, data, options);
+  const { flag = 'w', mode, encoding } = typeof options === 'object' && options !== null ? options : { encoding: options };
+  if (name === null) return flag === 'w' && typeof path !== 'number' ? overwriteFileSync(path, data, options) : fs.writeFileSync(path, data, options);
   if (flag !== 'w') return isNotThere(path) ? notThere('open', path) : fs.writeFileSync(path, data, options);
-  withOpen(name, fs.constants.O_WRONLY | fs.constants.O_CREAT, mode, (fd) => {
-    fs.ftruncateSync(fd);
-    fs.writeFileSync(fd, data, options);
-  });
+  withOpen(name, fs.constants.O_WRONLY | fs.constants.O_CREAT, mode, (fd) => overwriteSync(fd, data, encoding as BufferEncoding | null | undefined));
 };
 
 export const copyFileSync: typeof fs.copyFileSync = (from, to, mode) => {

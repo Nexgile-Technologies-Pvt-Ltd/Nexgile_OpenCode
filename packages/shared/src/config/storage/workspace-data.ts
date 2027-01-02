@@ -5,6 +5,7 @@
  */
 
 import { existsSync, mkdirSync, writeFileSync, rmSync } from 'fs';
+import { saveFileSync } from '../../utils/files.ts';
 import { join } from 'path';
 import { readJsonFileSync } from '../../utils/files.ts';
 import { CONFIG_DIR } from '../paths.ts';
@@ -58,7 +59,7 @@ export function saveWorkspaceConversation(
   };
 
   try {
-    writeFileSync(filePath, JSON.stringify(conversation, null, 2), 'utf-8');
+    saveFileSync(filePath, JSON.stringify(conversation, null, 2));
   } catch (e) {
     // Handle cyclic structures or other serialization errors
     console.error(`[storage] [CYCLIC STRUCTURE] Failed to save workspace conversation:`, e);
@@ -82,7 +83,7 @@ export function saveWorkspaceConversation(
         tokenUsage,
         savedAt: Date.now(),
       };
-      writeFileSync(filePath, JSON.stringify(sanitizedConversation, null, 2), 'utf-8');
+      saveFileSync(filePath, JSON.stringify(sanitizedConversation, null, 2));
       console.error(`[storage] Saved sanitized workspace conversation successfully`);
     } catch (e2) {
       console.error(`[storage] Failed to save even sanitized workspace conversation:`, e2);
@@ -133,7 +134,7 @@ export function clearWorkspaceConversation(workspaceId: string): void {
 export function saveWorkspacePlan(workspaceId: string, plan: Plan): void {
   const dir = ensureWorkspaceDir(workspaceId);
   const filePath = join(dir, 'plan.json');
-  writeFileSync(filePath, JSON.stringify(plan, null, 2), 'utf-8');
+  saveFileSync(filePath, JSON.stringify(plan, null, 2));
 }
 
 /**

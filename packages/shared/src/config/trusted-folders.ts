@@ -17,7 +17,8 @@
  * in its own session folder, which is too.
  */
 
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { saveFileSync } from '../utils/files.ts';
 import { dirname, isAbsolute, join, parse, relative, resolve } from 'node:path';
 import { followed } from '../utils/file-place.ts';
 import { resolveConfigDir } from './paths.ts';
@@ -87,7 +88,7 @@ function save(folders: TrustedFolder[]): void {
   const file = getTrustedFoldersPath();
   mkdirSync(dirname(file), { recursive: true });
   const body: TrustedFoldersFile = { version: 1, folders };
-  writeFileSync(file, `${JSON.stringify(body, null, 2)}\n`, 'utf-8');
+  saveFileSync(file, `${JSON.stringify(body, null, 2)}\n`);
   cache = null;
 }
 

@@ -12,8 +12,9 @@
  * prevents concurrent file corruption.
  */
 
-import { appendFile, readFile, writeFile } from 'fs/promises';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFile, readFile } from 'fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
+import { saveFileSync } from '../utils/files.ts';
 import { join } from 'path';
 import { workspaceFolderName } from '../utils/workspace-slug.ts';
 import { logAutomationHistoryEntry } from '../output-logs/automation-history.ts';
@@ -114,7 +115,7 @@ export function compactAutomationHistorySync(
   const result = compactEntries(content, maxPerMatcher, maxTotal);
   if (!result) return;
 
-  writeFileSync(historyPath, result, 'utf-8');
+  saveFileSync(historyPath, result);
   log.debug(`[HistoryStore] Startup compaction complete`);
 }
 
@@ -137,7 +138,7 @@ async function runCompaction(
   const result = compactEntries(content, maxPerMatcher, maxTotal);
   if (!result) return;
 
-  await writeFile(historyPath, result, 'utf-8');
+  saveFileSync(historyPath, result);
   log.debug(`[HistoryStore] Compacted history`);
 }
 

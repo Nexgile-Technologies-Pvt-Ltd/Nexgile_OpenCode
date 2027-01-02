@@ -5,6 +5,7 @@ import type { PathLike } from 'node:fs';
 import { resolve } from 'node:path';
 import { isNotThere, isPlaceNotThere, nameOf, notThere } from './guarded-fs.ts';
 import { leadsToClosed } from '../agent/core/cloud-path-guard.ts';
+import { overwrite } from './overwrite.ts';
 
 export type { FileHandle } from 'node:fs/promises';
 
@@ -32,15 +33,15 @@ export const readFile = (async (path: PathLike | fs.FileHandle, options?: Parame
   }
 }) as typeof fs.readFile;
 
+/** As that of Node, and what the file held stays in it when there is no room for the new (`overwrite.ts`). */
 export const writeFile = (async (path: PathLike | fs.FileHandle, data: never, options?: Parameters<typeof fs.writeFile>[2]) => {
   const name = nameOf(path);
-  const { flag = 'w', mode } = typeof options === 'object' && options !== null ? options : {};
+  const { flag = 'w', mode, encoding } = typeof options === 'object' && options !== null ? options : { encoding: options };
   if (name === null) return fs.writeFile(path, data, options);
   if (flag !== 'w') return isNotThere(path) ? notThere('open', path) : fs.writeFile(path, data, options);
   const file = await openHere(name, constants.O_WRONLY | constants.O_CREAT, mode as number | undefined);
   try {
-    await file.truncate();
-    await file.writeFile(data, options as never);
+    await overwrite(file, data, encoding as BufferEncoding | null | undefined);
   } finally {
     await file.close();
   }

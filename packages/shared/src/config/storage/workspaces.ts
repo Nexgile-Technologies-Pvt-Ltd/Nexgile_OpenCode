@@ -4,7 +4,8 @@
  * Split out of storage.ts (issue #90); storage.ts re-exports the public names.
  */
 
-import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs';
+import { existsSync, readFileSync, rmSync, statSync } from 'fs';
+import { saveFileSync } from '../../utils/files.ts';
 import { join } from 'path';
 import { getCredentialManager } from '../../credentials/index.ts';
 import { getOrCreateLatestSession, type SessionConfig } from '../../sessions/index.ts';
@@ -131,11 +132,7 @@ export function removeRemoteWorkspaces(): Array<{ id: string; rootPath: string; 
     // unreadable backup: start a new list
   }
   const removedAt = new Date().toISOString();
-  writeFileSync(
-    backupPath,
-    JSON.stringify([...previous, ...removed.map(w => ({ ...w, removedAt }))], null, 2),
-    'utf-8',
-  );
+  saveFileSync(backupPath, JSON.stringify([...previous, ...removed.map(w => ({ ...w, removedAt }))], null, 2));
 
   config.workspaces = config.workspaces.filter(w => !isRemote(w));
   if (config.activeWorkspaceId && !config.workspaces.some(w => w.id === config.activeWorkspaceId)) {

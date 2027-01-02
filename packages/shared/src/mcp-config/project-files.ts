@@ -20,7 +20,8 @@
 
 import { createHash } from 'node:crypto'
 import { statSync } from 'node:fs'
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from '../utils/guarded-fs.ts'
+import { existsSync, mkdirSync, readFileSync, readdirSync } from '../utils/guarded-fs.ts'
+import { saveFileSync } from '../utils/files.ts'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { resolveConfigDir } from '../config/paths.ts'
 import { normalizeFolderPath, isPathInside } from '../config/trusted-folders.ts'
@@ -193,7 +194,7 @@ function readApprovals(): ApprovalsFile {
 function writeApprovals(data: ApprovalsFile): void {
   const path = getProjectMcpApprovalsPath()
   mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(path, `${JSON.stringify(data, null, 2)}\n`, 'utf-8')
+  saveFileSync(path, `${JSON.stringify(data, null, 2)}\n`)
   approvalsCache = null
 }
 

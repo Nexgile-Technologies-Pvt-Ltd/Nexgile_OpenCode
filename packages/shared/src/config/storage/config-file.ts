@@ -5,6 +5,7 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync } from 'fs';
+import { saveFileSync } from '../../utils/files.ts';
 import { join } from 'path';
 import { createWorkspaceAtPath, isValidWorkspace } from '../../workspaces/storage.ts';
 import { initializeDocs } from '../../docs/index.ts';
@@ -305,7 +306,8 @@ export function backupConfigFile(): void {
     // before any mutation, so it holds the good pre-reset state. A second startup that
     // day (e.g. after a reset already nuked the registry) must NOT clobber it.
     if (existsSync(dated)) return;
-    writeFileSync(dated, readFileSync(CONFIG_FILE, 'utf-8'), 'utf-8');
+    // Without room there is none, and not an empty one that would stand for the day
+    saveFileSync(dated, readFileSync(CONFIG_FILE, 'utf-8'));
 
     // ISO date in the name → lexical sort is chronological; drop all but the newest few.
     const backups = readdirSync(CONFIG_DIR).filter(f => CONFIG_BACKUP_DATE_RE.test(f)).sort();
@@ -398,7 +400,7 @@ export function saveConfig(config: StoredConfig): void {
     })),
   };
 
-  writeFileSync(CONFIG_FILE, JSON.stringify(storageConfig, null, 2), 'utf-8');
+  saveFileSync(CONFIG_FILE, JSON.stringify(storageConfig, null, 2));
 }
 
 // Note: getDefaultWorkingDirectory/setDefaultWorkingDirectory removed
@@ -492,7 +494,7 @@ export function removeUpstreamCliToolIcon(configPath: string): void {
     if (!Array.isArray(config.tools)) return;
     const tools = config.tools.filter(tool => !(tool?.id === 'craft-agent' && tool?.displayName === 'Craft Agent'));
     if (tools.length === config.tools.length) return;
-    writeFileSync(configPath, `${JSON.stringify({ ...config, tools }, null, 2)}\n`, 'utf-8');
+    saveFileSync(configPath, `${JSON.stringify({ ...config, tools }, null, 2)}\n`);
   } catch {
     // Leave the file as it is
   }

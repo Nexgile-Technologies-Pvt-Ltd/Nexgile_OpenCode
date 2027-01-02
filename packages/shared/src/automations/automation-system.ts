@@ -15,7 +15,8 @@
  * - SessionManager uses ~30 lines instead of ~300
  */
 
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
+import { saveFileSync } from '../utils/files.ts';
 import { join } from 'node:path';
 import { resolveAutomationsConfigPath, generateShortId } from './resolve-config-path.ts';
 import { compactAutomationHistorySync } from './history-store.ts';
@@ -206,7 +207,7 @@ export class AutomationSystem implements AutomationsConfigProvider {
       }
 
       if (changed) {
-        writeFileSync(configPath, JSON.stringify(raw, null, 2) + '\n', 'utf-8');
+        saveFileSync(configPath, JSON.stringify(raw, null, 2) + '\n');
         log.debug('[AutomationSystem] Backfilled missing matcher IDs');
       }
     } catch {
@@ -365,7 +366,7 @@ export class AutomationSystem implements AutomationsConfigProvider {
       if (!existsSync(configPath)) return [];
       const raw = JSON.parse(readFileSync(configPath, 'utf-8'));
       const changed = disableDueOnceSchedules(raw, now);
-      if (changed.length > 0) writeFileSync(configPath, JSON.stringify(raw, null, 2) + '\n', 'utf-8');
+      if (changed.length > 0) saveFileSync(configPath, JSON.stringify(raw, null, 2) + '\n');
       return changed;
     } catch (e) {
       log.debug(`[AutomationSystem] Could not turn off finished Once tasks: ${e instanceof Error ? e.message : String(e)}`);

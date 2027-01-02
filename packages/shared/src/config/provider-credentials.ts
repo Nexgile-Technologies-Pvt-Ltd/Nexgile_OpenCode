@@ -16,6 +16,7 @@
  */
 
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { saveFileSync } from '../utils/files.ts'
 import { homedir, tmpdir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -119,7 +120,7 @@ export async function refreshQwenCodeCredentials(
     expiry_date: Date.now() + (data.expires_in ?? 3600) * 1000,
   }
   try {
-    writeFileSync(resolveQwenCredentialsPath(path), JSON.stringify(next, null, 2), { mode: 0o600 })
+    saveFileSync(resolveQwenCredentialsPath(path), JSON.stringify(next, null, 2), 0o600)
   } catch {
     // Keep the refreshed token in memory even if the file cannot be written (as the reference does).
   }

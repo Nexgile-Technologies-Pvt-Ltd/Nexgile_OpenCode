@@ -11,6 +11,9 @@ import { isSandboxForced } from '@nexgile/shared/sandbox/settings'
 import { type FileAttachment, readFileAttachment } from '@nexgile/shared/utils'
 import { judgeOfPlaces, type PlaceJudge, validateFilePath } from './utils'
 
+/** Puts bytes in the place of what the open file held, which stays when there is no room for them. */
+export { overwrite } from '@nexgile/shared/utils/overwrite'
+
 /**
  * Judges what somebody opens in a page. In the cloud the home folder is the runner's own, and the runner refuses a page every path in it before it calls us
  * (`confinedPathOverride`): the open file must not lie there either.
@@ -77,12 +80,6 @@ export async function withAllowedFile<T>(
   } finally {
     await file.close()
   }
-}
-
-/** Puts `bytes` in the place of what the open file held. */
-export async function overwrite(file: FileHandle, bytes: Uint8Array): Promise<void> {
-  await file.truncate(0)
-  for (let done = 0; done < bytes.length;) done += (await file.write(bytes, done, bytes.length - done, done)).bytesWritten
 }
 
 /** What is in a file that the caller may open, and the path as they named it. */
