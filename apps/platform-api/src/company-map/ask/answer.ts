@@ -987,7 +987,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         }
         if (!isToldOfSaid && stands.part !== null) {
           isToldOfSaid = true
-          hints.push(`The question says "${stands.part.said}", and query takes every row: nothing in it chooses a part. ${stands.part.at === undefined ? 'Look which column of the map says it, such as a kind, a class or a name, also in a table that a link leads to, and with look_with_map how it is written there. Then choose it in WHERE' : `${stands.part.at}. Follow the links of the map from what is counted to there, and choose it in WHERE, such as with EXISTS`}, and say so in title. When query takes only these already, or the words name no part of the rows, count again as it is.`)
+          hints.push(`The question says "${stands.part.said}", and query takes every row: nothing in it chooses a part. ${stands.part.at === undefined ? 'Look which column of the map says it, such as a kind, a class or a name, also in a table that a link leads to, and with look_with_map how it is written there. Then choose it in WHERE, and what somebody has or did with EXISTS' : `${stands.part.at}. Follow the links of the map from what is counted to there, and choose it in WHERE, such as with EXISTS`}, and say so in title. When query takes only these already, or the words name no part of the rows, count again as it is.`)
         }
         const rest = isToldOfRest ? null : restAsked(look.question, query, linesOfNumbers)
         if (rest !== null) {

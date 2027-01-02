@@ -54,6 +54,22 @@ test.each([
   'Revenue for us by month', 'What did each of them buy for in 2026?', 'Revenue only for yesterday', 'Umsatz nur für gestern', 'Revenue for the second half of 2026', 'Revenue with percentages', 'For which months is there revenue?', 'Umsatz nur für dieses Jahr', 'Show me the revenue for the board meeting', 'Revenue for 2026 and 2025 only', 'Revenue only, please', 'Revenue for customers',
   'De combien de pour cent a varié le revenue ?', 'Only the three best months', 'With which three customers could we still win the most?', 'With what did we make the most revenue?', 'Mit welchen drei Kunden haben wir den meisten Umsatz?', 'Avec quels clients ?', 'With that which three buyers bought?',
 ])('%s: names no part of the rows', (asking) => { expect(left(asking)).toBeNull() })
+test.each([
+  ['Turnover of 2026 with customers who rented a tower crane', 'customers who rented a tower crane'], ['Umsatz 2026 mit Kunden, die einen Turmdrehkran gemietet haben', 'Kunden, die einen Turmdrehkran gemietet haben'],
+  ['Revenue from customers who have a lift', 'customers who have a lift'], ['What did customers who have a lift pay us in 2026?', 'customers who have a lift pay us in 2026'], ['Umsatz der Kunden, die einen Lift haben, im Jahr 2026', 'Kunden, die einen Lift haben'], ['Umsatz mit Kunden, die Turmdrehkrane gemietet haben', 'Kunden, die Turmdrehkrane gemietet haben'],
+  ["Chiffre d'affaires 2026 des clients qui ont loué une grue", 'clients qui ont loué une grue'], ['Ventas de 2026 a clientes que alquilaron una grúa', 'clientes que alquilaron una grúa'], ['Fatturato dei clienti che hanno noleggiato una gru', 'clienti che hanno noleggiato una gru'],
+  ['Faturamento de empresas que alugaram um guindaste', 'empresas que alugaram um guindaste'],
+])('%s: whoever is chosen by what they did is a part too', (asking, said) => {
+  expect(left(asking)).toEqual({ said, isSure: true })
+  expect(left(asking, "SELECT turnover FROM customer WHERE EXISTS (SELECT 1 FROM bill b WHERE b.buyer = customer.id AND b.kind = 'F')")).toBeNull()
+})
+test('a part that stands beside them is still one', () => {
+  expect(left('Umsatz für Stapler mit Kunden, die 2026 gekauft haben')).toEqual({ said: 'für Stapler', isSure: false })
+  expect(left('Revenue for forklifts from customers who bought in 2026')).toEqual({ said: 'for forklifts', isSure: true })
+})
+test.each([
+  'Turnover with customers who bought in 2026', 'Umsatz mit Kunden, die bei uns kaufen', 'Umsatz mit Kunden, die 2026 gekauft haben', 'How many customers who bought did we have?', 'Customers who bought the most often from our town', 'Die Kunden, die am meisten Kräne gemietet haben', 'Turnover of customers that have a town', 'Revenue from companies that buy',
+])('%s: names nobody by what nothing in the query has', (asking) => { expect(left(asking, "SELECT customer.town, turnover FROM customer WHERE during('2026') GROUP BY customer.town")).toBeNull() })
 test('what the answer says that it counts is no part of it', () => {
   expect([left('Nur die Kunden, bitte'), left('Nur die Kunden, bitte', ALL, 'Kunden')]).toEqual([{ said: 'Nur die Kunden', isSure: true }, null])
 })
