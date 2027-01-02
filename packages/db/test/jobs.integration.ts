@@ -127,6 +127,16 @@ describe('claiming', () => {
     await t.admin.unsafe(`alter database "${name}" reset enable_nestloop`)
   })
 
+  test('a claim without some organisations leaves their jobs as they are, and takes those of the others and of none', async () => {
+    const queue = createJobQueue(await anotherDb())
+    await t.admin`delete from jobs`
+    const ofA = await queue.enqueue({ kind: 'test.without', payload: {}, orgId: ORG_A.id })
+    const others = [await queue.enqueue({ kind: 'test.without', payload: {}, orgId: ORG_B.id }), await queue.enqueue({ kind: 'test.without', payload: {} })]
+    expect((await queue.claim('w', ['test.without'], 9, 60, [], [], [ORG_A.id])).map((job) => job.id).sort()).toEqual(others.sort())
+    expect((await queue.claim('w', ['test.without'], 9, 60)).map((job) => job.id)).toEqual([ofA])
+    await t.admin`delete from jobs`
+  })
+
   test('a job of a later turn waits for those of an earlier one, and at most its turns in minutes', async () => {
     const queue = createJobQueue(await anotherDb())
     const kinds = ['test.places']

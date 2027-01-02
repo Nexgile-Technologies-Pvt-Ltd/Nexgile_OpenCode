@@ -146,7 +146,7 @@ const MARKER_LABEL = 'knowledge-sync-marker'
 const SYNC: SourceActor = { userId: null }
 
 /** The places of a worker that listing and copying share: half of them, so the rest is free for everyone else's jobs. */
-export const SYNC_PLACES: JobPlaces = { most: (concurrency) => Math.min(SYNC_COPIES_PER_INSTANCE, Math.max(1, Math.floor(concurrency / 2))) }
+export const SYNC_PLACES: JobPlaces = { most: (concurrency) => Math.min(SYNC_COPIES_PER_INSTANCE, Math.max(1, Math.floor(concurrency / 2))), isWaiting: true }
 
 export type SyncRunKind = 'full' | 'changes'
 type OpenState = 'listing' | 'copying'

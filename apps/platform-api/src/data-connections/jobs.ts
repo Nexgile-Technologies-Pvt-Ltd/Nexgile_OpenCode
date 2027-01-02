@@ -92,7 +92,7 @@ export function registerDataJobs(registry: JobRegistry, envOf: () => DataEnv, af
   registry.register(CHECK_JOB, {
     samplePayload: { connectionId: '0190a0a0-0000-7000-8000-000000000001', checkId: '0190a0a0-0000-7000-8000-000000000002' },
     maxAttempts: 3,
-    places: { most: (concurrency) => Math.max(1, Math.floor(concurrency / 4)) },
+    places: { most: (concurrency) => Math.max(1, Math.floor(concurrency / 4)), isWaiting: true },
     handler: unlessHalted(async ({ connectionId, checkId, isProgram }, ctx) => {
       const env = envOf()
       const { orgId } = ctx
@@ -114,7 +114,7 @@ export function registerDataJobs(registry: JobRegistry, envOf: () => DataEnv, af
   registry.register(CLOCK_JOB, {
     samplePayload: { runId: '0190a0a0-0000-7000-8000-000000000001' },
     maxAttempts: 3,
-    places: { most: (concurrency) => Math.max(1, Math.floor(concurrency / 4)) },
+    places: { most: (concurrency) => Math.max(1, Math.floor(concurrency / 4)), isWaiting: true },
     handler: unlessHalted(async ({ runId }, ctx) => {
       const env = envOf()
       const { orgId } = ctx
