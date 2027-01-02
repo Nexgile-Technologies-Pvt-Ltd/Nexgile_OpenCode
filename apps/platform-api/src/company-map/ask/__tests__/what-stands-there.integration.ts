@@ -217,7 +217,7 @@ test('"with lifts only" counts every invoice of each customer with a lift: the m
   for (const question of ['What did we charge debtors with a lift?', 'What was paid by debtors with a lift?', 'What did we charge our customers with a lift?', 'What did we charge by month to customers with a lift?', 'Was haben wir den Kunden mit einem Lift berechnet?', 'Was haben wir den Kunden, die einen Lift haben, berechnet?', 'Combien avons-nous facturé aux clients qui ont un lift ?', 'リフトを借りた顧客への請求額は？',
     // where they are, or the verb, stands between them and what is theirs (#2558)
     'Umsatz mit Kunden aus unserem Bestand, die einen Lift haben', 'Was haben wir den Kunden berechnet, die einen Lift haben?', 'What did we charge customers of ours who have a lift?', 'What did we charge the customers on our books whose lift is ours?', 'Combien avons-nous facturé aux clients de chez nous qui ont un lift ?']) expect([question, (await ask(question, theirs)).rounds]).toEqual([question, 1])
-})
+}, 30_000) // some forty questions, one after the other: 7 s on a slow machine
 test('invoices that are looked for by way of their contracts: the model hears of the nearer link, and the card says what such a way leaves out (#2556)', async () => {
   await contracts()
   const { content: { fields } } = await w.map(w.editor, 'GET', '/entries/object/invoice')
