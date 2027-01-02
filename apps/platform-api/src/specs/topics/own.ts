@@ -11,6 +11,7 @@ import type { QualitySystem } from '@nexgile/spec-model/quality-catalogue'
 import { PROJECT_TOPICS, type ProjectTopic as CatalogueTopic } from '@nexgile/spec-model/topic-catalogue'
 import { ApiError } from '../../http/errors.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
+import { readSetting } from '../../stored-setting.ts'
 
 /** A topic of the product or of the organisation, as a project's list and the agent's tools use it. */
 export interface KnownTopic extends Omit<CatalogueTopic, 'systems' | 'examples'> {
@@ -31,8 +32,8 @@ const rowsOf = (tx: OrgTx, id: string | null = null) => tx.named('specs.own_topi
   select t.id, t.content, t.revision, (select left(u.display_name, 200) from users u where u.id = t.updated_by) as "updatedByName", t.updated_at as "updatedAt"
   from organization_topics t where t.org_id = ${tx.orgId} and (${id}::uuid is null or t.id = ${id}::uuid) order by t.created_at, t.id limit ${TOPIC_LIMITS.ownPerOrg}`
 
-/** The stored words, read as strictly as they were written; null for a row that no longer fits, which is left out. */
-const contentOf = (row: Pick<OwnRow, 'content'>): OwnTopicContent | null => OwnTopicContent.safeParse(row.content).data ?? null
+/** The stored words; null for a row that no longer fits, which is left out. */
+const contentOf = (row: Pick<OwnRow, 'content'>): OwnTopicContent | null => readSetting(OwnTopicContent, row.content).result.data ?? null
 
 export async function ownTopics(tx: OrgTx): Promise<OwnTopic[]> {
   return (await rowsOf(tx)).flatMap((row) => {

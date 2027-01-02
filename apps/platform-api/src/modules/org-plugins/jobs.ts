@@ -20,7 +20,7 @@ export const HELD_MS = 3_600_000
 const IN_A_ROUND = 100
 const AT_ONCE = 3
 
-const Look = z.strictObject({ marketplaceId: z.uuid(), only: z.string().max(64).optional() })
+const Look = z.object({ marketplaceId: z.uuid(), only: z.string().max(64).optional() })
 
 /** Enqueues only inside the transaction of the change, so it never opens a connection of its own. Without a key: the one of a job that ran is never free again, so a second look would never come. */
 const IN_TX = createJobQueue(new Proxy({} as Db, { get() { throw new Error(`${LOOK_JOB} is enqueued in the transaction of the change only`) } }))

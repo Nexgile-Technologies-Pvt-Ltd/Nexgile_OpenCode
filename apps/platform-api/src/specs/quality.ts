@@ -23,6 +23,7 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { actorOf, OWN_AUDIT, READS, specsContext, WRITES } from './http.ts'
 import type { SpecsChangeActor, SpecsContext } from './store.ts'
+import { readSetting } from '../stored-setting.ts'
 
 export const QUALITY_FLAG = 'specs.quality_targets'
 
@@ -44,10 +45,10 @@ const COLUMNS = (tx: OrgTx) =>
   tx.fragment`q.entry_id as "entryId", q.hidden, q.content, q.revision, q.updated_by as "updatedBy",
     (select u.display_name from users u where u.id = q.updated_by) as "updatedByName", q.updated_at as "updatedAt"`
 
-/** The stored words, read as strictly as they were written; an entry that no longer fits counts as unchanged. */
+/** The stored words; an entry that no longer fits counts as unchanged. */
 function contentOf(row: Pick<EntryRow, 'content'>): SpecQualityEntryContent | null {
   if (row.content === null) return null
-  const read = SpecQualityEntryContent.safeParse(row.content)
+  const read = readSetting(SpecQualityEntryContent, row.content).result
   return read.success ? read.data : null
 }
 

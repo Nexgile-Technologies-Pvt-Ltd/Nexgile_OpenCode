@@ -92,6 +92,7 @@ The same holds for what stands inside a `jsonb` setting (the limits of a plan, t
 policy). Read one with `readSetting` (`apps/platform-api/src/stored-setting.ts`): a field that only a later release
 knows is left out, and the rest of the setting holds. So a new field that only narrows what the others allow is read by
 one release before the next one writes it.
+The payload of a job is read in the same way: its schema is a `z.object`, never a `z.strictObject`.
 
 `migrate:check` (`bun src/migrate.ts verify`, PLT-02's lint of row-level security, grants and global tables) also
 checks the files this change adds (`packages/db/src/migration-rules.ts`):

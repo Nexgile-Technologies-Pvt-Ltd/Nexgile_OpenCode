@@ -63,6 +63,8 @@ describe('the entries of an organisation', () => {
     const hidden = await w.call(P.owner, 'PUT', `${entries()}/answer-time`, { revision: 0, hidden: true, entry: null })
     expect(hidden.status).toBe(200)
     expect(hidden.body).toMatchObject({ entryId: 'answer-time', hidden: true, entry: null, revision: 1 })
+    // A later release that was taken back wrote a field that this one does not know: the entry still holds
+    await w.t.admin`update quality_entries set content = content || '{"ofLater": [1]}'::jsonb where entry_id = ${own.entryId}`
 
     for (const who of ['owner', 'admin', 'editor', 'viewer'] as const) {
       const list = await w.call(P[who], 'GET', entries())
@@ -70,6 +72,7 @@ describe('the entries of an organisation', () => {
       const read = SpecQualityEntryList.parse(list.body)
       expect(read.enabled).toBe(true)
       expect(read.items.map((i) => i.entryId).sort()).toEqual([own.entryId, 'answer-time'].sort())
+      expect(read.items.find((i) => i.entryId === own.entryId)?.entry).toEqual(OWN)
     }
     for (const who of ['editor', 'viewer'] as const) {
       expect((await w.call(P[who], 'POST', entries(), { entry: OWN })).status).toBe(403)

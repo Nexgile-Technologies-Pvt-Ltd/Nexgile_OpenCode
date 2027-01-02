@@ -315,6 +315,9 @@ describe("the organisation's own topics", () => {
     expect(listed.enabled).toBe(true)
     expect(listed.product).toHaveLength(PROJECT_TOPICS.length)
     expect(listed.own.map((t) => t.id)).toContain(topic.id)
+    // A later release that was taken back wrote a field that this one does not know: the topic stays
+    await w.t.admin`update organization_topics set content = content || '{"ofLater": [1]}'::jsonb where id = ${topic.id}`
+    expect(OwnTopicList.parse((await w.call(P.viewer, 'GET', ownPath())).body).own.find((t) => t.id === topic.id)?.topic).toEqual(OWN)
 
     const projectId = await aProject()
     const doc = await aSpec(projectId, ['THE SYSTEM SHALL ask for an identity card before it sells wine.'])
