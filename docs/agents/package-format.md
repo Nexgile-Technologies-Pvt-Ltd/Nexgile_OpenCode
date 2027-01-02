@@ -904,7 +904,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. |
 | `clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
-| `never_by` |  | list: text | Who must not decide, by their email address: ["${input.employeeEmail}"]. For what somebody gets themselves, such as an expense report, a leave or a pay rise. They are not asked, and nothing lifts it: not "own", and not that they stand in. A list of addresses is fine too. Without an address it is refused, because nobody can tell who it is. |
+| `never_by` |  | list: text | Who must not decide, by their email address: ["${input.employeeEmail}"]. For what somebody gets themselves, such as a leave or a pay rise. They are not asked, and nothing lifts it, neither "own" nor that they stand in. A list is fine too. Without an address it is refused. |
 | `mail` |  | fields | The email that says it waits, in your own words. Without it, the email says only that something waits, and where. |
 | `mail.texts` | yes | fields | The subject and the text in each language. People of the area get the first one. |
 | `mail.texts.en` |  | fields | In English. |
@@ -941,7 +941,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `outside.people[].name` |  | text | For the greeting: "${steps.offer.output.contact_name}". |
 | `outside.people[].language` |  | text | "en" or "de", fixed or from the case. Without it, or when there is no text in it: the first language of the email. |
 | `outside.people[].group` |  | text | To which group this person belongs, such as "Purchasing". For "enough: each_group". |
-| `outside.enough` |  | `one`, `all`, `each_group` or whole number | How many of them have to say yes: "one", a number such as 3, "all", or "each_group" for one of each group. It ends with the last yes that it needs, or as soon as too many have said no, and the others hear that it is settled. Without it, the first answer counts, a no too. |
+| `outside.enough` |  | `one`, `all`, `each_group` or whole number | How many of them have to say yes: "one", "all", a number, or "each_group" for one of each group. It ends with the last yes that it needs, or with one no too many, and the others hear that it is settled. Without it, the first answer counts, a no too. |
 | `outside.yes` |  | fields | Which answer is a yes, for "enough": { field: answer, is: "yes" }. Without it, every answer is one. |
 | `outside.yes.field` | yes | text | A field of the form with choices. |
 | `outside.yes.is` | yes | text | The "value" of the choice that is a yes. |
@@ -2124,7 +2124,7 @@ reason: The rule decides, and the amount is below 500 euros.
 | `stand_in` | yes | text | Who is asked when nobody decided before the deadline. |
 | `give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. No answer is never a yes. |
 | `clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
-| `never_by` |  | list: text | Who must not decide, by their email address: ["${input.employeeEmail}"]. For what somebody gets themselves, such as an expense report, a leave or a pay rise. They are not asked, and nothing lifts it: not "own", and not that they stand in. A list of addresses is fine too. Without an address it is refused, because nobody can tell who it is. |
+| `never_by` |  | list: text | Who must not decide, by their email address: ["${input.employeeEmail}"]. For what somebody gets themselves, such as a leave or a pay rise. They are not asked, and nothing lifts it, neither "own" nor that they stand in. A list is fine too. Without an address it is refused. |
 | `in_parts` |  | fields | A person is also asked when several small ones are a large one together. With "when", each action is looked at alone. |
 | `in_parts.over` | yes | `none` | Nothing is added up: several small ones are fine. |
 | `in_parts.reason` | yes | text | Why this was decided. A person reads it at the release. |
@@ -2178,7 +2178,7 @@ reason: The rule decides, and the amount is below 500 euros.
 | `outside.people[].name` |  | text | For the greeting: "${steps.offer.output.contact_name}". |
 | `outside.people[].language` |  | text | "en" or "de", fixed or from the case. Without it, or when there is no text in it: the first language of the email. |
 | `outside.people[].group` |  | text | To which group this person belongs, such as "Purchasing". For "enough: each_group". |
-| `outside.enough` |  | `one`, `all`, `each_group` or whole number | How many of them have to say yes: "one", a number such as 3, "all", or "each_group" for one of each group. It ends with the last yes that it needs, or as soon as too many have said no, and the others hear that it is settled. Without it, the first answer counts, a no too. |
+| `outside.enough` |  | `one`, `all`, `each_group` or whole number | How many of them have to say yes: "one", "all", a number, or "each_group" for one of each group. It ends with the last yes that it needs, or with one no too many, and the others hear that it is settled. Without it, the first answer counts, a no too. |
 | `outside.remind` |  | text | So long after the email, whoever has not answered is reminded once. Without it: after half of the time. |
 | `outside.end` |  | text | So long after the email, their link ends, and people of the area are asked. Not longer than the deadline, which holds without it. |
 | `outside.files` |  | list: text | Files of the case that they may open on the page: ["${input.offer}"]. They see no others. |

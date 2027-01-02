@@ -172,6 +172,9 @@ export function roleAllowsSpecs(role: SpecsRole, action: SpecsAction): boolean {
   return SPECS_MATRIX[action].includes(role)
 }
 
+/** Whether a role writes comments in documents. */
+export const commentsInDocuments = (role: SpecsRole | null | undefined): boolean => !!role && roleAllowsSpecs(role, 'document.comment')
+
 /** Changes the project's work items: its Editors and above. */
 export const writesWorkItems = (role: SpecsRole | null | undefined): boolean => !!role && roleAllowsSpecs(role, 'workItem.write')
 

@@ -10,7 +10,7 @@ import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { guestDocuments, guestOrgIds, guestRoleProjects, type GuestDocument as Given } from '../../authz/guest.ts'
 import { ApiError } from '../../http/errors.ts'
 import { readGuestSigning, type GuestSigning } from '../approvals.ts'
-import { actionsOfGuestRole, roleAllowsSpecs, type SpecsActor } from '../authz.ts'
+import { actionsOfGuestRole, commentsInDocuments, type SpecsActor } from '../authz.ts'
 import { switchedOffProjects, type SwitchedOffRow } from '../parity/closing/store.ts'
 import { aroundOf, isOnePage, linksToOwn, placesOf, type Placed } from './places.ts'
 import { lastDayOf } from './store.ts'
@@ -25,7 +25,7 @@ export async function readGuestOrgs(db: Db, userId: string): Promise<GuestOrgs> 
       select id as "orgId", slug::text as slug, left(name, 200) as name from organizations where id = ${orgId}`, { name: 'guests.orgs' })
     const given = projects.filter((p) => p.orgId === orgId).map(({ orgId: _orgId, ...p }) => p).slice(0, 100)
     const off = given.length > 0 ? await switchedOffOf(db, orgId, given.map((p) => p.id)) : null
-    const theirs = given.map((p) => ({ ...p, ...offOn(off?.get(p.id), roleAllowsSpecs(p.role, 'document.comment')) }))
+    const theirs = given.map((p) => ({ ...p, ...offOn(off?.get(p.id), commentsInDocuments(p.role)) }))
     if (org) items.push({ ...org, ...(theirs.length > 0 ? { projects: theirs } : {}) })
   }
   return { items: items.sort((a, b) => compareNames(a.name, b.name) || a.orgId.localeCompare(b.orgId)) }
