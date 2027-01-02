@@ -2891,6 +2891,8 @@ The base tables:
   `private_area`, and the triggers `audit_name_keep_deleted` and `audit_name_keep_renamed` on the tables of Specs whose rows have a name: what something was called that is deleted or has another
   name since. A new table of that kind gets them too. Expand only: a nullable column and triggers that write for the version before as well.
 - `0855_audit_names_project_index.sql` (#2522, `-- migrate: no-transaction`) builds `audit_names_spec_project_idx`, so that the names of a project go with it without a look through the table.
+- `0856_audit_names_of_the_app_store.sql` (#2522) gives the trigger function of `0848_audit_names.sql` another look at the app store: the title of an entry is kept when it is deleted only if a version of it was
+  approved. It deletes the names that were kept of entries that nobody had approved.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

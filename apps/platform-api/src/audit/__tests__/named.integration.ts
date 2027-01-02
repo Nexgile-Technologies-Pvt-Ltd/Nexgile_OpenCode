@@ -3,6 +3,7 @@
  * today, of what is deleted and from before a rename, for the eyes of whoever asks; what is kept of them, and for how long.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { filesOfReady } from '@nexgile/agent-spec/app-store'
 import { AuditEventsPage, AuditThings, type AuditEventSummary } from '@nexgile/platform-client'
 import { BASE, type Person } from '../../../test/helpers/two-orgs.ts'
 import { accessWorld, type AccessWorld } from '../../studio/access/__tests__/access-world.ts'
@@ -123,6 +124,44 @@ describe('the names of what an entry is about', () => {
     expect((await about(ada, id)).every(([, named]) => named === null)).toBe(true)
     expect((await about(olivia, unit)).at(-1)).toEqual(['studio.unit.renamed', { name: 'Works council 2', was: 'Works council' }])
     expect((await about(ada, unit)).every(([, named]) => named === null)).toBe(true)
+  })
+})
+
+describe('what is in the app store and not approved', () => {
+  const putIn = async (title: string, more: object = {}): Promise<string> => {
+    const files = [...(await filesOfReady('leave-request'))].map(([path, bytes]) => ({ path, content: new TextDecoder().decode(bytes) }))
+    return (await s.ok(eddie, 'POST', '/store', { title, description: 'Decides about a leave.', area: 'people', projectId: await s.project(title, eddie, { files }), version: 1, ...more })).id
+  }
+  const named = async (who: Person, id: string) => (await about(who, id)).map(([, name]) => name)
+
+  test('has a name for whoever put it in and for whoever decides, and for everybody when it is approved', async () => {
+    const id = await putIn('Leave of our people')
+    for (const who of [olivia, adam]) expect(await named(who, id)).toEqual([{ name: 'Leave of our people' }])
+    expect(await named(ada, id)).toEqual([null])
+    expect((await s.call(ada, 'GET', `/store/${id}/versions/1/package`)).status).toBe(404)
+    await s.ok(adam, 'POST', `/store/${id}/versions/1/decide`, { decision: 'refuse', reason: 'Not yet' })
+    expect(await named(ada, id)).toEqual([null, null])
+    // of two versions everybody knows the one that is approved
+    await s.ok(eddie, 'DELETE', `/store/${id}/versions/1`)
+    const other = await putIn('Holidays')
+    await s.ok(adam, 'POST', `/store/${other}/versions/1/decide`, { decision: 'approve' })
+    await putIn('Parental leave', { entryId: other })
+    expect(await named(ada, other)).toEqual(Array.from({ length: 3 }, () => ({ name: 'Holidays' })))
+    await s.w.t.admin`update memberships set auditor = true where org_id = ${s.A} and user_id = ${eddie.userId}`
+    const mine = await putIn('Sabbaticals')
+    expect([await named(eddie, mine), await named(ada, mine)]).toEqual([[{ name: 'Sabbaticals' }], [null]])
+    await s.w.t.admin`update memberships set auditor = false where org_id = ${s.A} and user_id = ${eddie.userId}`
+  })
+
+  test('keeps no name when somebody takes it back; what was approved once keeps it when it is deleted', async () => {
+    const [back, seen] = [await putIn('Dismissals'), await putIn('Travel')]
+    await s.ok(eddie, 'DELETE', `/store/${back}/versions/1`)
+    expect(await kept(back)).toEqual([])
+    for (const who of [olivia, ada]) expect((await named(who, back)).every((name) => name === null)).toBe(true)
+    await s.ok(adam, 'POST', `/store/${seen}/versions/1/decide`, { decision: 'approve' })
+    await s.ok(adam, 'POST', `/store/${seen}/withdraw`)
+    await s.ok(adam, 'DELETE', `/store/${seen}`)
+    expect((await named(ada, seen)).at(-1)).toEqual({ name: 'Travel', isGone: true })
   })
 })
 

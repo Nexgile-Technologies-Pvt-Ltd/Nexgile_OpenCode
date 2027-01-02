@@ -9,6 +9,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { AuditNamed } from '@nexgile/platform-client'
+import { memberMay } from '../authz/own-roles.ts'
 import { AUDIT_ACTIONS, isAuditAction } from './catalogue.ts'
 import { calledInSpecs, openProjects, untoldInSpecs } from './named-in-specs.ts'
 
@@ -58,6 +59,9 @@ export const calledNow = (tx: OrgTx, ids: readonly string[] | null) => tx.fragme
 const calledInStudio = (tx: OrgTx, ids: readonly string[] | null) => {
   const org = tx.orgId
   const these = ids === null ? tx.fragment`true` : tx.fragment`x.id = any(${`{${ids.join(',')}}`}::uuid[])`
+  // of what is not approved in the app store only its author and whoever decides about it know (studio/store/service.ts, studio/given/service.ts)
+  const decides = tx.fragment`exists (select 1 from memberships m where m.org_id = ${org} and m.user_id = studio_reader() and ${memberMay(tx, 'studio.store.approve')})`
+  const inItsUnit = tx.fragment`(x.unit_id is null or exists (select 1 from org_unit_rights(${org}, studio_reader()) r where r.unit_id = x.unit_id and r.may >= 3))`
   return tx.fragment`
       select x.id, x.display_name as name from users x where ${ids === null ? tx.fragment`x.id in (select m.user_id from memberships m where m.org_id = ${org})` : these}
       union all select x.id, x.name::text from org_groups x where x.org_id = ${org} and ${these}
@@ -77,8 +81,8 @@ const calledInStudio = (tx: OrgTx, ids: readonly string[] | null) => {
       union all select x.id, coalesce((select v.title from studio_text_versions v where v.org_id = x.org_id and v.text_id = x.id order by (v.state = 'open') desc, v.version desc limit 1), x.name) from studio_texts x where x.org_id = ${org} and ${these}
       union all select x.id, coalesce((select v.title from studio_decision_table_versions v where v.org_id = x.org_id and v.table_id = x.id order by (v.state = 'open') desc, v.version desc limit 1), x.name) from studio_decision_tables x where x.org_id = ${org} and ${these}
       union all select x.id, coalesce((select v.title from studio_judge_versions v where v.org_id = x.org_id and v.judge_id = x.id order by (v.state = 'open') desc, v.version desc limit 1), x.name) from studio_judges x where x.org_id = ${org} and ${these}
-      union all select x.id, (select v.title from studio_store_versions v where v.org_id = x.org_id and v.entry_id = x.id order by (v.state = 'approved') desc, v.number desc limit 1) from studio_store_entries x where x.org_id = ${org} and ${these}
-      union all select x.id, (select v.title from studio_given_versions v where v.org_id = x.org_id and v.given_id = x.id order by v.number desc limit 1) from studio_given_projects x where x.org_id = ${org} and ${these}`
+      union all select x.id, (select v.title from studio_store_versions v where v.org_id = x.org_id and v.entry_id = x.id and (v.state = 'approved' or v.put_in_by = studio_reader() or ${decides} and ${inItsUnit}) order by (v.state = 'approved') desc, v.number desc limit 1) from studio_store_entries x where x.org_id = ${org} and ${these}
+      union all select x.id, (select v.title from studio_given_versions v where v.org_id = x.org_id and v.given_id = x.id and (v.state in ('approved', 'ended') or v.sent_by = studio_reader() or ${decides}) order by v.number desc limit 1) from studio_given_projects x where x.org_id = ${org} and ${these}`
 }
 
 /** What the entries of one page are about: for each of them the names of its ids, where there is one that the reader may see. */
