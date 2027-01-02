@@ -18619,6 +18619,7 @@
   "specs.approvals.step.suggestions_other": "{{count}} suggestions to review before approval",
   "specs.approvals.step.waiting": "Waits for the document before",
   "specs.approvals.step.yourTurnLater": "Your turn comes after {{steps}}.",
+  "specs.approvals.stepNumber": "Step {{number}} of this spec",
   "specs.approvals.stepsLabel": "Steps of this spec",
   "specs.approvals.templates.add": "New template",
   "specs.approvals.templates.back": "Cancel",
