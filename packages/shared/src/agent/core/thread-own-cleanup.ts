@@ -205,8 +205,11 @@ function ownGlob(word: string, grant: ThreadOwnCleanupGrant, ctx: ThreadOwnClean
 
 /** `T=$(mktemp -d)` as a statement of its own: before a command (`T=$(mktemp) rm "$T"`) and in a pipe it does not reach what follows. */
 const MKTEMP_ASSIGNMENT = /(?<![\w$'"`\\/=-])([A-Za-z_]\w*)=("?)(?:\$\(\s*mktemp(?:\s+[\w./=-]+)*\s*\)|`\s*mktemp(?:\s+[\w./=-]+)*\s*`)\2[ \t]*(?=\r?\n|;|&&|\|\||$)/g;
-/** What gives a variable a value that the line does not show, `mktemp` another meaning or folder, or the folder another content. */
-const OUT_OF_SIGHT = /(?<![\w-])(?:eval|source|alias|mount|TMPDIR|IFS)(?![\w-])|(?:^|[\s;&|(])\.\s|(?<!\w)mktemp\s*\(\)|function\s+mktemp|printf\s+-v/;
+/**
+ * What gives a variable a value that the line does not show, `mktemp` another meaning or folder, or the folder another content. `. ./env.sh` is one, and a
+ * dot that ends its command (`cp "$F" .`) is the folder.
+ */
+const OUT_OF_SIGHT = /(?<![\w-])(?:eval|source|alias|mount|TMPDIR|IFS)(?![\w-])|(?:^|[\s;&|(])\.[ \t]+[^\s;&|)]|(?<!\w)mktemp\s*\(\)|function\s+mktemp|printf\s+-v/;
 /** Set by the shell itself, also where the app's own environment has none. */
 const OF_THE_SHELL = /^(?:HOME|PWD|OLDPWD|PATH|SHELL|DIRSTACK|BASH\w*|ZDOTDIR|_)$/;
 
@@ -224,6 +227,12 @@ function freshTempVariables(command: string): Set<string> {
     if (named.length === 1) fresh.add(name!);
   }
   return fresh;
+}
+
+/** `$T/work`: a folder below what a variable holds, without a way up or anything else that the line does not show. Null for any other word. */
+function belowVariable(word: string): string | null {
+  const found = /^\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\})((?:\/[^/$`*?[\]{}\\]+)+)\/?$/.exec(word);
+  return found && !found[3]!.split('/').includes('..') ? found[1] ?? found[2] ?? null : null;
 }
 
 /**
@@ -245,6 +254,8 @@ export function threadOwnCleanup(command: string, grant: ThreadOwnCleanupGrant |
     for (const args of found.folderChanges) {
       // Into the folder it has just made, where all is its own; without one the line stays where it was
       if (fresh.has(variableName(args[0] ?? '') ?? '')) continue;
+      // Or below it (`cd "$T/work"`, where it cloned a repository for a try). A link there may lead anywhere, so then the line may name nothing from where it stands
+      if (fresh.has(belowVariable(args[0] ?? '') ?? '') && [...found.words, ...found.globs].every(word => isAbsolute(shellPathToNative(expandHome(word))))) continue;
       const to = args[0] ? shellPathToNative(expandHome(args[0])) : '';
       if (!to || !isAbsolute(to)) return false;
       bases.push(to);

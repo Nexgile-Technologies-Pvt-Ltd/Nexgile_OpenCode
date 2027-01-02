@@ -199,6 +199,9 @@ describe('threadOwnCleanup: its own files in the temp folder', () => {
       'T=$(mktemp -d) || exit 1; U=$(mktemp); rm -rf "$T" "$U"',
       `T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; cp -r src "$T/src"`,
       'T=$(mktemp -d); cd "$T" && touch a && rm -f a; rm -rf "$T"',
+      // A thread with a real model tried a release script against a repository that it had cloned there, and waited for a person (#2305)
+      'set -e\nT=$(mktemp -d)\ngit init --bare -q "$T/remote.git"\ngit clone -q "$T/remote.git" "$T/work"\ncd "$T/work"\ncp ../../release.sh .\n./release.sh 1.4.1 > /dev/null\nrm -rf "$T"',
+      'T=$(mktemp -d); mkdir -p "$T/a/b"; cd "${T}/a/b/" && make; cd / && rm -rf "$T"',
     ]) {
       expect({ command, own: threadOwnCleanup(command, grant(), ctx()) }).toEqual({ command, own: true });
     }
@@ -215,6 +218,12 @@ describe('threadOwnCleanup: its own files in the temp folder', () => {
         'T=$(mktemp -d); printf -vT /home; rm -rf "$T"',
         'T=$(mktemp -d); for T in /home/*; do rm -rf "$T"; done',
         'T=$(mktemp -d); rm -rf "$T/"',
+        // Below the folder that it made, a link may lead anywhere: nothing may then be named from there
+        'T=$(mktemp -d); git clone -q ../x "$T/work"; cd "$T/work"; rm -rf data; rm -rf "$T"',
+        'T=$(mktemp -d); git clone -q ../x "$T/work"; cd "$T/work"; rm -f build-*; rm -rf "$T"',
+        'T=$(mktemp -d); cd "$T/../.."; rm -rf "$T"',
+        'T=$(mktemp -d); cd "$T/$X"; rm -rf "$T"',
+        'T=$(mktemp -d); cd "$OUT/work"; rm -rf "$T"',
         'T=$(mktemp -d); rm -rf "$T"/src',
         'T=$(mktemp -d); rm -rf "$T" "$OUT"',
         'T=$(mktemp -d); rm -rf "$T" /home/anna',
@@ -229,6 +238,8 @@ describe('threadOwnCleanup: its own files in the temp folder', () => {
         'export TMPDIR="/ home"; T=$(mktemp -d); rm -rf $T',
         'T=$(mktemp -d); eval "$X"; rm -rf "$T"',
         'T=$(mktemp -d); . ./env.sh; rm -rf "$T"',
+        'T=$(mktemp -d)\n. ./env.sh\nrm -rf "$T"',
+        'T=$(mktemp -d); X=1 . \\\n  ./env.sh; rm -rf "$T"',
         'T=$(mktemp -d); mount --bind / "$T"; rm -rf "$T"',
         'T=$(mktemp -d; echo /home); rm -rf "$T"',
         "T='$(mktemp -d)'; rm -rf \"$T\"",
