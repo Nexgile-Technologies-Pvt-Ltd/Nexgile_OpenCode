@@ -129,6 +129,13 @@ new `expected`. That is what the web app does: it saves a list or a simple form 
 
 Without `expected` the new settings always replace the old ones. A `PATCH` compares only the fields it changes.
 
+**In Specs and Studio**, what people write has a `version` that comes back with a change, or the change says with an
+optional `was` what the person saw of the fields they change (`{ "name": "Payment", "was": { "name": "Pay" } }`). When
+somebody else wrote something else there meanwhile, nothing changes and the answer is 409 `conflict` with
+`details: { "reason": "changed_meanwhile", "now": { "name": "Paying" } }`: look at it, and send the change again with
+`now` as the new `was`. A list of people, files or repositories is no such case: what both put in or took out holds.
+Fields that the change leaves out stay as they are, so send only what changes. Without `was` the last one wins.
+
 Settings that a **program** keeps have routes of their own, `/api/v1/orgs/:orgId/config/<kind>`: one shape for every kind of setting, with an `ETag` for
 each and `If-Match` for each change, and `POST …/config/check`, which says what a whole set of settings would change
 ([settings through the API](settings-api.md)). For files of Terraform and OpenTofu there is a provider on top of them

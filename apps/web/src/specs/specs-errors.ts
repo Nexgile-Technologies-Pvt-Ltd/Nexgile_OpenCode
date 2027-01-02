@@ -64,6 +64,8 @@ export const SPECS_CONFLICT_KEYS: Readonly<Record<string, string>> = {
   feature_has_design: 'specs.deletedSpecs.hasDesign',
   // SPC-11: phases of the roadmap
   phase_name_taken: 'specs.views.phases.nameTaken',
+  // #2523: two people change the same words; a form says what stands there now too
+  changed_meanwhile: 'specs.meanwhile.changed',
 }
 
 /** Codes whose sentence needs a value: the page that calls them fills it in. */

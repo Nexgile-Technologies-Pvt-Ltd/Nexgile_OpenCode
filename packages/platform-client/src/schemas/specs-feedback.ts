@@ -790,8 +790,10 @@ export const UpdateFeedbackFormBody = z
     intro: Loose(FEEDBACK_LIMITS.formIntroChars).nullable().optional(),
     /** FDB-3: true needs a message that a person sent in this project before (409 `conflict` otherwise). */
     tellByItself: z.boolean().optional(),
+    /** What the person saw of what they change. When somebody else has written something else there since, nothing happens: 409 `changed_meanwhile`, with what stands there `now`. */
+    was: z.strictObject({ intro: Loose(FEEDBACK_LIMITS.formIntroChars).nullable().optional() }).optional(),
   })
-  .refine((b) => Object.keys(b).length > 0, { message: 'must change something' })
+  .refine((b) => Object.keys(b).some((key) => key !== 'was'), { message: 'must change something' })
 export type UpdateFeedbackFormBody = z.infer<typeof UpdateFeedbackFormBody>
 
 /** What the signed-out page shows: the project's name, the intro text, and whether it needs a sign-in. */

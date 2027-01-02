@@ -323,8 +323,10 @@ export const UpdateOldSystemBody = z
     handbookId: Id.nullable().optional(),
     /** Its paid steps start by themselves, one after the other, for at most this much from now on; null: no more. */
     auto: z.strictObject({ budgetUsd: z.number().min(L.autoMinUsd).max(L.autoMaxUsd) }).nullable().optional(),
+    /** What the person saw of what they change. When somebody else has written something else there since, nothing happens: 409 `changed_meanwhile`, with what stands there `now`. Of a list, both changes hold. */
+    was: z.strictObject({ name: z.string().max(L.nameChars * 4).optional(), repositoryIds: z.array(Id).max(L.repositories).optional(), handbookId: Id.nullable().optional() }).optional(),
   })
-  .refine((b) => Object.values(b).some((v) => v !== undefined), { message: 'must change something' })
+  .refine((b) => Object.entries(b).some(([key, v]) => key !== 'was' && v !== undefined), { message: 'must change something' })
 export type UpdateOldSystemBody = z.input<typeof UpdateOldSystemBody>
 
 const SYSTEMS = '/api/v1/orgs/:orgId/spec-projects/:projectId/old-system'

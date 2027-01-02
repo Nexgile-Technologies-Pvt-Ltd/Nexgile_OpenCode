@@ -298,8 +298,14 @@ export const CreatePlatformUpgradeBody = z.strictObject({
 export type CreatePlatformUpgradeBody = z.input<typeof CreatePlatformUpgradeBody>
 
 export const UpdatePlatformUpgradeBody = z
-  .strictObject({ name: line(PLATFORM_LIMITS.nameChars).optional(), plannedOn: PlannedOn.nullable().optional(), fileIds: FileIds.optional() })
-  .refine((b) => Object.values(b).some((v) => v !== undefined), { message: 'must change something' })
+  .strictObject({
+    name: line(PLATFORM_LIMITS.nameChars).optional(),
+    plannedOn: PlannedOn.nullable().optional(),
+    fileIds: FileIds.optional(),
+    /** What the person saw of what they change. When somebody else has written something else there since, nothing happens: 409 `changed_meanwhile`, with what stands there `now`. Of a list, both changes hold. */
+    was: z.strictObject({ name: Name.optional(), plannedOn: PlannedOn.nullable().optional(), fileIds: z.array(Id).max(PLATFORM_LIMITS.notes).optional() }).optional(),
+  })
+  .refine((b) => Object.entries(b).some(([key, v]) => key !== 'was' && v !== undefined), { message: 'must change something' })
 export type UpdatePlatformUpgradeBody = z.infer<typeof UpdatePlatformUpgradeBody>
 
 export const SetPlatformRiskBody = z.strictObject({

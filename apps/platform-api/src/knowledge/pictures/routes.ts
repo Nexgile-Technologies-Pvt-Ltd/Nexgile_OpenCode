@@ -135,7 +135,7 @@ export function pictureHandlers(deps: AppDeps): Routes {
       audit: OWN_ROW,
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
-        const file = await describePicture(tx, changeOf(ctx), params.fileId, params.key, body.text)
+        const file = await describePicture(tx, changeOf(ctx), params.fileId, params.key, body.text, body.was)
         return { picture: (await listPictures(tx, file, { proposals: true })).find((p) => p.key === params.key)! }
       },
     },

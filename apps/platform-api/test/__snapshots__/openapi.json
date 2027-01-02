@@ -68088,6 +68088,50 @@
                       "th",
                       null
                     ]
+                  },
+                  "was": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "maxLength": 1020
+                      },
+                      "description": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 8000
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "language": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "en",
+                              "de",
+                              "fr",
+                              "es",
+                              "it",
+                              "nl",
+                              "pt",
+                              "ja",
+                              "zh",
+                              "ko",
+                              "th"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 },
                 "additionalProperties": false

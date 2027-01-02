@@ -22,6 +22,7 @@ import type { AuditSink } from '../audit/sink.ts'
 import { AuthzRefusal } from '../authz/authorize.ts'
 import { memberMay } from '../authz/own-roles.ts'
 import { ApiError } from '../http/errors.ts'
+import { refuseOverwriting } from '../http/meanwhile.ts'
 import { hasAccount } from '../modules/identity/has-account.ts'
 import type { MemberRemoved } from '../modules/orgs/hooks.ts'
 import { effectiveRole, ownsProject, ownsProjectRow, type SpecsActor, type SpecsRole } from './authz.ts'
@@ -786,6 +787,8 @@ export interface UpdateProjectInput {
   key?: string
   /** KNW-4: whether cards and sources name who said something in a meeting. */
   speakerNames?: boolean
+  /** #2523: what the person saw of these fields. */
+  was?: { name?: string; description?: string | null; key?: string }
 }
 
 type ProjectField = 'name' | 'description' | 'visibility' | 'key' | 'speakerNames'
@@ -797,6 +800,7 @@ type ProjectField = 'name' | 'description' | 'visibility' | 'key' | 'speakerName
  */
 export async function updateProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, input: UpdateProjectInput): Promise<SpecProjectRow> {
   const project = await requireProject(tx, projectId, { forUpdate: true })
+  refuseOverwriting<NonNullable<UpdateProjectInput['was']>>(project, input, input.was)
   const fields: ProjectField[] = []
   const name = input.name !== undefined && input.name !== project.name ? (fields.push('name'), input.name) : project.name
   const description = input.description !== undefined && input.description !== project.description ? (fields.push('description'), input.description) : project.description

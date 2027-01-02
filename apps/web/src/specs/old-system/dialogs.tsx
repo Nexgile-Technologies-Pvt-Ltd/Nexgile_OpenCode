@@ -8,12 +8,14 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { useWithoutPrice, WithoutPrice } from '../agent/without-price'
 import { SpecsProblemNotice } from '../components/parts'
+import { BothChanged } from '../components/SavedMeanwhile'
 import { SPECS_FIELD } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useSendOf } from '../hooks/use-send'
 import { budgetFault, budgetOffered } from '../old-specs/model'
 import { describedBy, Field } from '../parity/parts'
 import { aboutCost, amountOf, usd } from '../recovery/model'
+import { useOpened, writtenMeanwhile } from '../../shell/opened'
 import { autoFault, nameFault, oldSystemProblem, repositoryChoices, wholeWords } from './model'
 import type { ProjectParams } from './useOldSystem'
 
@@ -34,6 +36,7 @@ export function SystemDialog({ client, params, system, free, name: first, onClos
   const { busy, problem, send } = useSendOf(oldSystemProblem, onStale)
   const [name, setName] = useState(first)
   const own = system?.repositories ?? []
+  const { opened, theirs, heard } = useOpened(() => ({ name: first, repositoryIds: own.map((r) => r.id) }))
   // somebody else may have taken one meanwhile: what can be chosen is what there is now, and what was sent without an answer
   const [asked, setAsked] = useState<OldSystemView['free']>([])
   const choices = repositoryChoices(own, free, busy || (problem && !problem.stale) ? asked : [])
@@ -56,7 +59,22 @@ export function SystemDialog({ client, params, system, free, name: first, onClos
     if (chosen.length === 0 || tooMany) return void document.getElementById(`${id}-repositories`)?.focus()
     const body = { name: name.trim(), repositoryIds: chosen }
     setAsked(choices.filter((r) => chosen.includes(r.id)))
-    void send(async () => onSaved(system ? await client.call('specs.oldSystem.update', { params: { ...params, systemId: system.id }, body }) : await client.call('specs.oldSystem.create', { params, body }, keyOf(body))))
+    void send(async () => {
+      if (!system) return onSaved(await client.call('specs.oldSystem.create', { params, body }, keyOf(body)))
+      // only what this person changed: what somebody else changed meanwhile stays
+      const isSame = chosen.length === opened.repositoryIds.length && chosen.every((one) => opened.repositoryIds.includes(one))
+      const change = { ...(body.name !== opened.name && { name: body.name }), ...(!isSame && { repositoryIds: chosen }) }
+      if (Object.keys(change).length === 0) return onClose()
+      try {
+        onSaved(await client.call('specs.oldSystem.update', { params: { ...params, systemId: system.id }, body: { ...change, was: opened } }))
+      } catch (error) {
+        heard(error)
+        // together it would be none, or too many: the list shows what is in it now, and the person chooses again
+        const now = (writtenMeanwhile(error) as { repositoryIds?: string[] } | null)?.repositoryIds
+        if (now) setLeft((before) => new Set([...before].filter((one) => !now.includes(one))))
+        throw error
+      }
+    })
   }
   return (
     <SettingsDialog
@@ -100,6 +118,7 @@ export function SystemDialog({ client, params, system, free, name: first, onClos
         {(noneChosen || tooMany) && <p id={`${id}-none`} className="text-label-sm text-destructive">{tooMany ? t('specs.oldSystem.repositories.tooMany', { max: formatNumber(OLD_SYSTEM_LIMITS.repositories) }) : t('specs.oldSystem.repositories.none')}</p>}
       </fieldset>
       <SpecsProblemNotice problem={problem} />
+      {theirs?.name !== undefined && <BothChanged fields={[[t('specs.oldSystem.name.label'), theirs.name]]} />}
     </SettingsDialog>
   )
 }

@@ -20,6 +20,7 @@ import { figurePercents, GRADES_BETWEEN } from '@nexgile/spec-model/rule-samples
 import { ruleWords } from '@nexgile/spec-model/rule-values'
 import { formatNumber, formatPercent } from '../../format'
 import { codeOf, reasonOf } from '../../shell/errors'
+import { CHANGED_MEANWHILE } from '../components/SavedMeanwhile'
 import { safeStorage } from '../agent/chat/drawer-state'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -242,6 +243,7 @@ const REFUSED_KEYS: Readonly<Record<string, string>> = {
 export function sampleProblem(error: unknown): SampleProblem {
   const reason = reasonOf(error)
   if (reason !== undefined && Object.hasOwn(REFUSED_KEYS, reason)) return { key: REFUSED_KEYS[reason]!, stale: true }
+  if (reason === 'changed_meanwhile') return CHANGED_MEANWHILE
   const code = codeOf(error)
   if (code === 'not_found') return { key: 'specs.ruleSamples.error.gone', stale: true }
   if (code === 'feature_disabled') return { key: 'specs.ruleSamples.error.off', stale: true }

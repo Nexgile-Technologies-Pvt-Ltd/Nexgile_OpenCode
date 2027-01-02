@@ -18,10 +18,13 @@ import { formatDate } from '../../format'
 import { nameProps } from '../../shell/display'
 import { holdsWords } from '../../shell/find-words'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
+import { writtenMeanwhile } from '../../shell/opened'
 import { platform } from '../../shell/platform'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { isText, isTyped, keepUnsent, useUnsentForm } from '../../studio/unsent'
 import { ShellLink } from '../components/parts'
+import { BothChanged } from '../components/SavedMeanwhile'
+import { dropSecondClick } from '../../settings/components/second-click'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
 import { projectKeyOfPage } from '../features/ChangesPanel'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
@@ -78,6 +81,9 @@ async function readFeatureRules(client: Client, orgId: string, specId: string): 
 const placeOfForm = (specId: string, editing: SpecRuleChange | null) => `rule.change.${specId}.${editing?.id ?? 'new'}`
 const isDraft = (kept: unknown): kept is RuleChangeDraft => isTyped(kept) && RULE_CHANGE_ACTIONS.some((a) => a === kept.action) && [kept.criterionId, kept.ruleId, kept.reason].every(isText)
 
+/** What a link says of its rule, as a change of it sends it. */
+type RuleChangeSaid = Partial<Pick<SpecRuleChange, 'action' | 'reason'>>
+
 export interface RuleChangeFormProps {
   /** Under which name it is kept (`placeOfForm`). */
   place: string
@@ -86,6 +92,8 @@ export interface RuleChangeFormProps {
   features: ReadState<FeatureRulesOption[]>
   /** The link being changed; null for a new one. */
   editing: SpecRuleChange | null
+  /** What somebody else has said of the link since this form was opened. */
+  theirs?: RuleChangeSaid | null
   busy: boolean
   error: unknown
   onSave(draft: RuleChangeDraft): void
@@ -101,7 +109,7 @@ const takeFreeFocus = (element: HTMLElement | null) => {
 }
 
 /** The form that links a criterion to a rule, or changes what a link says. */
-export function RuleChangeForm({ place, criteria, features, editing, busy, error, onSave, onCancel, onRetry }: RuleChangeFormProps) {
+export function RuleChangeForm({ place, criteria, features, editing, theirs, busy, error, onSave, onCancel, onRetry }: RuleChangeFormProps) {
   const { t } = useTranslation()
   const id = useId()
   const { form, change } = useUnsentForm<RuleChangeDraft>(place, JSON.stringify([editing?.action, editing?.reason]), { criterionId: editing?.criterionId ?? criteria[0]?.id ?? '', ruleId: editing?.rule.id ?? '', action: editing?.action ?? 'change', reason: editing?.reason ?? '' }, isDraft)
@@ -224,6 +232,7 @@ export function RuleChangeForm({ place, criteria, features, editing, busy, error
         {tried && noReason && <p id={`${id}-reason-error`} className="text-destructive">{t('specs.rules.link.reasonNeeded')}</p>}
       </div>
       {error != null && <Notice>{t(rulesProblemKey(error))}</Notice>}
+      {theirs && <BothChanged fields={[theirs.action !== undefined && [t('specs.rules.link.action'), t(ACTION_CHOICE_KEYS[theirs.action].name)], theirs.reason !== undefined && [t('specs.rules.link.reason'), theirs.reason ?? '']]} />}
       <div className="flex flex-wrap gap-2">
         <PrimaryButton type="submit" disabled={busy} data-rule-save="">{t(editing ? 'specs.rules.link.save' : 'specs.rules.link.add')}</PrimaryButton>
         <SecondaryButton onClick={onCancel} disabled={busy}>{t('specs.rules.link.cancel')}</SecondaryButton>
@@ -333,7 +342,7 @@ export function RuleChangesPanel({ ctx, client = platform }: { ctx: SpecDocument
   const mayEdit = ctx.allowed.includes('document.edit')
   const read = useCallback(() => client.call('specs.ruleChanges.list', { params: { orgId, specId } }), [client, orgId, specId])
   const { state, reload } = useQuietRead(read, orgId, eventsProjectOf(ctx))
-  const [form, setForm] = useState<{ editing: SpecRuleChange | null } | null>(null)
+  const [form, setForm] = useState<{ editing: SpecRuleChange | null; theirs?: RuleChangeSaid } | null>(null)
   const [features, setFeatures] = useState<ReadState<FeatureRulesOption[]>>({ status: 'loading' })
   const [busy, setBusy] = useState<string | null>(null)
   const [formError, setFormError] = useState<unknown>(null)
@@ -399,8 +408,19 @@ export function RuleChangesPanel({ ctx, client = platform }: { ctx: SpecDocument
   const save = async (draft: RuleChangeDraft) => {
     const editing = form?.editing
     const reason = draft.reason || null
+    const was = { action: editing?.action, reason: editing?.reason, ...form?.theirs }
+    const said = { ...(!editing?.landedAt && draft.action !== was.action && { action: draft.action }), ...(reason !== was.reason && { reason }) }
+    // nothing else is said than what is there
+    if (editing && Object.keys(said).length === 0) return close()
+    const failed = (error: unknown) => {
+      setFormError(error)
+      const now = writtenMeanwhile(error) as RuleChangeSaid | null
+      if (!now) return
+      dropSecondClick(window)
+      setForm((open) => open && { ...open, theirs: { ...open.theirs, ...now } })
+    }
     const ok = editing
-      ? await send(editing.id, () => client.call('specs.ruleChanges.update', { params: { orgId, specId, changeId: editing.id }, body: { ...(editing.landedAt ? {} : { action: draft.action }), reason } }), 'specs.rules.link.saved', setFormError)
+      ? await send(editing.id, () => client.call('specs.ruleChanges.update', { params: { orgId, specId, changeId: editing.id }, body: { ...said, was } }), 'specs.rules.link.saved', failed)
       : await send('new', () => client.call('specs.ruleChanges.create', { params: { orgId, specId }, body: { criterionId: draft.criterionId, ruleId: draft.ruleId, action: draft.action, reason } }), 'specs.rules.link.added', setFormError)
     if (ok) close()
   }
@@ -429,7 +449,7 @@ export function RuleChangesPanel({ ctx, client = platform }: { ctx: SpecDocument
       <p className="sr-only" role="status">{said}</p>
       {mayEdit &&
         (form ? (
-          <RuleChangeForm key={form.editing?.id ?? 'new'} place={placeOfForm(specId, form.editing)} criteria={state.value.criteria} features={features} editing={form.editing} busy={busy !== null} error={formError} onSave={(draft) => void save(draft)} onCancel={close} onRetry={() => void loadFeatures()} />
+          <RuleChangeForm key={form.editing?.id ?? 'new'} place={placeOfForm(specId, form.editing)} criteria={state.value.criteria} features={features} editing={form.editing} theirs={form.theirs ?? null} busy={busy !== null} error={formError} onSave={(draft) => void save(draft)} onCancel={close} onRetry={() => void loadFeatures()} />
         ) : (
           <div>
             <SecondaryButton ref={opener} onClick={() => open(null)} data-rule-link-open="">{t('specs.rules.link.open')}</SecondaryButton>

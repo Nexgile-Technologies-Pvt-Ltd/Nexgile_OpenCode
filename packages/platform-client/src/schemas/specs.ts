@@ -172,6 +172,8 @@ export const UpdateSpecProjectBody = z.strictObject({
   key: z.string().max(32).optional(),
   /** KNW-4: whether cards and sources name who said something in a meeting. */
   speakerNames: z.boolean().optional(),
+  /** What the person saw of what they change. When somebody else has written something else there since, nothing happens: 409 `changed_meanwhile`, with what stands there `now`. */
+  was: z.strictObject({ name: z.string().max(480).optional(), description: z.string().max(8_000).nullable().optional(), key: z.string().max(32).optional() }).optional(),
 })
 
 export const SpecProjectArchived = z.strictObject({

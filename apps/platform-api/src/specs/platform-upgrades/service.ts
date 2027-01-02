@@ -25,6 +25,7 @@ import {
 } from '@nexgile/platform-client'
 import { apiVersionState, comparableIn, SALESFORCE_API_VERSIONS, verdictOf, wayOf, waysOf } from '@nexgile/shared/platform-inventory'
 import { ApiError } from '../../http/errors.ts'
+import { idsOfBoth, refuseOverwriting } from '../../http/meanwhile.ts'
 import { readableKnowledgeFiles, type ReadableKnowledgeFile } from '../../knowledge/authz.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { refuseChangedSince } from '../changed-since.ts'
@@ -167,15 +168,20 @@ export async function createUpgrade(tx: OrgTx, env: UpgradesEnv, actor: SpecsCha
 
 export async function updateUpgrade(tx: OrgTx, env: UpgradesEnv, actor: SpecsChangeActor, projectId: string, id: string, body: UpdatePlatformUpgradeBody): Promise<void> {
   const row = await requireOpen(tx, projectId, id)
+  refuseOverwriting({ name: row.name, plannedOn: row.plannedOn }, { name: body.name, plannedOn: body.plannedOn }, body.was && { name: body.was.name, plannedOn: body.was.plannedOn })
   const at = new Date(env.specs.now())
   await store.updateUpgrade(tx, id, { name: body.name ?? row.name, plannedOn: body.plannedOn === undefined ? row.plannedOn : body.plannedOn, at })
+  let files: string[] | null = null
   if (body.fileIds) {
-    const files = await checkNotes(tx, actor.userId, projectId, body.fileIds)
+    const there = (await store.notesOf(tx, id)).map((n) => n.fileId)
+    files = idsOfBoth('fileIds', there, body.fileIds, body.was?.fileIds, { min: 1, max: LIMITS.notes })
+    // what somebody else put in meanwhile was looked at when they did
+    await checkNotes(tx, actor.userId, projectId, body.fileIds.filter((one) => files!.includes(one.toLowerCase())))
     await store.setNotes(tx, projectId, id, files)
     await store.waitForInventory(tx, id, actor.userId, at)
     await askForInventory(tx, env.db, projectId, actor.userId, at, { anew: true })
   }
-  await record(tx, env.specs, actor, projectId, { verb: 'specs.platform_upgrade.changed', objectType: 'platform_upgrade', objectId: id, data: { platform: row.platform, ...(body.fileIds ? { files: new Set(body.fileIds).size } : {}) } })
+  await record(tx, env.specs, actor, projectId, { verb: 'specs.platform_upgrade.changed', objectType: 'platform_upgrade', objectId: id, data: { platform: row.platform, ...(files ? { files: files.length } : {}) } })
 }
 
 export async function compareAgain(tx: OrgTx, env: UpgradesEnv, actor: SpecsChangeActor, projectId: string, id: string): Promise<void> {

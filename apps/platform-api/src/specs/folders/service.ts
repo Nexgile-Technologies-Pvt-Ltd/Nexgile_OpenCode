@@ -37,6 +37,7 @@ import {
   type ContentsMovePlan,
 } from '@nexgile/spec-model/spec-contents'
 import { ApiError } from '../../http/errors.ts'
+import { refuseOverwriting } from '../../http/meanwhile.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { lockProject } from '../project-docs.ts'
 import type { SpecView } from '../reads.ts'
@@ -261,6 +262,7 @@ export async function changeFolder(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
   const contents = await Contents.lock(tx, projectId)
   const folder = contents.folder(folderId)
   const to = { name: body.name ?? folder.name, description: body.description === undefined ? folder.description : body.description || null }
+  refuseOverwriting({ name: folder.name, description: folder.description }, to, body.was)
   if (to.name === folder.name && to.description === folder.description) return contents.tree()
   const beside = contents.folders.find((f) => f.id !== folder.id && f.parentId === folder.parentId && sameFolderName(f.name, to.name))
   if (beside) throw new ApiError('name_taken', 'A folder with this name is already there.', { details: { id: beside.id } })

@@ -18,7 +18,8 @@ import { FileReadersLine } from './FileReaders'
 import { FileMeeting } from './arrivals/FileMeeting'
 import { FileRecording } from './FileRecording'
 import { FileSource } from './FileSource'
-import { FileLanguage } from './FileLanguage'
+import type { Opened } from '../../shell/opened'
+import { FileLanguage, type SeenLanguage } from './FileLanguage'
 import { FileName } from './FileName'
 import { FilePassword } from './FilePassword'
 import { FileState, type FindFiles } from './FileState'
@@ -100,9 +101,9 @@ export interface FileRowProps {
   onMove?(folderId: string | null): void
   onCancelMove?(): void
   /** KB-3: gives the file another name; answers why it failed, or null. */
-  onRename?(name: string): Promise<string | null>
+  onRename?(name: string, seen: Opened<{ name: string }>): Promise<string | null>
   /** LNG-2: saves the language the file is searched in (null: as found); answers why it failed, or null. */
-  onLanguage?(language: KnowledgeLanguage | null): Promise<string | null>
+  onLanguage?(language: KnowledgeLanguage | null, seen: SeenLanguage): Promise<string | null>
   /** REG-3: says what the file is; absent while that is switched off. */
   onState?(body: KnowledgeStateBody): Promise<string | null>
   findFiles?: FindFiles

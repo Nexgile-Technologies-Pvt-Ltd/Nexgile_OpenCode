@@ -12,12 +12,14 @@ import { useTranslation } from 'react-i18next'
 import { checkFormIntro, FEEDBACK_LIMITS, type FeedbackFormSettings as FormSettings, type SpecProjectDetail } from '@nexgile/platform-client'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { reasonOf } from '../../shell/errors'
+import { writtenMeanwhile } from '../../shell/opened'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useStable } from '../../shell/use-stable'
 import { copyText } from '../components/copy-text'
 import { SkeletonRows } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import { BothChanged } from '../components/SavedMeanwhile'
+import { dropSecondClick } from '../../settings/components/second-click'
 import { useAnswerOrder } from '../hooks/answer-order'
 import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -196,10 +198,7 @@ export function FeedbackFormSettings({ org, project, client, onNotAllowed: tellN
         if (!counts()) return
         setSettings(now)
         onChanged?.(now)
-        const was = before.intro ?? ''
-        const theirs = now.intro ?? ''
-        setIntro((mine) => (mine === was ? theirs : mine))
-        if (intro !== was && theirs !== was) setIntroOfBoth(true)
+        followIntro(before, now)
         // the link that was copied is not the one of the form any more
         if (now.token !== before.token) setCopied(null)
       },
@@ -210,6 +209,14 @@ export function FeedbackFormSettings({ org, project, client, onNotAllowed: tellN
   })
 
   if (!settings) return loadProblem ? <FeedbackProblemNotice problem={loadProblem} onRetry={() => void load()} /> : <SkeletonRows rows={3} />
+
+  /** The intro of `now` comes into the field, unless this person is writing another one: then the form says what somebody else wrote. */
+  function followIntro(before: FormSettings, now: FormSettings) {
+    const was = before.intro ?? ''
+    const theirs = now.intro ?? ''
+    setIntro((mine) => (mine === was ? theirs : mine))
+    if (intro !== was && theirs !== was) setIntroOfBoth(true)
+  }
 
   async function save(what: string, call: () => Promise<FormSettings>, before?: FormSettings) {
     setBusy(what)
@@ -223,10 +230,16 @@ export function FeedbackFormSettings({ org, project, client, onNotAllowed: tellN
       if (what === 'intro') {
         setIntro(answer.intro ?? '')
         setIntroOfBoth(false)
-      }
+      } else if (settings) followIntro(settings, answer)
       setSaved(true)
     } catch (error) {
       if (before) setSettings(before)
+      const now = writtenMeanwhile(error)
+      if (now && settings) {
+        dropSecondClick(window)
+        setSettings({ ...settings, ...now })
+        setIntroOfBoth(true)
+      }
       const found: FeedbackProblem = reasonOf(error) === 'not_told_before' ? { key: 'specs.feedback.formSettings.tellByItselfStopped' } : feedbackProblem(error)
       if (found.notAllowed) onNotAllowed()
       setProblem(found.field ? { ...found, field: 'intro' } : found)
@@ -261,7 +274,7 @@ export function FeedbackFormSettings({ org, project, client, onNotAllowed: tellN
       onSaveIntro={() => {
         const found = checkFormIntro(intro)
         if (found) return setProblem({ ...fieldProblem(found), field: 'intro' })
-        void save('intro', () => client.call('specs.feedback.updateForm', { params, body: { intro: intro.trim() ? intro : null } }))
+        void save('intro', () => client.call('specs.feedback.updateForm', { params, body: { intro: intro.trim() ? intro : null, was: { intro: current.intro } } }))
       }}
       onCopy={(field) => {
         const link = `${window.location.origin}${publicFormPath(org.orgId, current.token)}`

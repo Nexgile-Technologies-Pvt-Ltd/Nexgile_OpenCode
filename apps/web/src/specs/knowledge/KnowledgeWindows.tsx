@@ -130,8 +130,8 @@ export function KnowledgeWindows({ window: open, where, folders: shared, ownFold
         <FileNameDialog
           file={open.file}
           onClose={onClose}
-          save={async (name) => {
-            const { file } = await client.call('specs.knowledge.update', { params: { orgId, fileId: open.file.id }, body: { name } })
+          save={async (name, was) => {
+            const { file } = await client.call('specs.knowledge.update', { params: { orgId, fileId: open.file.id }, body: { name, was } })
             onSay(t('specs.knowledge.announce.renamed', { before: open.file.name, name: file.name }))
             onFile(file)
           }}

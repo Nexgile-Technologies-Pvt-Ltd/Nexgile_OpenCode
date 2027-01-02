@@ -8,13 +8,16 @@
  */
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { KNOWLEDGE_COPY_FILES_MAX, type KnowledgeCopies, type KnowledgeCopiesBody, type KnowledgeCopy, type KnowledgeFile, type KnowledgeFileRef, type KnowledgeLabelList, type PlatformClient } from '@nexgile/platform-client'
+import { KNOWLEDGE_COPY_FILES_MAX, type KnowledgeCopies, type KnowledgeCopiesBody, type KnowledgeCopy, type KnowledgeFile, type KnowledgeFileRef, type KnowledgeLabelList, type KnowledgeLanguage, type KnowledgeUpdateBody, type PlatformClient } from '@nexgile/platform-client'
 import { unlessGone } from '../specs-errors'
 import { formatLanguageName } from '../../format'
 import { codeOf, reasonOf } from '../../shell/errors'
 import { useFlag } from '../../shell/flags'
+import { writtenMeanwhile } from '../../shell/opened'
+import { dropSecondClick } from '../../settings/components/second-click'
 import { wayFromHere } from '../../shell/router'
 import { knowledgeNotePath } from '../paths'
+import { changedTo } from '../meanwhile'
 import { PersonalDataDialog } from '../personal-data/PersonalDataDialog'
 import type { SpecsProblem } from '../specs-errors'
 import { alsoChanged, olderFirst, othersOf, questionsOf, replacedIf, type CopyQuestion } from './copies-model'
@@ -124,7 +127,7 @@ export function useFileActions(o: FileActionsOptions): FileActions {
   const { orgId, projectId } = scope
   const [busyFile, setBusyFile] = useState<string | null>(null)
   const [opening, setOpening] = useState<string | null>(null)
-  const [describing, setDescribing] = useState<{ fileId: string; error: string | null } | null>(null)
+  const [describing, setDescribing] = useState<{ fileId: string; error: string | null; /** What the description was when its form was opened, or what somebody else made of it since. */ was: string | null } | null>(null)
   const [confirming, setConfirming] = useState<string | null>(null)
   const [erasing, setErasing] = useState<KnowledgeFile | null>(null)
   // DSI-6: the file a person decides about
@@ -173,7 +176,7 @@ export function useFileActions(o: FileActionsOptions): FileActions {
         shelf.put(now)
         onSay(said(now))
       } catch (error) {
-        const problem = knowledgeProblem(error)
+        const problem = changedTo(error, 'name') ?? changedTo(error, 'description') ?? changedTo(error, 'language', (now) => formatLanguageName(now as KnowledgeLanguage, { locale })) ?? knowledgeProblem(error)
         const isGone = problem.gone === true
         refused = { words: t(problem.key, problem.values), isGone }
         if (isGone) leaveForm(problem)
@@ -189,7 +192,7 @@ export function useFileActions(o: FileActionsOptions): FileActions {
   }
   const wordsOf = async (change: Promise<{ words: string } | null>) => (await change)?.words ?? null
   const paramsOf = (file: Pick<KnowledgeFile, 'id'>) => ({ orgId, fileId: file.id })
-  const update = async (file: KnowledgeFile, body: { name: string } | { language: KnowledgeFile['language'] } | { description: string | null }) => (await client.call('specs.knowledge.update', { params: paramsOf(file), body })).file
+  const update = async (file: KnowledgeFile, body: KnowledgeUpdateBody) => (await client.call('specs.knowledge.update', { params: paramsOf(file), body })).file
 
   /** KB-3: a note written before KB-3 gets its document, then its page opens (once: a second press waits). */
   async function open(file: KnowledgeFile) {
@@ -225,8 +228,19 @@ export function useFileActions(o: FileActionsOptions): FileActions {
 
   async function describe(file: KnowledgeFile, text: string) {
     if (busyFile) return
-    const refused = await change(file, () => update(file, { description: text === '' ? null : text }), () => t(text === '' ? 'specs.knowledge.announce.descriptionRemoved' : 'specs.knowledge.announce.described', { name: file.name }))
-    setDescribing(refused && !refused.isGone ? { fileId: file.id, error: refused.words } : null)
+    let was = describing?.fileId === file.id ? describing.was : file.description
+    const refused = await change(
+      file,
+      () => update(file, { description: text === '' ? null : text, was: { description: was } }),
+      () => t(text === '' ? 'specs.knowledge.announce.descriptionRemoved' : 'specs.knowledge.announce.described', { name: file.name }),
+      (error) => {
+        const now = writtenMeanwhile(error) as { description?: string | null } | null
+        if (now?.description === undefined) return
+        dropSecondClick(window)
+        was = now.description
+      },
+    )
+    setDescribing(refused && !refused.isGone ? { fileId: file.id, error: refused.words, was } : null)
   }
 
   /** SRC-15: the labels a person can give a file. */
@@ -375,7 +389,7 @@ export function useFileActions(o: FileActionsOptions): FileActions {
     onCorrected: () => void shelf.reread([file]),
     describing: describing?.fileId === file.id,
     describeError: describing?.fileId === file.id ? describing.error : null,
-    onDescribe: () => setDescribing({ fileId: file.id, error: null }),
+    onDescribe: () => setDescribing({ fileId: file.id, error: null, was: file.description }),
     onSaveDescription: (text) => void describe(file, text),
     onCancelDescribe: () => setDescribing(null),
     ...(changesOn ? { onCompareVersion: (version) => setCompared({ file, version }) } : {}),
@@ -386,10 +400,10 @@ export function useFileActions(o: FileActionsOptions): FileActions {
     onCancelDelete: () => setConfirming(null),
     ...(eraseOn && erasable(file) ? { onEraseAsk: () => setErasing(file) } : {}),
     // KB-3: another name for a file or a note; a note's title in the editor follows
-    onRename: (name) => wordsOf(change(file, () => update(file, { name }), (now) => t('specs.knowledge.announce.renamed', { before: file.name, name: now.name }))),
+    onRename: (name, { opened, heard }) => wordsOf(change(file, () => update(file, { name, was: opened }), (now) => t('specs.knowledge.announce.renamed', { before: file.name, name: now.name }), heard)),
     // LNG-2: the language the file is searched in, or null for the languages found
-    onLanguage: (language) =>
-      wordsOf(change(file, () => update(file, { language }), () => (language === null ? t('specs.knowledge.announce.languageFound', { name: file.name }) : t('specs.knowledge.announce.language', { name: file.name, language: formatLanguageName(language, { locale }) })))),
+    onLanguage: (language, { opened, heard }) =>
+      wordsOf(change(file, () => update(file, { language, was: opened }), () => (language === null ? t('specs.knowledge.announce.languageFound', { name: file.name }) : t('specs.knowledge.announce.language', { name: file.name, language: formatLanguageName(language, { locale }) })), heard)),
     // REG-3: what a person says the file is
     ...(statesOn
       ? {
