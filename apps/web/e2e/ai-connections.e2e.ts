@@ -943,6 +943,30 @@ test.describe('AI connections in the cloud (WEB-06)', () => {
     await expect(page.getByRole('button', { name: fakeModel.model })).toBeVisible({ timeout: 30_000 })
   })
 
+  test('an admin shares a connection while the first screen is open: whoever has not begun to choose stands in the workspace, and whoever has begun keeps what is typed', async ({ page, org, fakeModel }) => {
+    test.setTimeout(300_000)
+    const workspace = await createWorkspace(org, installed)
+    await page.goto(workspaceAddress(org, workspace))
+    await trustAndMount(page)
+    await expect(providerStep(page)).toBeVisible({ timeout: 60_000 })
+    const begun = await page.context().newPage()
+    await begun.goto(workspaceAddress(org, workspace))
+    await pickOpenAiCompatible(begun)
+    await begun.locator('#api-key').fill('k'.repeat(20))
+
+    await asOwner(org, client => client.call('ai.connections.create', {
+      params: { orgId: org.id },
+      body: { slug: 'acme-shared', name: 'Acme shared', presetId: 'custom', providerType: 'pi_compat', baseUrl: fakeModel.baseUrl, models: [fakeModel.model], apiKey: newKey(), workspaceScope: 'all' },
+    }))
+    await expect(page.getByRole('button', { name: en('sidebar.settings'), exact: true })).toBeVisible({ timeout: 90_000 })
+    await expect(providerStep(page)).toHaveCount(0)
+    await expect(page.getByTestId('no-connection-notice')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: fakeModel.model })).toBeVisible({ timeout: 30_000 })
+    // the other window has heard of it too, and goes on with its key
+    await expect(begun.locator('#api-key')).toHaveValue('k'.repeat(20))
+    await begun.close()
+  })
+
   test('an editor and a viewer: the owner\'s note on a workspace with no connection; Settings > AI read only; a change sent anyway is refused in the owner\'s words, reaches no model and adds no connection', async ({ page, browser, org, fakeModel, addMember, scriptedModel }) => {
     test.setTimeout(480_000)
     // A capture server behind the fake model's address: a connection test the runner ran would reach it

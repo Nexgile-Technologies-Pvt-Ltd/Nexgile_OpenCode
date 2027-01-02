@@ -133,7 +133,7 @@ interface ProviderSelectStepProps {
  * of a workspace offers "Skip for now" (the composer then says a connection is needed), the list holds what a hosted
  * runner can use with the rest under "Only in the desktop app", and who cannot add one sees why: a member who is not the
  * owner, and everybody while the organisation allows only its shared connections. Their screen goes on by itself once
- * there is a connection.
+ * there is a connection, and so does the screen of whoever could add one and has not begun.
  */
 export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredential, status, errorMessage, onSkip }: ProviderSelectStepProps) {
   const { t } = useTranslation()
@@ -155,11 +155,16 @@ export function ProviderSelectStep({ onSelect, onChooseApiKey, onSubmitCredentia
   const access = useWorkspaceAccessOrOwner()
   const refusalKey = cannotAddConnectionKey(providerHost, access, policy, useRoleAllows('settings:setupLlmConnection'))
   const readOnly = refusalKey !== null
+  // Whoever has not begun to choose one; what somebody has begun is never taken from them
+  const isUntouched = useRef(true)
+  isUntouched.current = selection === null && !open && !validating
   useEffect(() => {
-    if (!readOnly || !onSkip) return
-    // The owner or an admin added one meanwhile: there is nothing left to wait for on this screen
+    if (!onSkip) return
+    // Somebody else added one meanwhile: there is nothing left to wait for on this screen, nor to choose
     return window.electronAPI.onLlmConnectionsChanged(() => {
-      void window.electronAPI.listLlmConnectionsWithStatus().then((list) => { if (list.length > 0) onSkip() }).catch(() => {})
+      void window.electronAPI.listLlmConnectionsWithStatus().then((list) => {
+        if (readOnly ? list.length > 0 : isUntouched.current && list.some((one) => one.isAuthenticated)) onSkip()
+      }).catch(() => {})
     })
   }, [readOnly, onSkip])
   const webOnboarding = providerHost === 'cloud' && !inline && !readOnly
