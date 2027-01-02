@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { getThreadApprovals, getThreadReportCallbacks, forgetThreadSessions } from '@nexgile/shared/agent'
+import { getThreadApprovals, getThreadReportCallbacks, getThreadReviewRequest, forgetThreadSessions } from '@nexgile/shared/agent'
 import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, readThreadsIndex, updateThreads, type ThreadAsk, type ThreadRecord } from '@nexgile/shared/threads'
 import { threadState } from '@nexgile/shared/threads/state'
@@ -27,7 +27,7 @@ class FakeSessions {
   readonly pending = new Map<string, Pending[]>()
   /** The sub-tasks each session waits for (new_task), with their mode's name. */
   readonly subtasks = new Map<string, Array<{ id: string; mode: string }>>()
-  private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
+  readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
   private readonly activity = new Map<string, () => void>()
   private readonly turns = new Map<string, () => void>()
 
@@ -100,11 +100,13 @@ beforeEach(() => {
   folder = join(dir, 'shop')
   mkdirSync(folder, { recursive: true })
   sessions = new FakeSessions()
-  runner = new ThreadRunner(
-    { sessions: sessions.api, settings: () => ({ ...DEFAULT_THREADS_SETTINGS, maxAtOnce: 1 }), changed: () => {}, isFolderTrusted: () => true },
-    (_ws, idOrSlug) => loadProject(root, idOrSlug) ?? loadProjectById(root, idOrSlug)!,
-  )
+  runner = newRunner()
 })
+
+const newRunner = () => new ThreadRunner(
+  { sessions: sessions.api, settings: () => ({ ...DEFAULT_THREADS_SETTINGS, maxAtOnce: 1 }), changed: () => {}, isFolderTrusted: () => true },
+  (_ws, idOrSlug) => loadProject(root, idOrSlug) ?? loadProjectById(root, idOrSlug)!,
+)
 
 afterEach(async () => {
   // The runners leave their chats marked as threads: a later test file's chat 's1' would be one (DSK-13)
@@ -305,6 +307,31 @@ describe('approvals from threads', () => {
   it('gives only auto mode while Thread approvals allows nothing else', async () => {
     await startOne({ approvals: { edits: false } })
     expect(getThreadApprovals('s1')).toEqual({ folder, edits: false, commands: [], autoMode: true })
+  })
+
+  // Found with a real model (#2305): a workspace was stopped and started, the coordinator wrote to its threads, and all five waited for a person to allow
+  // that they delete what they had just downloaded
+  it.each(['coordinator', 'person'] as const)('gives them again after a restart, with what the reviewer knows of the person, when the %s writes first', async writes => {
+    const project = await startOne({ approvals: { edits: true, commands: ['npm test'] } })
+    const { id } = thread(project.slug, 'Tests')
+    const given = () => ({ approvals: getThreadApprovals('s1'), task: getThreadReviewRequest('s1')?.task })
+    const before = given()
+    expect(before).toEqual({ approvals: { folder, edits: true, commands: ['npm test'], autoMode: true, since: expect.any(Number) }, task: 'Do Tests' })
+    await getThreadReportCallbacks('s1')!.report({ outcome: 'finished', summary: 'Tests pass.', asked: 'Do Tests', did: 'Ran npm test', assumed: [], couldNotReach: [], doneWhen: [] } as never)
+    sessions.end('s1')
+    await runner.settled()
+
+    // The process before is gone, with all that it knew
+    forgetThreadSessions()
+    sessions.complete.clear()
+    runner = newRunner()
+    if (writes === 'person') await runner.sendFromPerson('ws', project.id, id, 'Run them again')
+    else expect(runner.messageThread('ws', project.id, id, 'Run them again', { sender: 'coordinator' })).toBe('ran')
+    await settle()
+    expect(threadState(thread(project.slug, 'Tests'))).toBe('working')
+    expect(given()).toEqual(before)
+    sessions.end('s1')
+    await runner.settled()
   })
 
   it('gives none while Thread approvals allows nothing and auto mode is off', async () => {

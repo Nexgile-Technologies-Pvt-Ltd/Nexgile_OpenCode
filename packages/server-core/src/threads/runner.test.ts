@@ -19,7 +19,7 @@ import { createProject, loadProject, loadProjectById, updateProject } from '@nex
 import { appendProjectChatEntry, newThreadsId, orderProjectChat, readProjectChat, readThreadsIndex, updateThreads, writeProjectChat, type ThreadRecord, type ThreadReport } from '@nexgile/shared/threads'
 import { threadState } from '@nexgile/shared/threads/state'
 import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
-import { normalFolder } from '@nexgile/shared/threads/folders'
+import { normalFolder, threadFolderRefusal } from '@nexgile/shared/threads/folders'
 import { setBuiltinSkillsDirForTests } from '@nexgile/shared/skills'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
 import { secondOpinionLine, verificationLine } from '@nexgile/shared/threads/verify'
@@ -221,7 +221,16 @@ describe('ThreadRunner', () => {
       const personal = (thread: typeof th) => runner.folderAccessOf(loadProject(root, project.slug)!, thread!).personal
       expect(personal({ ...th!, folder })).toEqual([homedir(), dirname(folder), '/data/workspace'].map(normalFolder))
       expect(personal({ ...th!, folder: '/repo' })).toEqual([homedir(), '/data/workspace'].map(normalFolder))
+      // A thread that had just installed Go was refused `ls ~/go`: in a workspace's own container the home folder holds programs and packages, nobody's files
+      process.env.NEXGILE_SANDBOX_REQUIRED = '1'
+      const there = runner.folderAccessOf(loadProject(root, project.slug)!, { ...th!, folder })
+      expect(there.personal).toEqual([dirname(folder), '/data/workspace'].map(normalFolder))
+      expect(there.always).toContain(normalFolder(homedir()))
+      const reads = (path: string) => threadFolderRefusal('Bash', { command: `cat ${path}` }, there, one => one, [{ path, program: 'cat' }])
+      expect(reads(join(homedir(), 'go', 'pkg', 'mod', 'x.go'))).toBeNull()
+      expect(reads('/data/workspace/notes.md')).toContain('is outside your folders')
     } finally {
+      delete process.env.NEXGILE_SANDBOX_REQUIRED
       if (before === undefined) delete process.env.NEXGILE_WORKSPACE_ROOT
       else process.env.NEXGILE_WORKSPACE_ROOT = before
     }
@@ -617,6 +626,29 @@ describe('checks (THR-06)', () => {
     expect(thread(project.slug, 'Fix tests').verification).toMatchObject({ state: 'passed', rounds: 1 })
     expect(verificationLine(thread(project.slug, 'Fix tests'))?.key).toBe('threads.verify.verified')
     expect(threadState(thread(project.slug, 'Fix tests'))).toBe('finished')
+  })
+
+  // "The check could not be set up" after each stop of a workspace, when it was the coordinator that wrote to the thread (#2305)
+  checkIt('checks a thread that goes on after a restart too, whoever writes to it', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    addThreads(project.slug, ['Fix tests'], { doneWhen: ['npm test passes'] })
+    runner = checkedRunner(verdicts().ask)
+    await runner.schedule('ws', project.id)
+    await finishTurn('s1', 'Fixed the tests.')
+    await until(() => thread(project.slug, 'Fix tests').lastReport !== undefined)
+
+    // The process before hears nothing any more
+    sessions.complete.clear()
+    const { ask, asked } = verdicts('{"tool": "verdict", "ok": false, "reason": "sum.test.js still expects 3."}')
+    runner = checkedRunner(ask)
+    expect(runner.messageThread('ws', project.id, thread(project.slug, 'Fix tests').id, 'Run them again.', { sender: 'coordinator' })).toBe('ran')
+    await until(() => sessions.sent.get('s1')?.includes('Run them again.') ?? false)
+    await finishTurn('s1', 'They pass.')
+    await until(() => sessions.sent.get('s1')?.includes('sent it back') ?? false)
+    expect(asked).toHaveLength(1)
+    await finishTurn('s1', 'Fixed sum.test.js too.')
+    await until(() => threadState(thread(project.slug, 'Fix tests')) === 'finished')
+    expect(thread(project.slug, 'Fix tests').verification).toMatchObject({ state: 'passed' })
   })
 
   checkIt('says that it checks a thread\'s work while the check runs, and gives it what Git says', async () => {

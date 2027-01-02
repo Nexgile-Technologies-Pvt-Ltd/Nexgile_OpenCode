@@ -245,6 +245,7 @@ import {
   type ThreadAppStatus,
 } from '@nexgile/shared/threads/apps'
 import { readProjectText } from '@nexgile/shared/agent/project-files'
+import { isOwnContainer } from '@nexgile/shared/sandbox/settings'
 
 /** What the runner needs of the session manager. */
 export type ThreadRunnerSessions = Pick<
@@ -418,6 +419,8 @@ interface ThreadSession {
   checking?: boolean
   /** The folder it works in. */
   folder?: string
+  /** Only its turns are heard (`track`): what it may do, its folder and the person's words for the reviewer come with `takeUp`, before it works. */
+  isOnlyHeard?: boolean
   /** THR-10: it was stopped at its budget: its end asks the person instead of reporting. AUT-7: or at the end of what its workstream's goal gave it: it waits. */
   budgetStop?: 'thread' | 'goal'
   /** AUT-7: what it had spent at its last request, while it works for a goal. */
@@ -1598,10 +1601,20 @@ export class ThreadRunner {
   private track(workspaceId: string, project: LoadedProject, thread: ThreadRecord, sessionId: string): void {
     if (this.bySession.has(sessionId)) return
     this.ensureListening()
-    const live: ThreadSession = { workspaceId, projectId: project.config.id, threadId: thread.id }
+    const live: ThreadSession = { workspaceId, projectId: project.config.id, threadId: thread.id, isOnlyHeard: true }
     this.bySession.set(sessionId, live)
     this.setCallbacks(sessionId, live, thread)
     live.offActivity = this.host.sessions.onSessionActivity(sessionId, (event) => this.activity(sessionId, event))
+  }
+
+  /**
+   * A thread that this process did not start (the app was restarted, the workspace was stopped and started) has all that a started one has before it
+   * works again. Without it an agent asked a person before it deleted its own download, nothing checked its finish, and its commits had no trailer (#2305).
+   */
+  private takeUp(workspaceId: string, project: LoadedProject, thread: ThreadRecord, sessionId: string): void {
+    const live = this.bySession.get(sessionId)
+    if (live && !live.isOnlyHeard) return
+    this.attach(workspaceId, project, thread, sessionId, thread.worktree ? (thread.workDir ?? thread.worktree) : this.prPlace(project, thread))
   }
 
   /** ART-14: the artifacts a report names, each with its current version and name. */
@@ -1712,10 +1725,7 @@ export class ThreadRunner {
     }
     this.noteIdle(project, thread)
     this.keepFrom(thread)
-    // A thread this process did not start (the app was restarted) is taken up again.
-    if (!this.bySession.has(sessionId)) {
-      this.attach(workspaceId, project, thread, sessionId, thread.worktree ? (thread.workDir ?? thread.worktree) : this.prPlace(project, thread))
-    }
+    this.takeUp(workspaceId, project, thread, sessionId)
     this.patch(project, thread.id, th => {
       th.running = true
       th.stopped = undefined
@@ -2343,6 +2353,8 @@ export class ThreadRunner {
     }) ?? thread
     const failed = this.contractsPlaced(project, current, current.worktree!)
     if (failed) throw new Error(failed.detail)
+    // It may have been taken up while it had none (#347 reads it from the grant)
+    if (current.sessionId) setThreadApprovals(current.sessionId, threadApprovalGrant(config, current, current.workDir ?? current.worktree))
     this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} got its worktree back before working again`)
     this.host.changed(workspaceId, config.id)
     const command = config.environment?.setupCommand?.trim()
@@ -2789,14 +2801,14 @@ export class ThreadRunner {
       if (await this.cutOffAtStart(project, th)) continue
       // One that waits for money still does (its workspace slept meanwhile)
       if (waitsForBudget(th) && th.sessionId && !this.isPaused(project)) {
-        this.attach(workspaceId, project, th, th.sessionId, th.worktree ? (th.workDir ?? th.worktree) : this.prPlace(project, th))
+        this.takeUp(workspaceId, project, th, th.sessionId)
         this.budgetWaits.set(`${config.id}/${th.id}`, { workspaceId, projectId: config.id, threadId: th.id, sessionId: th.sessionId }, th.retry!.until, false)
         this.setAwake(th.sessionId, false)
         continue
       }
       // So does one whose provider takes no request
       if (waitsForProvider(th) && th.sessionId && this.host.retries !== false && !this.isPaused(project)) {
-        this.attach(workspaceId, project, th, th.sessionId, th.worktree ? (th.workDir ?? th.worktree) : this.prPlace(project, th))
+        this.takeUp(workspaceId, project, th, th.sessionId)
         this.armRetry(workspaceId, project, th.id, th.sessionId, th.retry!)
         continue
       }
@@ -2882,6 +2894,7 @@ export class ThreadRunner {
         this.waitForGoal(workspaceId, project, thread.id)
         continue
       }
+      this.takeUp(workspaceId, project, thread, wait.sessionId)
       const went = await this.host.sessions.goOnWith?.(wait.sessionId) ?? { state: 'nothing' as const }
       if (went.state === 'ended') {
         this.waitForBudget(workspaceId, project, thread, wait.sessionId, went.end)
@@ -3313,6 +3326,7 @@ export class ThreadRunner {
       ...(started.startedFrom?.length ? { startedFrom: started.startedFrom } : {}),
       ...(thread.budget ? { budgetUsd: thread.budget.usd } : {}),
       ...(taskFile ? { taskFile } : {}),
+      inWorkspace: isOwnContainer(),
     }), ...stacked, ...(started.runSteps ? [runStepsSection({ opensPullRequest: !!own && !thread.noPullRequest, checks: started.runSteps.steps.some(row => row.step === 'check'), triesOut: this.triesOut(started), files: thread.worktree ?? started.worktree ? placedRunFiles((started.worktree ?? thread.worktree)!) : [] })] : []), ...(place.kind === 'worktree' && started.repos?.length ? [threadReposText(started.repos.map(r => ({ ...r, worktree: r.workDir ?? r.worktree })))] : []), ...(appSection ? [appSection] : []), ...inboxText(thread.inbox, titles)].join('\n\n')
     const message = thread.task.length < THREAD_TASK_FILE_MIN ? firstMessage() : this.keptAsFile(sessionFolderOf(root, sessionId), firstMessage, goal ? given.task : thread.task)
     await this.markTurnStart(workspaceId, project, thread.id)
@@ -5624,13 +5638,15 @@ export class ThreadRunner {
     const builtinSkills = builtinSkillsDir()
     // Where the person keeps their files: their home, what lies beside the project, and all of a cloud workspace.
     const beside = thread.folder && thread.folder !== 'none' ? dirname(expandPath(thread.folder)) : undefined
-    const personal = [home, beside, process.env.NEXGILE_WORKSPACE_ROOT].filter((folder): folder is string => !!folder && dirname(folder) !== folder)
+    // The home folder of a workspace is nobody's: only programs, and what package managers keep (`~/go`, `~/.m2`), which a thread installs and looks at.
+    const isToolsHome = isOwnContainer()
+    const personal = [isToolsHome ? undefined : home, beside, process.env.NEXGILE_WORKSPACE_ROOT].filter((folder): folder is string => !!folder && dirname(folder) !== folder)
     return {
       own: this.ownFoldersOf(project, thread),
       personal: personal.map(normalFolder),
       read: (thread.readFolders ?? []).map(normalFolder),
       closed: closedFolders(thread),
-      always: [CONFIG_DIR, tmpdir(), project.workspaceRootPath, join(home, '.agents'), join(home, '.claude'), ...(builtinSkills ? [builtinSkills] : [])].map(normalFolder),
+      always: [CONFIG_DIR, tmpdir(), project.workspaceRootPath, ...(isToolsHome ? [home] : [join(home, '.agents'), join(home, '.claude')]), ...(builtinSkills ? [builtinSkills] : [])].map(normalFolder),
     }
   }
 
