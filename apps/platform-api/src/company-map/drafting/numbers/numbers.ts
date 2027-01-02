@@ -91,6 +91,7 @@ export class DraftNumbers {
   isAsking = false
   /** What the papers say of a number that a view counts, and the view does not do. */
   private against: OpenRows[] = []
+  private againstAs: (groups: readonly NumberGroup[]) => OpenRows[] = () => []
   /** The entry to which a sentence of a document belongs, because a number was read out of it. */
   readonly belongs = new Map<string, string>()
   constructor(private readonly work: DraftWork, private readonly said: SaidNumbers) {}
@@ -107,6 +108,7 @@ export class DraftNumbers {
     if (!before) this.says(all, [], [], false)
     const ofModel = await this.ofModel(all, looked, known, groupNumbers(looked.numbers).groups.filter(isNeeded))
     const { groups, conflicts } = groupNumbers(looked.numbers)
+    this.against = this.againstAs(groups)
     // one that is made of others comes after them
     const depthOf = (one: NumberGroup): number => Math.max(0, ...needsOf(one).map((id) => 1 + Math.max(0, ...groups.flatMap((other) => (other !== one && other.places.some(({ model }) => model?.id === id) ? [depthOf(other)] : [])))))
     const needed = groups.filter(isNeeded).toSorted((a, b) => depthOf(a) - depthOf(b))
@@ -239,7 +241,9 @@ export class DraftNumbers {
     const map = withObjects(now.flatMap(({ number }) => number.objects))
     const [counted, sentences] = [groups.map(({ id, title, places: [first] }) => ({ id, title, said: first!.said })), await this.said.sentences()]
     for (const [at, open] of openRows(now.filter(isOpen).map(({ number }) => number), counted, map, sentences).entries()) this.withRows(now, open, { before, map, isAsked: at < MOST_ROWS })
-    this.against = againstPapers(now.filter(isOpen).map(({ number }) => number), counted, map, sentences)
+    const marking = now.filter(isOpen).map(({ number }) => number)
+    // a view's number has another name as soon as the papers have one for it
+    this.againstAs = (named) => againstPapers(marking, counted.map((one) => ({ ...one, title: named.find(({ id }) => id === one.id)?.title ?? one.title })), map, sentences)
     const placeIn = new Map(all.flatMap(({ objects, source }) => [...objects].map(([place, { id }]) => [id, { place, connection: source.connection }] as const)))
     const parts = now.map(({ number }) => number)
     return now.flatMap((one) => { const number = shareOfAll(one.number, parts, map); return number ? [{ ...one, number }] : [] }).filter(({ number, paper, means }) => {
@@ -355,7 +359,11 @@ export class DraftNumbers {
       const row = { formula: open.formula, where: open.where }
       return ofModel?.limit?.answer === MAP_DRAFT_UNKNOWN ? left('nobody_knows', null, row) : { ...base, ...row, state: 'asks' }
     }
-    if (ofModel && ofModel.rows.length > 0) return { ...base, state: 'asks', entry: this.kept.made[group.id]?.id ?? null }
+    if (ofModel && ofModel.rows.length > 0) {
+      // who is asked which of two ways counts sees what each of them gives, also while something else about one of them is open
+      const tried = choice === 'asks' && madeOf.lacks === null ? { tried: await this.triedOf(group, of, looked, madeOf), notTried: this.why } : {}
+      return { ...base, ...tried, state: 'asks', entry: this.kept.made[group.id]?.id ?? null }
+    }
     if (madeOf.lacks !== null) return left('lacks_number', madeOf.lacks)
     const same = [...known].find(([, { measure }]) => measure && group.places.some((one) => isSame(one.measure, measure)))
     // an answer of a person can make two numbers one, and then the one that this run wrote already stands for both
@@ -364,7 +372,7 @@ export class DraftNumbers {
     if (made === undefined) {
       if (same) this.there.set(group.id, same[0])
       if (same) return { ...base, state: 'there', entry: same[0], tried: await this.triedOf(group, of, looked, madeOf), notTried: this.why }
-      const called = new Set([group.name, ...group.places.flatMap(({ name, model }) => (model ? [name] : []))])
+      const called = new Set([group.name, calledIn(group.title, null).name, ...group.places.flatMap(({ name, model }) => (model ? [name] : []))])
       const other = [...known].find(([id, { names }]) => [...called].some((name) => names.has(name)) && !Object.values(this.kept.made).some((one) => one.id === id))
       if (other) return left('other_there', other[1].title, { entry: other[0], tried: await this.triedOf(group, of, looked, madeOf), notTried: this.why })
     }

@@ -57,6 +57,7 @@ Then give "numbers": every number that people of this company ask for and that t
 - First every number that a sentence settles, also one that it only mentions: what an overdue invoice is settles the amount that is overdue.
 - Then for each table that holds something that happens or lies there, such as orders, parcels, returns, calls or stock: how many there are, what they are worth or cost together and on average, how long something takes, and which share is on time, late or cancelled. Leave out what nobody would ask for.
 - Each number once, counted as the papers say, and under the plain name that people use: "Orders", and not "All orders" and "Orders without cancelled ones" beside each other.
+- Each of "Numbers that are counted already" whose name is not ${nameOfLanguage(language)}, or is a short form that only its system knows: counted as it is there, with its id in "is", and with a title that says to everybody what it is. At the music school the title of "ANZ_STD" is "Lessons".
 
 For each number:
 - "name": short and in English, with "_" between its words: "orders_on_time". Other formulas call it by this name.

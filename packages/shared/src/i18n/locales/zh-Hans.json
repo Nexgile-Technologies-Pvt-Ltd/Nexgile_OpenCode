@@ -6026,6 +6026,7 @@
   "companyMap.agent.only.empty": "这些都已决定。",
   "companyMap.agent.only.group": "仅限草稿中的一个分组",
   "companyMap.agent.only.rest_other": "地图中还有 {{number}} 个条目等待决定。",
+  "companyMap.agent.papers.choose.add": "添加文档",
   "companyMap.agent.papers.choose.find": "查找文档、文件夹或文档来源",
   "companyMap.agent.papers.choose.folder_other": "文件夹，{{number}} 份文档",
   "companyMap.agent.papers.choose.found_other": "找到 {{number}} 个",

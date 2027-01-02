@@ -6450,6 +6450,7 @@
   "companyMap.agent.only.rest_many": "{{number}} autres entrées de la carte attendent une décision.",
   "companyMap.agent.only.rest_one": "{{number}} autre entrée de la carte attend une décision.",
   "companyMap.agent.only.rest_other": "{{number}} autres entrées de la carte attendent une décision.",
+  "companyMap.agent.papers.choose.add": "Ajouter des documents",
   "companyMap.agent.papers.choose.find": "Trouver un document, un dossier ou une source de documents",
   "companyMap.agent.papers.choose.folder_many": "dossier, {{number}} documents",
   "companyMap.agent.papers.choose.folder_one": "dossier, {{number}} document",

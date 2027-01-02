@@ -6026,6 +6026,7 @@
   "companyMap.agent.only.empty": "모두 결정되었습니다.",
   "companyMap.agent.only.group": "초안의 한 그룹만",
   "companyMap.agent.only.rest_other": "맵의 다른 항목 {{number}}개가 결정을 기다립니다.",
+  "companyMap.agent.papers.choose.add": "문서 추가",
   "companyMap.agent.papers.choose.find": "문서, 폴더 또는 문서 소스 찾기",
   "companyMap.agent.papers.choose.folder_other": "폴더, 문서 {{number}}개",
   "companyMap.agent.papers.choose.found_other": "{{number}}개 찾음",

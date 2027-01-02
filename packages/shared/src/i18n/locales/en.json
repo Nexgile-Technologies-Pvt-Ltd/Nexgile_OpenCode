@@ -6276,6 +6276,7 @@
   "companyMap.agent.only.group": "Only one group of a draft",
   "companyMap.agent.only.rest_one": "{{number}} other entry of the map waits for a decision.",
   "companyMap.agent.only.rest_other": "{{number}} other entries of the map wait for a decision.",
+  "companyMap.agent.papers.choose.add": "Add documents",
   "companyMap.agent.papers.choose.find": "Find a document, a folder or a source of documents",
   "companyMap.agent.papers.choose.folder_one": "folder, {{number}} document",
   "companyMap.agent.papers.choose.folder_other": "folder, {{number}} documents",

@@ -6026,6 +6026,7 @@
   "companyMap.agent.only.empty": "すべて決定済みです。",
   "companyMap.agent.only.group": "下書きの 1 グループのみ",
   "companyMap.agent.only.rest_other": "マップの他の {{number}} 件のエントリが判断待ちです。",
+  "companyMap.agent.papers.choose.add": "書類を追加",
   "companyMap.agent.papers.choose.find": "ドキュメント、フォルダー、ドキュメントのソースを探す",
   "companyMap.agent.papers.choose.folder_other": "フォルダー、{{number}} 件の文書",
   "companyMap.agent.papers.choose.found_other": "{{number}} 件見つかりました",

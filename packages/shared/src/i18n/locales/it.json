@@ -6450,6 +6450,7 @@
   "companyMap.agent.only.rest_many": "{{number}} altre voci della mappa attendono una decisione.",
   "companyMap.agent.only.rest_one": "{{number}} altra voce della mappa attende una decisione.",
   "companyMap.agent.only.rest_other": "{{number}} altre voci della mappa attendono una decisione.",
+  "companyMap.agent.papers.choose.add": "Aggiungi documenti",
   "companyMap.agent.papers.choose.find": "Trova un documento, una cartella o una fonte di documenti",
   "companyMap.agent.papers.choose.folder_many": "cartella, {{number}} documenti",
   "companyMap.agent.papers.choose.folder_one": "cartella, {{number}} documento",

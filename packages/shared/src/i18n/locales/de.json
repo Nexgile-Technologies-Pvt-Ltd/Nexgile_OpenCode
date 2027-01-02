@@ -6238,6 +6238,7 @@
   "companyMap.agent.only.group": "Nur eine Gruppe eines Entwurfs",
   "companyMap.agent.only.rest_one": "{{number}} weiterer Eintrag der Karte wartet auf eine Entscheidung.",
   "companyMap.agent.only.rest_other": "{{number}} weitere Einträge der Karte warten auf eine Entscheidung.",
+  "companyMap.agent.papers.choose.add": "Dokumente hinzufügen",
   "companyMap.agent.papers.choose.find": "Dokument, Ordner oder Quelle von Dokumenten finden",
   "companyMap.agent.papers.choose.folder_one": "Ordner, {{number}} Dokument",
   "companyMap.agent.papers.choose.folder_other": "Ordner, {{number}} Dokumente",
