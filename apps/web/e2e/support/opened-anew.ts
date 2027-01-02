@@ -36,18 +36,22 @@ export function changeOf(method: string, path: string): string | null {
   return method === 'GET' || method === 'HEAD' || !path.startsWith('/api/') || TELLS.test(path) ? null : `${method} ${unnamed(path)}`
 }
 
-/** The change that a call on the line of a workspace is, by its text: what a Viewer may call only reads. */
-export function changeOnLine(frame: string): { id: string; change: string } | null {
+/** A call on the line of a workspace, by its text. `change`: what it changes, or null: what a Viewer may call only reads. */
+export function callOnLine(frame: string): { id: string; change: string | null } | null {
   if (!frame.startsWith('{') || !frame.includes('"request"')) return null
   try {
     const { id, type, channel } = JSON.parse(frame) as { id?: unknown; type?: unknown; channel?: unknown }
     if (type !== 'request' || typeof id !== 'string' || typeof channel !== 'string') return null
     const entry = Object.hasOwn(CLOUD_CHANNELS, channel) ? CLOUD_CHANNELS[channel] : undefined
-    return entry?.kind === 'invoke' && (entry.minRole === 'editor' || entry.minRole === 'owner') ? { id, change: channel } : null
+    return { id, change: entry?.kind === 'invoke' && (entry.minRole === 'editor' || entry.minRole === 'owner') ? channel : null }
   } catch {
     return null
   }
 }
+
+/** A chat of a workspace says that its agent is done: now it has to read as the saved one does. Where the page shows each chat in its own way, every test counts. */
+export const TURN_ENDED = 'a turn of a chat ended'
+export const isTurnsEnd = (frame: string): boolean => /\{"type":"(?:complete|interrupted)","sessionId":/.test(frame)
 
 /** Runs in the page: each block of text, and how each control stands. Without what lies over the page, and what is said once. */
 function linesOf(): string[] {
@@ -120,6 +124,7 @@ export function withOpenedAnew(browser: Browser, titleOf: () => string, log = pr
   /** What a page has asked and nobody has answered yet. */
   const open = new WeakMap<Page, Set<Request | string>>()
   const comparing = new Map<Page, Promise<void>>()
+  const waits = new WeakSet<Page>()
   const second = new WeakSet<Page>()
   const times = new Map<string, number>()
   let opening = 0
@@ -150,7 +155,13 @@ export function withOpenedAnew(browser: Browser, titleOf: () => string, log = pr
         await other.goto(at, { waitUntil: 'domcontentloaded', timeout: 15_000 })
         await other.locator('main').first().waitFor({ timeout: 10_000 })
         await quiet(other, 900, 8_000)
-        const anew = await words(other)
+        // what has arrived is not drawn yet on a computer that is busy: two looks in a row have to say the same
+        let anew = await words(other)
+        for (let looks = 0, last: string[] = []; looks < 6 && anew.join('\n') !== last.join('\n'); looks += 1) {
+          await sleep(700)
+          last = anew
+          anew = await words(other)
+        }
         const now = await words(page)
         if (page.url() !== at || now.join('\n') !== before.join('\n')) return write({ what: 'moved', ...of })
         const [here, there] = [onlyIn(now, anew), onlyIn(anew, now)].map((lines) => lines.slice(0, 20).map((line) => line.slice(0, 200))) as [string[], string[]]
@@ -163,13 +174,20 @@ export function withOpenedAnew(browser: Browser, titleOf: () => string, log = pr
     }
   }
   const changed = (page: Page, change: string): void => {
-    if (comparing.has(page) || page.isClosed()) return
+    const now = comparing.get(page)
+    // an answer ends while the page is still looked at because of its question
+    if (page.isClosed() || (now && (change !== TURN_ENDED || waits.has(page)))) return
     const { pathname, searchParams } = new URL(page.url())
-    const key = [change, unnamed(pathname).replace(/^\/o\/[^/]+/, ''), ...[...searchParams.keys()].sort()].join(' ')
+    const key = change === TURN_ENDED ? titleOf() : [change, unnamed(pathname).replace(/^\/o\/[^/]+/, ''), ...[...searchParams.keys()].sort()].join(' ')
     const before = times.get(key) ?? 0
     if (before >= TIMES_EACH) return
     times.set(key, before + 1)
-    comparing.set(page, compare(page, change).finally(() => comparing.delete(page)))
+    if (now) waits.add(page)
+    const next = (now ?? Promise.resolve()).then(() => {
+      waits.delete(page)
+      return compare(page, change)
+    }).finally(() => { if (comparing.get(page) === next) comparing.delete(page) })
+    comparing.set(page, next)
   }
 
   const watch = (page: Page): void => {
@@ -185,19 +203,25 @@ export function withOpenedAnew(browser: Browser, titleOf: () => string, log = pr
       if (change) changed(page, change)
     })
     page.on('websocket', (line) => {
-      const calls = new Map<string, string>()
+      const calls = new Map<string, string | null>()
       line.on('framesent', ({ payload }) => {
-        const call = typeof payload === 'string' ? changeOnLine(payload) : null
-        if (call) calls.set(call.id, call.change)
+        const call = typeof payload === 'string' ? callOnLine(payload) : null
+        if (!call) return
+        calls.set(call.id, call.change)
+        asked.add(call.id)
       })
       line.on('framereceived', ({ payload }) => {
-        if (calls.size === 0 || typeof payload !== 'string' || !payload.includes('"response"')) return
+        if (typeof payload !== 'string') return
+        if (!second.has(page) && isTurnsEnd(payload)) changed(page, TURN_ENDED)
+        if (calls.size === 0 || !payload.includes('"response"')) return
         for (const [id, change] of calls) {
           if (!payload.includes(`"${id}"`)) continue
           calls.delete(id)
-          if (!second.has(page) && !/"error":\{/.test(payload)) changed(page, change)
+          asked.delete(id)
+          if (change !== null && !second.has(page) && !/"error":\{/.test(payload)) changed(page, change)
         }
       })
+      line.on('close', () => { for (const id of calls.keys()) asked.delete(id) })
     })
   }
 
