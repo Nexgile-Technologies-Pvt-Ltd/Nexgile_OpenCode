@@ -10,7 +10,7 @@ import { startSqlServer, type TestSqlServer } from '../../../testing/sqlserver.t
 import { randomFrom } from '../../../testing/random.ts'
 import { createSqlConnector, type DatabaseLook, SqlSettingsSchema } from '../index.ts'
 import { comparedBy } from '../sqlserver.ts'
-import { acrossByChance, besidePostgres } from './across-by-chance.ts'
+import { acrossByChance, besidePostgres, numbersByChance } from './across-by-chance.ts'
 import { type AskedShop, askedReadTests } from './asked-read-tests.ts'
 import { ATTACKS } from './attacks.ts'
 import { contentsFor, contentsTests, describedFor } from './contents-tests.ts'
@@ -52,6 +52,7 @@ askedReadTests('sqlserver', openAsked)
 reachTests('sqlserver', openAsked)
 acrossByChance('sqlserver and a PostgreSQL', besidePostgres(openAsked))
 acrossByChance('sqlserver and a PostgreSQL, with customers who have an old and a new number', besidePostgres(openAsked), { kind: 'moved' })
+numbersByChance('sqlserver and a PostgreSQL', besidePostgres(openAsked), { ignoresCase: true })
 
 contentsTests('sqlserver', async () => {
   const shop = await openSqlServerShop(server)

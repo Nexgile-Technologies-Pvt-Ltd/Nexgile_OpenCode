@@ -13,7 +13,7 @@ import { flatDocuments, flatValue, grownDocuments, grownValues } from '../../../
 import { FIGURE_TABLES, FIGURES_TODAY, figureMap, type FigureRow, figureRows, type FigureTable, type FigureValue } from '../../../testing/figures.ts'
 import type { TestMongo } from '../../../testing/mongo.ts'
 import type { AskedOperation } from '../operation.ts'
-import { acrossByChance, type ChanceSource, inShop } from './across-by-chance.ts'
+import { acrossByChance, type ChanceSource, inShop, numbersByChance } from './across-by-chance.ts'
 import { acrossReadTests, grown, OF_ORDERS, type OrdersWorld } from './across-read-tests.ts'
 import { openPostgresAsked } from './asked-read-tests.ts'
 import { type MongoShop, openMongoShop } from './mongo-world.ts'
@@ -175,4 +175,5 @@ export function askedDocumentsTests(server: () => TestMongo, orders = 300): void
   acrossByChance('a MongoDB, one with several sorts of values in a field, and a PostgreSQL', beside)
   acrossByChance('two MongoDB and a PostgreSQL, with customers who have an old and a new number', beside, { kind: 'moved' })
   acrossByChance('two MongoDB and a PostgreSQL with a few rows', beside, { isSmall: true })
+  numbersByChance('two MongoDB and a PostgreSQL', beside)
 }

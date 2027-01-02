@@ -3,8 +3,8 @@
  * checks. So it finds a number that goes over the wrong table, counts a customer twice, or takes the day of something else, which looks as right as every other number.
  */
 import type { MapEntries } from '@nexgile/agent-spec/asked'
-import { type Dice, THREE_MOVED_MAP, threeSources } from '../../../bench/index.ts'
-import type { Row } from '../../join/index.ts'
+import { type Dice, THREE_MOVED_MAP, threeSources } from '../plan/world.ts'
+import type { Row } from '../../src/join/index.ts'
 
 type Cell = string | null
 export type Table = 'account' | 'contact' | 'debtor' | 'invoice' | 'invoice_line' | 'client' | 'ticket'

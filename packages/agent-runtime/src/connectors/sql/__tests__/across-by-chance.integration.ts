@@ -1,5 +1,5 @@
-/** Questions by chance of an agent over three PostgreSQL (across-by-chance.ts). */
-import { acrossByChance, inShop } from './across-by-chance.ts'
+/** Questions and numbers by chance of an agent over three PostgreSQL (across-by-chance.ts). */
+import { acrossByChance, inShop, numbersByChance } from './across-by-chance.ts'
 import { openPostgresAsked } from './asked-read-tests.ts'
 
 const three = async () => { const [crm, erp, support] = await Promise.all([openPostgresAsked(), openPostgresAsked(), openPostgresAsked()]); return { crm: inShop(crm), erp: inShop(erp), support: inShop(support) } }
@@ -7,3 +7,4 @@ acrossByChance('three PostgreSQL', three)
 acrossByChance('three PostgreSQL, with customers who have an old and a new number', three, { kind: 'moved' })
 acrossByChance('three PostgreSQL, with contacts that are a thing and name their customer', three, { kind: 'names' })
 acrossByChance('three PostgreSQL with a few rows', three, { isSmall: true })
+numbersByChance('three PostgreSQL', three)
