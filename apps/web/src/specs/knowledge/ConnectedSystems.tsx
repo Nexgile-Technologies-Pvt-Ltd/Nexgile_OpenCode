@@ -35,11 +35,11 @@ export const hasSignIn = (system: Pick<ConnectedSystem, 'state' | 'signIn'>, ena
 /** Where an Owner or Admin connects one: the form is open with the right kind. */
 export const connectSystemPath = (orgSlug: string): string => `/o/${encodeURIComponent(orgSlug)}/settings/connections?connect=mcp`
 
-/** `hideNone`: the first one is connected on another page (KNW-1), so there is nothing to show while there is none. */
-export function ConnectedSystems({ orgId, orgSlug, projectId, client, hideNone = false }: { orgId: string; orgSlug: string; projectId: string; client: SystemsClient; hideNone?: boolean }) {
+/** `rights`: see `KnowledgeWhere`. `hideNone`: the first one is connected on another page (KNW-1), so there is nothing to show while there is none. */
+export function ConnectedSystems({ orgId, orgSlug, projectId, client, rights, hideNone = false }: { orgId: string; orgSlug: string; projectId: string; client: SystemsClient; rights: string; hideNone?: boolean }) {
   const { t } = useTranslation()
   const offered = useSystemsOffered(orgId)
-  const { found, error, load, choose } = useProjectSystems(client, orgId, projectId)
+  const { found, error, load, choose } = useProjectSystems(client, orgId, projectId, rights)
   const [busy, setBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [said, setSaid] = useState('')

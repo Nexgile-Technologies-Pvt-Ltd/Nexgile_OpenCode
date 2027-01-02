@@ -59,6 +59,8 @@ export interface FileActionsOptions {
   /** The organisation's slug, for the notes' pages in the editor. */
   orgSlug?: string | undefined
   canManage: boolean
+  /** The project can only be read (RPL-9): then also what the person keeps for themselves there. */
+  isOnlyRead?: boolean
   /** SRC-19: an Owner or Admin of the organisation. */
   canErase: boolean
   /** SRC-16: an Owner or Admin of the organisation. */
@@ -137,7 +139,7 @@ export function useFindFiles(client: Client, { orgId, projectId }: KnowledgeScop
 
 export function useFileActions(o: FileActionsOptions): FileActions {
   const { t } = useTranslation()
-  const { client, scope, orgSlug, canManage, canErase, canApprove, locale, names, shelf, copies, onSay, onProblem } = o
+  const { client, scope, orgSlug, canManage, isOnlyRead = false, canErase, canApprove, locale, names, shelf, copies, onSay, onProblem } = o
   const { orgId, projectId } = scope
   const [busyFile, setBusyFile] = useState<string | null>(null)
   const [opening, setOpening] = useState<string | null>(null)
@@ -386,7 +388,7 @@ export function useFileActions(o: FileActionsOptions): FileActions {
   }
 
   /** KNW-3: what only the person sees is theirs to change, whatever their role. */
-  const mayChange = (file: KnowledgeFile) => canManage || file.private !== undefined
+  const mayChange = (file: KnowledgeFile) => canManage || (file.private !== undefined && !isOnlyRead)
 
   const person = useCallback((userId: string | null) => (userId === null ? t('specs.knowledge.deletedUser') : names.get(userId) || t('specs.knowledge.someone')), [names, t])
 

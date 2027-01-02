@@ -51,7 +51,7 @@ From then on
 
 - the points stay as they are; only a proof that was missing can still be given;
 - **the old system's project can only be read.** Each of its pages says "Switched off on 1 December 2026; replaced by New shop.", also above
-  a document, the map of the designs and Knowledge, and so does the list of projects. Nobody changes anything in it, whatever their role is, and [guests](guests.md) only read too. Where a
+  a document, the map of the designs and Knowledge, and so does the list of projects. Nobody changes anything in it, whatever their role is, and [guests](guests.md) only read too. What somebody [keeps for themselves](private-area.md) in its Knowledge can only be read as well. A page that was open at that moment follows within a second. Where a
   page otherwise names who can do something, such as an Editor or an Admin, it says there that the project can only be read. What took the system's
   place is named only for who may see that project, so a guest of the old one alone reads the day alone. Somebody with a role on a
   part of the new project reads its name, and the list of what was done only who can open it there. It can still be read,
