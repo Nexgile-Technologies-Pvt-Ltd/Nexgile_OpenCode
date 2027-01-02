@@ -50,7 +50,7 @@ import { countriesIn, countryInMap, countryOfNobody } from './countries.ts'
 import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberAsked, numberInMap, onlyThrough, otherLanguage, otherNumber } from './named-in-map.ts'
 import { noneFits, notWritten, restAsked } from './not-written.ts'
 import * as asked from './store.ts'
-import { hasWords, type SeenThere } from './what-stands-there.ts'
+import { ADDS_UP, hasWords, type SeenThere } from './what-stands-there.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookInMap, markOfMap, THE_MAP, toldOfMap } from './with-map.ts'
 import { languageOf } from '@nexgile/shared/databases/asked-in'
 import { asksForOne, asksForShare, asksHowMany, asksWhichIsMore, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, notWorkedOut, partOf, saidAsToday, shown, splitNotIn, thisOneIn, timeIn, turnedAround, unseenIn, unseenLeftOut, yearOverIn, type WorkedOut } from '@nexgile/shared/databases/model-words'
@@ -439,6 +439,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfKinds = false
     let isToldOfDay = false
     let isToldOfGuess = false
+    let isToldOfWords = false
     let isToldOfInPlace = false
     let isToldOfFlags = false
     let isToldOfLead = false
@@ -944,7 +945,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           answered = query
           hints.push(`${isElsewhere} When these fit the question better, such as its language or a name in it, group by that column in place of this one. When not, or when this cannot be counted by it, count again as it is.`)
         }
-        if (!isToldOfCodes && isUnclear.length > 0) {
+        // people have approved a number of the company as it is: nobody takes rows out of it because a code is not explained. The card says that it is not
+        if (!isToldOfCodes && isUnclear.length > 0 && !(numbers.length > 0 && !ADDS_UP.test(query))) {
           isToldOfCodes = true
           hints.push(`${isUnclear.join(' ')} Such a column can say that a row was deleted, was cancelled, is a credit note or is long gone, and then the number is wrong. Look with look_with_map which values stand there and how often. Leave out what certainly does not belong to the question, and say in the title what you left out. Guess nothing: when it is not certain what a value means, count again as it is.`)
         }
@@ -982,6 +984,11 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (!isToldOfGuess && stands.guessed.length > 0) {
           isToldOfGuess = true
           hints.push(`${stands.guessed.join(' ')} When the question, a note or the map does not say which value is meant, ask with ask_back, and name the values of that column. When it is certain, count again as it is.`)
+        }
+        // (0 for a word that the source writes in another way is said below)
+        if (!isToldOfWords && stands.words.length > 0 && !(card.kind === 'number' && Number(card.value) === 0)) {
+          isToldOfWords = true
+          hints.push(`${stands.words.slice(0, 3).map(({ table, column, values, isOut }) => `query ${isOut ? 'leaves out what has' : 'takes only what has'} ${values.map((value) => `'${value}'`).join(' or ')} as ${column} of ${table}, and the question does not say so.`).join(' ')} It takes a number of the company, and that says itself which rows count. Leave this condition out, also in check_query. When the question says just this in its own language or words, count again as it is.`)
         }
         if (!isToldOfDay && stands.day !== null) {
           isToldOfDay = true

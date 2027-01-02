@@ -617,6 +617,36 @@ describe('a question over two systems', () => {
     expect(model.asked).toHaveLength(1)
   })
 
+  test('"in each region" is one number for each of them: whoever gives one of everything hears it once, and else the card says that the rest is missing', async () => {
+    const all = withMap({ query: 'SELECT turnover FROM invoice' })
+    model.reset(first([all], [withMap({ query: BY_REGION, row: 'all', no_check: 'There is only one table of them.' })]))
+    expect((await ask('What is our turnover in each region?')).answer!.card).toMatchObject({ kind: 'rows' })
+    expect(told()).toContain('The question wants a number for each "region", and nothing in query is called so.')
+    model.reset(first([all], [all]))
+    const { card } = (await ask('How high is our turnover in each region?')).answer!
+    expect([model.asked.length, card!.value, card!.says]).toEqual([2, ALL, ['The question asks for more than this one number, and the rest is not here.']])
+  })
+
+  test('a number of the company with a condition that the question does not say: the model hears it once, and what stays left out stands on the card', async () => {
+    const all = withMap({ query: 'SELECT turnover FROM invoice' })
+    const some = (sign: string) => withMap({ query: `SELECT turnover FROM invoice JOIN customer ON customer.customer_no = invoice.customer_no WHERE customer.region ${sign} 'North'`, no_check: 'One way.' })
+    model.reset(first([some('<>')], [all]))
+    const right = (await ask('What is our turnover?')).answer!.card!
+    expect([right.value, right.says ?? []]).toEqual([ALL, []])
+    expect(told()).toContain("query leaves out what has 'North' as region of customer, and the question does not say so. It takes a number of the company, and that says itself which rows count.")
+    model.reset(first([some('<>')], [some('<>')]))
+    const kept = (await ask('How high is our turnover?')).answer!.card!
+    expect([model.asked.length, kept.says]).toEqual([2, ['What has "North" as "region" of "Customer" does not count here, and the question does not say so.']])
+    // in another language the question can have said so, and then only the model knows
+    model.reset(first([some('<>')], [some('<>')]))
+    expect((await ask('Wie hoch ist unser Umsatz ohne den Norden?')).answer!.card!.says ?? []).toEqual([])
+    for (const sign of ['<>', '=']) {
+      model.reset(first([some(sign)]))
+      const { card } = (await ask(`What is our turnover ${sign === '=' ? 'in' : 'without'} the North?`)).answer!
+      expect([sign, model.asked.length, card!.says ?? []]).toEqual([sign, 1, []])
+    }
+  })
+
   test('what a model counted in one way alone is asked about once more, and in its last round it is given as what it is', async () => {
     const alone = withMap({ query: 'SELECT count(*) AS n FROM invoice', no_check: null })
     model.reset(first([alone], [withMap({ query: 'SELECT count(*) AS n FROM invoice', no_check: 'No other table has them.' })]))
@@ -768,7 +798,7 @@ describe('a model that gives up before it has tried', () => {
   test('hears that the map has the words which it says nobody explained, and not for words that the map does not have', async () => {
     const unknown = (of: string): Call => ['cannot_answer', { reasons: [{ why: 'list', of: null }, { why: 'meaning', of }], closest: [] }] as Call
     model.reset(first([unknown('turnover')], [withMap()]))
-    expect((await ask('What did the customers with the largest turnover buy?')).answer!.card).toMatchObject({ kind: 'number' })
+    expect((await ask('What did the customers with the largest turnover and an open complaint buy?')).answer!.card).toMatchObject({ kind: 'number' })
     expect(told()).toContain('The map says what "turnover" is: turnover (Turnover). Go by it.')
     model.reset(first([unknown('loyal customers')]))
     expect((await ask('What did our loyal customers buy?')).answer).toMatchObject({ result: 'none', reasons: [{ why: 'list' }, { why: 'meaning', of: 'loyal customers' }] })
@@ -2121,7 +2151,7 @@ test('a code of which the question forgets a value: the model hears once what th
   const high = (await ask('What did we invoice, all in all and for every customer?')).answer!.card!
   const off = 'The map says of "Kind" of "Invoice": "G: a credit note, its amount is taken off." Such rows are left out here, and nothing is taken off for them: "G" 3.'
   expect(told(model.asked[1])).toContain(`${off} What the map says holds`)
-  expect([model.asked.length, high.value, high.says]).toEqual([2, euros(INVOICES.filter(({ no }) => no > 3).reduce((all, { cents }) => all + cents, 0)), ['The company has a number of its own for this: turnover (Turnover).', off]])
+  expect([model.asked.length, high.value, high.says]).toEqual([2, euros(INVOICES.filter(({ no }) => no > 3).reduce((all, { cents }) => all + cents, 0)), ['The question asks for more than this one number, and the rest is not here.', 'The company has a number of its own for this: turnover (Turnover).', off]])
   await w.erpShop.admin.query("update sales.invoices set kind = 'R'")
   await w.change('object/invoice', { fields })
   await w.change('object/complaint', { fields: (ENTRIES['object/complaint'] as { fields: object }).fields })
@@ -2300,6 +2330,22 @@ test('credit notes that are taken off with CASE, as SQL writes it, come out as t
     expect([formula, Number(card?.value)]).toEqual([formula, Number(truth)])
   }
   await source.query(`update sales.invoices set kind = 'R'; alter table sales.invoices alter column kind set not null`)
+  await w.change('object/invoice', { fields: before })
+})
+
+test('a number that the company has approved stays as it is when nobody has explained a code: the card says so, and no model is invited to take rows out of it', async () => {
+  const before = (await w.map(w.admin, 'GET', '/entries/object/invoice')).content.fields
+  await w.change('object/invoice', { fields: { ...(ENTRIES['object/invoice'] as { fields: object }).fields, kind: { type: 'string', title: 'Document type', maxLength: 1, agents_may: ['show', 'group'] } } })
+  const says = 'Nobody has explained "Document type" of "Invoice", and every row counts here, whatever stands there.'
+  const own = withMap({ query: 'SELECT turnover FROM invoice' })
+  model.reset(first([own], [own]))
+  const { card } = (await ask('What is our turnover?')).answer!
+  expect([model.asked.length, card!.says]).toEqual([1, [says]])
+  // who adds up by hand answers for what is added up
+  const byHand = withMap({ query: 'SELECT sum(amount) AS total FROM invoice', no_check: 'One way.' })
+  model.reset(first([byHand], [byHand], [byHand]))
+  await ask('What did we write bills for, all of them together?')
+  expect(model.asked.slice(1).map(told).join(' ')).toContain(`${says} Such a column can say that a row was deleted`)
   await w.change('object/invoice', { fields: before })
 })
 

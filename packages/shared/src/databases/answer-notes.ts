@@ -180,6 +180,10 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     read: ([, of, field, values], language) => ({ of: of!, field: field!, values: quotedList(values!, language) }),
   },
   {
+    key: 'dataAnswer.says.wordLeftOut', isBeside: true, is: /^What has (".+") as "(.+?)" of "(.+?)" does not count here, and the question does not say so\.$/,
+    read: ([, values, field, of], language) => ({ of: of!, field: field!, values: anyOf(values!, language) }),
+  },
+  {
     key: 'dataAnswer.says.closedInPlace', isBeside: true, is: /^(".+") (?:is|are) closed for every question, and so the lines here are by "(.+)"\.$/,
     read: ([, closed, by], language) => ({ closed: quotedList(closed!, language), by: by! }),
   },
@@ -344,6 +348,8 @@ export const ofOtherRows = (all: string, some: string): string => `"${all}" also
 export const ofItsKind = (field: string, table: string, text: string): string => `"${field}" of "${table}" can be "${text.slice(0, 100)}", and all the others count here too.`;
 /** "Turnover with companies" asked as the customers of the kind "P", and nobody has written down what "P" is. */
 export const codeChosen = (field: string, table: string, values: readonly string[]): string => `Only the rows of "${table}" count here in which "${field}" is ${values.slice(0, 20).map((value) => `"${value.slice(0, 100)}"`).join(', ')}, and nobody has explained what that means.`;
+/** "How many customers do we have?" as the number of the company without those who ever revoked a contract. */
+export const wordLeftOut = (field: string, table: string, values: readonly string[]): string => `What has ${values.slice(0, 20).map((value) => `"${value.slice(0, 100)}"`).join(' or ')} as "${field}" of "${table}" does not count here, and the question does not say so.`;
 /** "In which city were the most jobs?", answered with the kinds of the customers, because nobody may see where they live. */
 export const closedInPlace = (closed: readonly string[], by: string): string => `${closed.slice(0, 5).map((one) => `"${one}"`).join(', ')} ${closed.length === 1 ? 'is' : 'are'} closed for every question, and so the lines here are by "${by}".`;
 /** "Without the cancelled ones", where the source writes another word for it. */

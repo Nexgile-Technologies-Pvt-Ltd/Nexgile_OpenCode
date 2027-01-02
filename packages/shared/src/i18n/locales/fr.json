@@ -10040,6 +10040,7 @@
   "dataAnswer.says.unitUnsaid": "« {{known}} » est compté en {{unit}}, et personne n’a dit en quoi « {{other}} » est compté. Ce qui est calculé à partir des deux peut donc être faux.",
   "dataAnswer.says.unitUnsaidEach": "« {{known}} » est compté dans l’unité que « {{column}} » indique à chaque ligne, et personne n’a dit en quoi « {{other}} » est compté. Ce qui est calculé à partir des deux peut donc être faux.",
   "dataAnswer.says.withoutNone": "Les éléments qui n’en ont aucun ne figurent pas dans cette réponse, alors que ce sont eux qui en ont le moins.",
+  "dataAnswer.says.wordLeftOut": "Non comptée ici : ce qui a pour valeur {{values}} comme « {{field}} » de « {{of}} ». La question ne le dit pas.",
   "dataAnswer.secondWay": "La seconde méthode de comptage",
   "dataAnswer.secondWayBy": "La seconde méthode de comptage : {{how}}",
   "dataAnswer.statement": "Énoncé",

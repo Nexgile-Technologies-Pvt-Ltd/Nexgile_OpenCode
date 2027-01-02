@@ -10040,6 +10040,7 @@
   "dataAnswer.says.unitUnsaid": "«{{known}}» si misura in {{unit}}, e nessuno ha detto in che cosa si misura «{{other}}». Ciò che si calcola da entrambi può quindi essere sbagliato.",
   "dataAnswer.says.unitUnsaidEach": "«{{known}}» si misura nell'unità che «{{column}}» indica in ogni riga, e nessuno ha detto in che cosa si misura «{{other}}». Ciò che si calcola da entrambi può quindi essere sbagliato.",
   "dataAnswer.says.withoutNone": "Chi non ne ha nessuno non compare in questa risposta, anche se è chi ne ha meno.",
+  "dataAnswer.says.wordLeftOut": "Non conteggiata qui: ciò che ha {{values}} come «{{field}}» di «{{of}}». La domanda non lo dice.",
   "dataAnswer.secondWay": "Il secondo modo di contare",
   "dataAnswer.secondWayBy": "Il secondo modo di contare: {{how}}",
   "dataAnswer.statement": "Dichiarazione",

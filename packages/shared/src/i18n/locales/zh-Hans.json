@@ -9100,6 +9100,7 @@
   "dataAnswer.says.unitUnsaid": "“{{known}}”以 {{unit}} 计量，但没有人说明“{{other}}”以什么计量。因此用两者算出的结果可能有误。",
   "dataAnswer.says.unitUnsaidEach": "“{{known}}”以每行“{{column}}”写明的单位计量，但没有人说明“{{other}}”以什么计量。因此用两者算出的结果可能有误。",
   "dataAnswer.says.withoutNone": "一条都没有的项目虽然数量最少，但不在此回答中。",
+  "dataAnswer.says.wordLeftOut": "此处未统计：以“{{field}}”为“{{of}}”的 {{values}}。问题中并未说明。",
   "dataAnswer.secondWay": "第二种计数方式",
   "dataAnswer.secondWayBy": "第二种计数方式：{{how}}",
   "dataAnswer.statement": "陈述",

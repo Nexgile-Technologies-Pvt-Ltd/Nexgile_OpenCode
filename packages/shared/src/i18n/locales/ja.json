@@ -9100,6 +9100,7 @@
   "dataAnswer.says.unitUnsaid": "「{{known}}」の単位は {{unit}} ですが、「{{other}}」の単位は誰も示していません。そのため、両方から計算した値は間違っている可能性があります。",
   "dataAnswer.says.unitUnsaidEach": "「{{known}}」の単位は行ごとに「{{column}}」が示しますが、「{{other}}」の単位は誰も示していません。そのため、両方から計算した値は間違っている可能性があります。",
   "dataAnswer.says.withoutNone": "該当する行が 1 件もないものは、最も少ないにもかかわらず、この回答には含まれていません。",
+  "dataAnswer.says.wordLeftOut": "ここでは未計測：「{{of}}」の「{{field}}」が「{{values}}」のもの。質問には書かれていません。",
   "dataAnswer.secondWay": "2 つ目の数え方",
   "dataAnswer.secondWayBy": "2 つ目の数え方: {{how}}",
   "dataAnswer.statement": "ステートメント",

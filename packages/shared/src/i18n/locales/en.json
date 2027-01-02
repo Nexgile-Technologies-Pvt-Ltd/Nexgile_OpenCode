@@ -9608,6 +9608,7 @@
   "dataAnswer.says.unitUnsaid": "“{{known}}” is counted in {{unit}}, and nobody has said in what “{{other}}” is counted. So what is worked out of both can be wrong.",
   "dataAnswer.says.unitUnsaidEach": "“{{known}}” is counted in the unit that “{{column}}” names in each row, and nobody has said in what “{{other}}” is counted. So what is worked out of both can be wrong.",
   "dataAnswer.says.withoutNone": "Those that have none at all are not in this answer, though they have the least.",
+  "dataAnswer.says.wordLeftOut": "Not counted here: what has {{values}} as “{{field}}” of “{{of}}”. The question does not say so.",
   "dataAnswer.secondWay": "The second way of counting",
   "dataAnswer.secondWayBy": "The second way of counting: {{how}}",
   "dataAnswer.statement": "Statement",

@@ -9570,6 +9570,7 @@
   "dataAnswer.says.unitUnsaid": "„{{known}}“ wird in {{unit}} gezählt, und niemand hat gesagt, worin „{{other}}“ gezählt wird. Was aus beiden errechnet wird, kann also falsch sein.",
   "dataAnswer.says.unitUnsaidEach": "„{{known}}“ wird in der Einheit gezählt, die „{{column}}“ in jeder Zeile nennt, und niemand hat gesagt, worin „{{other}}“ gezählt wird. Was aus beiden errechnet wird, kann also falsch sein.",
   "dataAnswer.says.withoutNone": "Wer oder was gar keine hat, fehlt in dieser Antwort, obwohl das am wenigsten ist.",
+  "dataAnswer.says.wordLeftOut": "Hier nicht gezählt: was {{values}} als „{{field}}“ von „{{of}}“ hat. Die Frage sagt es nicht.",
   "dataAnswer.secondWay": "Die zweite Zählweise",
   "dataAnswer.secondWayBy": "Die zweite Zählweise: {{how}}",
   "dataAnswer.statement": "Abfrage",

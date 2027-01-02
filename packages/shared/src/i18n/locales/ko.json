@@ -9100,6 +9100,7 @@
   "dataAnswer.says.unitUnsaid": "“{{known}}”의 단위는 {{unit}}이지만 “{{other}}”의 단위는 아무도 밝히지 않았습니다. 따라서 두 값으로 계산한 결과는 틀릴 수 있습니다.",
   "dataAnswer.says.unitUnsaidEach": "“{{known}}”의 단위는 각 행의 “{{column}}”에 있지만 “{{other}}”의 단위는 아무도 밝히지 않았습니다. 따라서 두 값으로 계산한 결과는 틀릴 수 있습니다.",
   "dataAnswer.says.withoutNone": "하나도 없는 항목은 가장 적은 항목인데도 이 답변에 들어 있지 않습니다.",
+  "dataAnswer.says.wordLeftOut": "여기서 집계하지 않음: “{{of}}”의 “{{field}}”가 {{values}}인 항목입니다. 질문에는 그렇게 나와 있지 않습니다.",
   "dataAnswer.secondWay": "두 번째 계산 방식",
   "dataAnswer.secondWayBy": "두 번째 계산 방식: {{how}}",
   "dataAnswer.statement": "문장",

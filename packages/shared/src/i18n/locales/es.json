@@ -10040,6 +10040,7 @@
   "dataAnswer.says.unitUnsaid": "«{{known}}» se mide en {{unit}}, y nadie ha dicho en qué se mide «{{other}}». Por eso, lo que se calcula con ambos puede estar mal.",
   "dataAnswer.says.unitUnsaidEach": "«{{known}}» se mide en la unidad que «{{column}}» indica en cada fila, y nadie ha dicho en qué se mide «{{other}}». Por eso, lo que se calcula con ambos puede estar mal.",
   "dataAnswer.says.withoutNone": "Los que no tienen ninguno no aparecen en esta respuesta, aunque son los que menos tienen.",
+  "dataAnswer.says.wordLeftOut": "No se cuenta aquí lo que tiene {{values}} como «{{field}}» de «{{of}}». La pregunta no lo menciona.",
   "dataAnswer.secondWay": "La segunda forma de contar",
   "dataAnswer.secondWayBy": "La segunda forma de contar: {{how}}",
   "dataAnswer.statement": "Declaración",
