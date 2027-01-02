@@ -292,6 +292,7 @@ function CreateSlashCommandDialog({ open, onOpenChange, hasFolder, files, modes,
               maxLength={COMMAND_NAME_MAX_LENGTH}
               placeholder={t('settings.slashCommands.createDialog.namePlaceholder')}
               aria-invalid={error ? true : undefined}
+              aria-describedby={error ? 'command-name-error' : undefined}
               data-testid="command-name-input"
               {...afterComposing(value => { setName(value); setError(null) }, normalizeCommandNameInput)}
               enterKeyHint="done"
@@ -300,7 +301,7 @@ function CreateSlashCommandDialog({ open, onOpenChange, hasFolder, files, modes,
               }}
             />
             <span className="text-caption text-muted-foreground">{t('settings.slashCommands.createDialog.nameHint')}</span>
-            {error && <span role="alert" className="text-caption text-destructive" data-testid="command-name-error">{nameErrorText(error, t)}</span>}
+            {error && <span id="command-name-error" role="alert" className="text-caption text-destructive" data-testid="command-name-error">{nameErrorText(error, t)}</span>}
           </div>
           <div className="flex flex-col gap-1">
             <label className="text-label-sm font-medium">{t('settings.slashCommands.createDialog.sourceLabel')}</label>

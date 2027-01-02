@@ -482,9 +482,10 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
                 className="max-h-[30vh] overflow-y-auto"
                 placeholder={t('projectInstructions.placeholder')}
                 aria-invalid={instructionsOver > 0}
+                aria-describedby={instructionsOver > 0 ? 'new-project-instructions-problem' : undefined}
               />
               {instructionsOver > 0 && (
-                <div role="alert" className="mt-1 text-label-sm text-destructive">
+                <div id="new-project-instructions-problem" role="alert" className="mt-1 text-label-sm text-destructive">
                   {t('projectInstructions.tooLong', {
                     max: PROJECT_INSTRUCTIONS_MAX.toLocaleString(i18n.resolvedLanguage),
                     over: instructionsOver.toLocaleString(i18n.resolvedLanguage),

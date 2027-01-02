@@ -107,14 +107,14 @@ export function QuestionDialog({ client, orgId, before, start = null, onClose, o
             <label htmlFor={`${place}-rows`} className={LABEL}>{t('companyMap.quality.dialog.rows')}</label>
             {start?.known?.kind === 'rows' && <p className="text-label-sm" data-all-rows="">{t('companyMap.wrong.card.allRows')}</p>}
             <textarea
-              id={`${place}-rows`} rows={6} value={rows} dir="auto" aria-describedby={`${place}-rows-hint`} aria-invalid={isTried && known === null ? true : undefined} className={`${FIELD} resize-y py-2 tabular-nums`} spellCheck={false}
+              id={`${place}-rows`} rows={6} value={rows} dir="auto" aria-describedby={`${place}-rows-hint ${place}-rows-problem`} aria-invalid={isTried && known === null ? true : undefined} className={`${FIELD} resize-y py-2 tabular-nums`} spellCheck={false}
               placeholder={t('companyMap.quality.dialog.rowsExample')} onChange={({ target }) => setRows(target.value)} data-known-rows=""
             />
             <span id={`${place}-rows-hint`} className="text-label-sm text-secondary">{t('companyMap.quality.dialog.rowsHint', { count: L.rows, number: formatNumber(L.rows) })}</span>
             {rows.trim() !== '' && (read.wrong !== null
-              ? <span className="text-label-sm text-destructive" role={isTried ? 'alert' : undefined} data-wrong-line={read.wrong}>{read.rows.length === L.rows ? t('companyMap.quality.dialog.tooManyRows', { count: L.rows, number: formatNumber(L.rows) }) : t('companyMap.quality.dialog.wrongLine', { line: formatNumber(read.wrong) })}</span>
+              ? <span id={`${place}-rows-problem`} className="text-label-sm text-destructive" role={isTried ? 'alert' : undefined} data-wrong-line={read.wrong}>{read.rows.length === L.rows ? t('companyMap.quality.dialog.tooManyRows', { count: L.rows, number: formatNumber(L.rows) }) : t('companyMap.quality.dialog.wrongLine', { line: formatNumber(read.wrong) })}</span>
               : <Understood isLong={read.rows.length > 3}>{read.rows.map(({ label, is }) => `${label || '–'} ${numberWords(is)}`).join('; ')}</Understood>)}
-            {isTried && rows.trim() === '' && <span className="text-label-sm text-destructive" role="alert">{t('companyMap.quality.dialog.noRows')}</span>}
+            {isTried && rows.trim() === '' && <span id={`${place}-rows-problem`} className="text-label-sm text-destructive" role="alert">{t('companyMap.quality.dialog.noRows')}</span>}
             <label className="flex cursor-pointer items-center gap-2 text-label max-sm:min-h-11"><input type="checkbox" checked={ranked} onChange={({ target }) => setRanked(target.checked)} className="size-4 shrink-0 accent-[var(--accent)]" data-ranked="" />{t('companyMap.quality.dialog.ranked')}</label>
           </span>
         )}

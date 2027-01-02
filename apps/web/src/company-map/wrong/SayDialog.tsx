@@ -56,24 +56,24 @@ export default function SayDialog({ store, about, card, before, note, onClose }:
         <span className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={`${place}-said`} className={LABEL}>{t('companyMap.wrong.dialog.said')}</label>
           <textarea
-            id={`${place}-said`} rows={3} dir="auto" value={said} maxLength={L.saidChars} aria-describedby={`${place}-hint`} aria-invalid={isTried && isEmpty ? true : undefined} className={`${FIELD} resize-y py-2`}
+            id={`${place}-said`} rows={3} dir="auto" value={said} maxLength={L.saidChars} aria-describedby={isTried && isEmpty ? `${place}-hint ${place}-missing` : `${place}-hint`} aria-invalid={isTried && isEmpty ? true : undefined} className={`${FIELD} resize-y py-2`}
             onChange={({ target }) => setSaid(target.value)} data-wrong-words=""
           />
           <span id={`${place}-hint`} className="text-label-sm text-secondary">{t('companyMap.wrong.dialog.saidHint')}</span>
-          {isTried && isEmpty && <span role="alert" className="text-label-sm text-destructive">{t('companyMap.wrong.dialog.noWords')}</span>}
+          {isTried && isEmpty && <span id={`${place}-missing`} role="alert" className="text-label-sm text-destructive">{t('companyMap.wrong.dialog.noWords')}</span>}
         </span>
         {rows !== null && (
           <div className={`grid min-w-0 items-start gap-4 ${rows.length > 1 ? 'sm:grid-cols-2' : ''}`}>
             {rows.length > 1 && (
               <span className="flex min-w-0 flex-col gap-1.5">
                 <label htmlFor={`${place}-row`} className={LABEL}>{t('companyMap.wrong.dialog.row')}</label>
-                <select id={`${place}-row`} value={row} aria-invalid={isTried && isRowMissing ? true : undefined} className={`${FIELD} h-9 max-sm:h-11`} onChange={({ target }) => setRow(target.value)} data-wrong-row="">
+                <select id={`${place}-row`} value={row} aria-invalid={isTried && isRowMissing ? true : undefined} aria-describedby={isTried && isRowMissing ? `${place}-row-missing` : undefined} className={`${FIELD} h-9 max-sm:h-11`} onChange={({ target }) => setRow(target.value)} data-wrong-row="">
                   <option value="">{t(needsRow ? 'companyMap.wrong.dialog.chooseRow' : 'companyMap.wrong.dialog.whole')}</option>
                   {/* said of an answer that has other rows now */}
                   {row !== '' && !rows.includes(row) && <option value={row}>{row}</option>}
                   {rows.map((one) => <option key={one} value={one}>{one}</option>)}
                 </select>
-                {isTried && isRowMissing && <span role="alert" className="text-label-sm text-destructive">{t('companyMap.wrong.dialog.noRow')}</span>}
+                {isTried && isRowMissing && <span id={`${place}-row-missing`} role="alert" className="text-label-sm text-destructive">{t('companyMap.wrong.dialog.noRow')}</span>}
               </span>
             )}
             <span className="flex min-w-0 flex-col gap-1.5">

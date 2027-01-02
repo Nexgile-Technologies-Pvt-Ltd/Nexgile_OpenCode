@@ -197,11 +197,12 @@ export function RehearsalFields({ form, checks, rules, faults, busy, onChange }:
                       value={r.count}
                       disabled={busy}
                       aria-invalid={fault ? true : undefined}
+                      aria-describedby={fault ? `${id}-${r.rule}-fault` : undefined}
                       onChange={(event) => onChange((now) => ({ ...now, rejected: now.rejected.map((x) => (x.rule === r.rule ? { ...x, count: event.target.value } : x)) }))}
                       className={`${FIELD} max-w-40 ${fault ? 'border-destructive' : 'border-border'}`}
                     />
                   </label>
-                  {fault && <p className="text-destructive">{fault}</p>}
+                  {fault && <p id={`${id}-${r.rule}-fault`} className="text-destructive">{fault}</p>}
                   <button type="button" disabled={busy} className="self-start rounded-sm text-accent underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={() => onChange((now) => ({ ...now, rejected: now.rejected.filter((x) => x.rule !== r.rule) }))}>
                     {t('specs.migration.form.removeRule', { rule: r.rule })}
                   </button>

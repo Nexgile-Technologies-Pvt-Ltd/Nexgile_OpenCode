@@ -237,7 +237,9 @@ export default function SteeringInfoPage({ workspaceId, workingDirectory, scope,
                     readOnly={readOnly}
                     aria-label={t('steering.field.pattern')}
                     aria-invalid={missingPattern || undefined}
+                    aria-describedby={missingPattern ? 'steering-pattern-missing' : undefined}
                   />
+                  {missingPattern && <p id="steering-pattern-missing" className="mt-1 text-label-sm text-destructive">{t('steering.patternMissing')}</p>}
                 </Info_Table.Row>
               )}
               <Info_Table.Row label={t('steering.field.description')}>
@@ -248,7 +250,9 @@ export default function SteeringInfoPage({ workspaceId, workingDirectory, scope,
                   readOnly={readOnly}
                   aria-label={t('steering.field.description')}
                   aria-invalid={missingDescription || undefined}
+                  aria-describedby={missingDescription ? 'steering-description-missing' : undefined}
                 />
+                {missingDescription && <p id="steering-description-missing" className="mt-1 text-label-sm text-destructive">{t('steering.descriptionMissing')}</p>}
               </Info_Table.Row>
             </Info_Table>
           </Info_Section>

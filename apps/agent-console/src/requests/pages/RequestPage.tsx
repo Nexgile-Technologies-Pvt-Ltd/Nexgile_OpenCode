@@ -2,7 +2,7 @@
  * One request, in the order in which somebody works on it: who asks and how that is proven, where something of the person is and what becomes of it, the
  * places in which the program cannot look, and the answer. What cannot be done yet says what is missing.
  */
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { addressOf } from '../../api/client.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
@@ -195,12 +195,13 @@ export function LookAgain({ area, request, at, refresh }: PartProps) {
 }
 function Texts({ value, write, isWrong }: { value: string; write(text: string): void; isWrong: boolean }) {
   const { t } = useTexts()
+  const id = useId()
   return (
     <label className="block text-label">
       <span className="mb-1 block font-medium">{t('requests.texts')}</span>
       <span className="mb-1 block text-secondary">{t('requests.texts.more')}</span>
-      <textarea dir="auto" rows={4} maxLength={2_100} spellCheck={false} aria-invalid={isWrong} value={value} onChange={(event) => write(event.target.value)} className={`${FIELD} py-1`} />
-      {isWrong && <span className="mt-1 block font-medium text-destructive">{t('requests.wrong.texts')}</span>}
+      <textarea dir="auto" rows={4} maxLength={2_100} spellCheck={false} aria-invalid={isWrong} aria-describedby={isWrong ? `${id}-problem` : undefined} value={value} onChange={(event) => write(event.target.value)} className={`${FIELD} py-1`} />
+      {isWrong && <span id={`${id}-problem`} className="mt-1 block font-medium text-destructive">{t('requests.wrong.texts')}</span>}
     </label>
   )
 }

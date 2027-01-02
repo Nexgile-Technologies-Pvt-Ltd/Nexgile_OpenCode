@@ -59,7 +59,8 @@ for (const engine of ['chromium', 'firefox', 'webkit'] as const) {
     }
     const isSeen = (page: Page, id: string) => page.evaluate((one) => {
       const { top, bottom } = document.getElementById(one)!.getBoundingClientRect()
-      return bottom > top && top >= 0 && bottom <= innerHeight
+      // a browser scrolls by whole pixels
+      return bottom > top && top > -1 && bottom < innerHeight + 1
     }, id)
     const TAKEN = `sent(() => { clear('name'); later(() => mark('name', 'That name is taken.')) })`
 
@@ -127,6 +128,37 @@ for (const engine of ['chromium', 'firefox', 'webkit'] as const) {
           expect(await page.evaluate(() => (window as unknown as { heard: string[] }).heard.filter((one) => one === 'That name is taken.').length)).toBe(press)
           expect(await page.evaluate(() => document.querySelector('[data-fault-said]')!.textContent)).toBe('')
         }
+      })
+    })
+
+    test('a box to tick, or one of two amounts: the words stand under its group, and they come into view and are read out like those of a field', async () => {
+      const group = `<form id="form" novalidate><fieldset aria-describedby="price-error"><legend>Price</legend><input id="reads" aria-label="Reads"><input id="writes" aria-label="Writes"><div style="height: 250px"></div><p id="price-error"></p></fieldset><div class="far"></div><button id="save">Save</button></form>`
+      await on(group, `sent(() => { by('reads').setAttribute('aria-invalid', 'true'); by('price-error').textContent = 'Write both amounts.' })`, async (page) => {
+        await page.focus('#save')
+        await page.keyboard.press('Enter')
+        expect(await standsAt(page)).toBe('reads')
+        expect([await isSeen(page, 'reads'), await isSeen(page, 'price-error')]).toEqual([true, true])
+        await page.keyboard.press('Enter')
+        expect(await page.evaluate(() => new Promise((heard) => { setTimeout(() => heard(document.querySelector('[data-fault-said]')!.textContent), 200) }))).toBe('Write both amounts.')
+      })
+    })
+
+    test('a group higher than the window: the place of the keyboard is seen, and not the words without it', async () => {
+      const group = `<form id="form" novalidate><div class="far"></div><fieldset id="roles" aria-describedby="roles-error"><legend>Who</legend><input id="one" type="checkbox" aria-label="One"><div class="far"></div><p id="roles-error"></p></fieldset><button id="save">Save</button></form>`
+      await on(group, `sent(() => { by('roles').setAttribute('aria-invalid', 'true'); by('roles-error').textContent = 'Choose somebody.' })`, async (page) => {
+        await page.focus('#save')
+        await page.keyboard.press('Enter')
+        expect(await standsAt(page)).toBe('one')
+        expect(await isSeen(page, 'one')).toBe(true)
+      })
+    })
+
+    test('a hint that turns into the fault is read out too, when Enter is pressed in the field', async () => {
+      const own = `<form id="form" novalidate><input id="name" aria-label="Name" aria-describedby="name-hint"><p id="name-hint">At most 80 letters.</p></form>`
+      await on(own, `sent(() => { by('name').setAttribute('aria-invalid', 'true'); by('name-hint').textContent = 'Write a name.' })`, async (page) => {
+        await page.focus('#name')
+        await page.keyboard.press('Enter')
+        expect(await page.evaluate(() => new Promise((heard) => { setTimeout(() => heard(document.querySelector('[data-fault-said]')!.textContent), 200) }))).toBe('Write a name.')
       })
     })
 

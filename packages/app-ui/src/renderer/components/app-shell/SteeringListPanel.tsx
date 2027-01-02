@@ -211,6 +211,7 @@ function NewSteeringFileDialog({
   const { t } = useTranslation()
   const inclusionLabel = useInclusionLabel()
   const [scope, setScope] = React.useState<Exclude<SteeringScope, 'team'>>('workspace')
+  const id = React.useId()
   const [name, setName] = React.useState('')
   const [inclusion, setInclusion] = React.useState<SteeringInclusion>('always')
   const [pattern, setPattern] = React.useState('')
@@ -289,10 +290,11 @@ function NewSteeringFileDialog({
               placeholder="api-style"
               aria-label={t('steering.field.name')}
               aria-invalid={nameInvalid || nameDevice || undefined}
+              aria-describedby={nameInvalid || nameDevice ? `${id}-problem` : undefined}
               autoFocus
             />
-            {nameInvalid && <span className="text-destructive">{t('steering.invalidName')}</span>}
-            {nameDevice && <span className="text-destructive">{t('steering.nameDevice', { name: trimmedName })}</span>}
+            {nameInvalid && <span id={`${id}-problem`} className="text-destructive">{t('steering.invalidName')}</span>}
+            {nameDevice && <span id={`${id}-problem`} className="text-destructive">{t('steering.nameDevice', { name: trimmedName })}</span>}
           </label>
           <label className="flex flex-col gap-1 text-label-sm text-secondary">
             {t('steering.field.inclusion')}
