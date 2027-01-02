@@ -766,8 +766,9 @@ must fix in its `unavailable` list with PLT-06's message.
 every `git-credentials` answer (the GitHub broker's included). Each entry serves its host and sub-path only; GitLab's
 project paths (`group/sub/project`) are compared case-insensitively, a generic server's repository path exactly; two
 connections on one host are told apart by their repositories. The entries are read again after 15 minutes, when a token
-expires within 5 minutes (at most once a minute), when the connected list names a new repository, and when a host refuses
-a token; one request at a time, with a jittered 1 to 60 s backoff after a failure, during which the tokens that have not
+expires within 5 minutes (at most once a minute), when the connected list names a new repository, when the heartbeat says that a
+connection has another token (`gitTokensVersion`), and when a host refuses a token, to the runner itself or to a command of an agent
+(at most every 5 minutes); one request at a time, with a jittered 1 to 60 s backoff after a failure, during which the tokens that have not
 expired keep working. A token past its `expiresAt` is never handed out. Every token is registered with the log redaction
 as it arrives; `git.host_tokens` lines carry hosts and counts only.
 
@@ -1854,7 +1855,9 @@ the broker the agent backends ask (`@nexgile/shared/agent/key-broker`):
   once (502 `no_key` when there is none), puts it in according to the grant's kind (RUN-23) and passes the request
   on, streaming the answer back unbuffered (no redirects followed). It logs only the outcome: never a header, the
   path, a body, the token or the credential.
-  - `key`: the key, where the token was.
+  - `key`: the key, where the token was. When the provider answers 401 or 403, the proxy reads the key once more, for an organisation's connection (`org-…`) after the
+    runner has asked the platform for its settings (at most once in 5 seconds, 5 seconds long): somebody may have replaced it since the last heartbeat. When it is another one, the same
+    request goes out again with it (once), so the agent never hears of it.
   - `bearer`: an access token the runner mints or refreshes, as `Authorization: Bearer`; the token's header or `?key=`
     is removed. When the provider answers 401 to a minted token, the proxy drops it and mints once more, and sends the
     same request again with the new token (once): a token revoked or run out early costs the agent nothing.

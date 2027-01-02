@@ -113,11 +113,16 @@ const RULES: HostRules<GitLabApiError> = {
   refusal: (status, json) => (status >= 200 && status < 300 ? null : errorText(json, status)),
 }
 
+export interface GitLabClientOptions extends HostRestOptions {
+  /** GitLab refused this token. */
+  onRefused?: (token: string) => void
+}
+
 export class GitLabClient {
   private readonly rest: HostRest<GitLabApiError>
 
   /** `getToken(apiBase, projectPath?)`: the connection's token for that API (and project), or null when there is none. */
-  constructor(private readonly getToken: (apiBase: string, projectPath?: string) => Promise<string | null>, opts: HostRestOptions = {}) {
+  constructor(private readonly getToken: (apiBase: string, projectPath?: string) => Promise<string | null>, private readonly opts: GitLabClientOptions = {}) {
     this.rest = new HostRest(RULES, opts)
   }
 
@@ -306,7 +311,12 @@ export class GitLabClient {
    */
   async request(op: string, apiBase: string, method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown, projectPath?: string): Promise<HostAnswer> {
     const token = await this.tokenOf(op, apiBase, projectPath)
-    return this.rest.request(op, method, `${apiBase.replace(/\/+$/, '')}${path}`, { 'PRIVATE-TOKEN': token }, body)
+    try {
+      return await this.rest.request(op, method, `${apiBase.replace(/\/+$/, '')}${path}`, { 'PRIVATE-TOKEN': token }, body)
+    } catch (error) {
+      if (error instanceof GitLabApiError && error.status === 401) this.opts.onRefused?.(token)
+      throw error
+    }
   }
 }
 

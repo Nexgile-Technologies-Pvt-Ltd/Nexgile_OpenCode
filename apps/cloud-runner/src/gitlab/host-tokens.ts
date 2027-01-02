@@ -17,7 +17,8 @@
  * - Two connections on one host (two project tokens) are told apart by their repositories, and two servers behind relays
  *   (RPO-9), which the platform stands for at one host of its own, by their sub-paths: `/api/v1/git-relay/<connection>`.
  * - Read again when the last answer is older than 15 minutes, when a token expires within 5 minutes, when the
- *   connected list names a repository no entry covers, or after `invalidate()` (a clone or push the host refused): a
+ *   connected list names a repository no entry covers, or after `invalidate()` (a clone or push the host refused, or the
+ *   heartbeat says that a connection has another token, `gitTokensVersion`): a
  *   token replaced in PLT-06 reaches the runner without a restart. One request at a time; on failure the entries still
  *   valid are kept and the next try waits a jittered backoff from 1 s to 60 s.
  * - A connection PLT-06 marked invalid (the answer's `unavailable`) fails its repositories with PLT-06's message. One
@@ -39,6 +40,8 @@ export const HOST_TOKENS_MAX_AGE_MS = 15 * 60 * 1000
 export const HOST_TOKENS_REFRESH_BEFORE_MS = 5 * 60 * 1000
 /** How often a token about to expire is asked for again. */
 export const EXPIRING_RETRY_MS = 60_000
+/** A host that refuses whatever it is given makes the platform be asked no more often than this: it answers 60 times an hour. */
+export const REFUSED_AGAIN_MS = 5 * 60 * 1000
 export const MIN_BACKOFF_MS = 1_000
 export const MAX_BACKOFF_MS = 60_000
 
@@ -179,6 +182,7 @@ export class GitHostTokens {
   /** `<host>/<path>` of the connected repositories that are not GitHub's, lower-case. */
   private connected = new Set<string>()
   private stale = false
+  private refusedAt = Number.NEGATIVE_INFINITY
   /** RPO-5.1: the ids asked for while repositories are open on demand; null: all the platform lists. */
   private repositoryIds: string[] | null = null
   private readonly now: () => number
@@ -206,6 +210,15 @@ export class GitHostTokens {
   /** The next lookup reads the entries again (a host refused a token). */
   invalidate(): void {
     this.fetchedAt = null
+  }
+
+  /** LST: Git or an API says that the host refused this token. When it is still the one in use, the next lookup asks whether there is another. */
+  refused(token: string): boolean {
+    if (!this.entries.some(e => e.token === token) || this.now() - this.refusedAt < REFUSED_AGAIN_MS) return false
+    this.refusedAt = this.now()
+    this.invalidate()
+    logEvent('git.host_tokens', { result: 'refused', hosts: [...new Set(this.entries.filter(e => e.token === token).map(e => e.host))] }, 'warn')
+    return true
   }
 
   /** The connected repositories that are not GitHub's (by the host of their clone URL): a new one makes the next lookup read the entries again. */

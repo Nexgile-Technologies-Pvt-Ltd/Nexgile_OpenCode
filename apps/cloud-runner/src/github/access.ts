@@ -211,7 +211,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
       if (hooks) remoteHosts(hooks)
     },
   })
-  const gitLab = new GitLabClient(async (apiBase, projectPath) => (await hostTokens.forApi('gitlab', apiBase, projectPath))?.token ?? null)
+  const gitLab = new GitLabClient(async (apiBase, projectPath) => (await hostTokens.forApi('gitlab', apiBase, projectPath))?.token ?? null, { onRefused: token => void hostTokens.refused(token) })
   const azureDevOps = new AzureDevOpsClient(async (webBase, fullName) => {
     const entry = await hostTokens.forApi('azure_devops', webBase, fullName)
     return entry && { token: entry.token, authScheme: entry.authScheme }
@@ -255,6 +255,7 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
 
   mkdirSync(cfg.workspaceRoot, { recursive: true, mode: 0o700 })
   let engineAttached = false
+  let gitTokensVersion: string | undefined
   const syncListeners: Array<() => void> = []
   const bootstrap = async (): Promise<BootstrapResult> => {
     return bootstrapCloudWorkspace({ name: registration.workspace.name, configDir: cfg.configDir, workspaceRoot: cfg.workspaceRoot, repositories: checkouts.connected('synced') })
@@ -476,6 +477,8 @@ export async function startGitHubAccess(opts: GitHubAccessOptions): Promise<GitH
       logEvent('github.workspace', { result: 'ok', step: 'engine_hooks', host: cfg.github.host })
     },
     onHeartbeat(answer) {
+      if (answer.gitTokensVersion !== gitTokensVersion) hostTokens.invalidate()
+      gitTokensVersion = answer.gitTokensVersion
       if (!asCloned && answer.repositoriesVersion !== checkouts.repositoriesVersion()) void checkouts.sync(refresh)
     },
     async refreshRepositories() {

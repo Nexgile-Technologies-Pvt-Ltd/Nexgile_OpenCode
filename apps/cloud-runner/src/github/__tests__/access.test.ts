@@ -1,12 +1,14 @@
 /**
  * The credential socket that is made again at its address (PRQ-6): once sessions have a Git access of their own, no command that
- * began before may ask for our bot's token any more, and the runner itself goes on asking.
+ * began before may ask for our bot's token any more, and the runner itself goes on asking. And what the heartbeat says of the tokens
+ * of other Git servers.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { createConnection, type Socket } from 'node:net'
 import { join } from 'node:path'
 import type { RunnerConfig } from '../../config.ts'
+import { clearReadinessChecks } from '../../health.ts'
 import type { PlatformApi } from '../../platform-api.ts'
 import { ownGitSocketOf } from '../../sandbox-launcher.ts'
 import { startGitHubAccess, type GitHubAccessHandle } from '../access.ts'
@@ -126,4 +128,31 @@ describe.skipIf(process.platform === 'win32')('renewSocket', () => {
     expect(existsSync(path)).toBe(false)
     expect(existsSync(ownGitSocketOf(path))).toBe(false)
   })
+})
+
+test.skipIf(process.platform === 'win32')('the heartbeat says that a Git connection has another token: the next call to its server has it (LST)', async () => {
+  const dir = mkdtempSync('/tmp/gt-')
+  for (const folder of ['home', 'config']) mkdirSync(join(dir, folder))
+  let token = 'glpat-old'
+  const cfg = {
+    environment: 'test', homeDir: join(dir, 'home'), configDir: join(dir, 'config'), workspaceRoot: join(dir, 'workspace'), gitHelpersDir: '/opt/nexgile/bin', gitCredentialSocket: join(dir, 'git.sock'), runnerId: 'r1', cloneTimeoutMs: 1000, readingCacheBytes: null,
+    github: { host: 'github.com', hostname: 'github.com', protocol: 'https:', isDotCom: true, apiBase: 'https://api.github.com', webBase: 'https://github.com' },
+  } as unknown as RunnerConfig
+  const api = { baseUrl: 'http://platform.test', call: async () => ({ credentials: [{ provider: 'gitlab', host: 'git.acme.test', username: 'nexgile', token, expiresAt: null, repositories: ['acme/shop'], baseUrl: 'https://git.acme.test' }] }) } as unknown as PlatformApi
+  clearReadinessChecks()
+  const github = await startGitHubAccess({ cfg, api, sessionToken: () => 'nrs_x', registration: { workspace: { kind: 'cowork', name: 'W', repositories: [], repositoriesVersion: '1' } } as never, env: { PATH: '/usr/bin' } })
+  try {
+    const now = async () => (await github.hostTokens.forApi('gitlab', 'https://git.acme.test/api/v4', 'acme/shop'))?.token
+    const beat = (gitTokensVersion: string) => github.onHeartbeat({ desiredState: 'running', secretsVersion: '1', repositoriesVersion: '1', protectorKeyId: 'k1', gitTokensVersion })
+    beat('gt_1')
+    expect(await now()).toBe('glpat-old')
+    token = 'glpat-new'
+    beat('gt_1')
+    expect(await now()).toBe('glpat-old')
+    beat('gt_2')
+    expect(await now()).toBe('glpat-new')
+  } finally {
+    await github.stop()
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

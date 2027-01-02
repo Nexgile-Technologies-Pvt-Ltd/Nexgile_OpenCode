@@ -207,6 +207,8 @@ export const RunnerHeartbeatResponse = z.object({
   stopBy: iso.optional(),
   secretsVersion: z.string().min(1).max(64),
   repositoriesVersion: z.string().min(1).max(64),
+  /** LST: another one when a Git connection of the workspace has another token, or works no more; absent: it has none, its repositories are GitHub's. */
+  gitTokensVersion: z.string().min(1).max(64).optional(),
   protectorKeyId: ProtectorKeyId,
   aiSettingsVersion: z.number().int().optional(),
   disabledFeatures: z.array(z.string().max(100)).max(200).optional(),

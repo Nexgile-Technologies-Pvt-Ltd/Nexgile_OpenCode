@@ -201,6 +201,8 @@ export interface RunnerControl {
 interface WorkspaceRecord {
   info: WorkspaceInfo
   idleStopMinutes: number
+  /** LST: of the tokens of its Git connections; absent without one. */
+  gitTokensVersion?: string
 }
 
 /** `repositoriesVersion`: a hash of the repository list, so it changes whenever the list or an entry changes. */
@@ -218,14 +220,16 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
   const w = rows[0]
   if (!w) return null
   const homeId = w.home_id
-  const repos = await tx.named('runners.control_repositories')<{ id: string; provider: string; full_name: string; folder_name: string | null; default_branch: string | null; clone_url: string; copy?: boolean; reading: boolean; behind_relay: string | null }>`
+  const repos = await tx.named('runners.control_repositories')<{ id: string; provider: string; full_name: string; folder_name: string | null; default_branch: string | null; clone_url: string; copy?: boolean; reading: boolean; behind_relay: string | null; token: string | null }>`
     select r.id, r.provider, r.full_name, wr.folder_name, r.default_branch, r.clone_url, wr.reading,
-      case when c.relay_source is not null then c.installation_id::text || substr(r.clone_url, length(c.base_url) + 1) end as behind_relay
+      case when c.relay_source is not null then c.installation_id::text || substr(r.clone_url, length(c.base_url) + 1) end as behind_relay,
+      c.installation_id::text || ' ' || c.state || ' ' || coalesce(c.rotated_at::text, '') as token
     from workspace_repositories wr join repositories r on r.org_id = wr.org_id and r.id = wr.repository_id
     join workspaces w on w.org_id = wr.org_id and w.id = wr.workspace_id
     left join git_token_credentials c on c.org_id = r.org_id and c.installation_id = r.installation_id
     where wr.org_id = ${tx.orgId} and wr.workspace_id = ${homeId} and r.removed_at is null and ${inWorkspace(tx)}
     order by wr.position, r.id`
+  const tokens = [...new Set(repos.flatMap((r) => r.token ?? []))].sort()
   const codeFolders = await codeFoldersOfWorkspace(tx, homeId)
   const codeAreas = await codeAreasOfWorkspace(tx, homeId, now)
   const codePages = await codePagesOfWorkspace(tx, homeId)
@@ -273,6 +277,7 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
       repositoriesVersion: repositoriesVersion(repositories, readingRepositories),
     },
     idleStopMinutes: Number(w.idle_stop_minutes),
+    ...(tokens.length > 0 ? { gitTokensVersion: `gt_${createHash('sha256').update(tokens.join('\n')).digest('base64url').slice(0, 22)}` } : {}),
   }
 }
 
@@ -508,7 +513,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         const cloudSignIns = await cloudSignInsVersion(tx, p.homeWorkspaceId)
         // CTL-8: the same for the own secrets of the people who work here
         const personalSecrets = await personalSecretsVersion(tx, p.homeWorkspaceId, o.now())
-        return { ws, diskWarning, changed, systemsVersion, personSourcesVersion, browserSignInsVersion, rules, cloudSignIns, personalSecrets, containers, phones, workers, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId, aiVersion, spend }
+        return { ws, diskWarning, changed, systemsVersion, personSourcesVersion, browserSignInsVersion, rules, cloudSignIns, personalSecrets, containers, phones, workers, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), gitTokensVersion: record?.gitTokensVersion, secretsVersion, protectorKeyId, aiVersion, spend }
       },
       { name: 'runners.heartbeat' },
     )
@@ -525,6 +530,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
       desiredState: out.ws.desiredState === 'running' ? 'running' : 'stopped',
       secretsVersion: out.secretsVersion,
       repositoriesVersion: out.repositoriesVersion,
+      ...(out.gitTokensVersion !== undefined ? { gitTokensVersion: out.gitTokensVersion } : {}),
       protectorKeyId: out.protectorKeyId,
       aiSettingsVersion: out.aiVersion,
       ...features,

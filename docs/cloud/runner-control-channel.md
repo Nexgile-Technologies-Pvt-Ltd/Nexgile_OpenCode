@@ -207,7 +207,7 @@ Every `settings.heartbeatSeconds` the runner posts a `RunnerHeartbeat`:
 answer:
 
 ```json
-{ "desiredState": "running", "secretsVersion": "sv_…", "repositoriesVersion": "rv_…", "protectorKeyId": "wk_v1_0f4e7d1c", "aiSettingsVersion": 3, "disabledFeatures": ["cloud.tasks.start"], "enabledFeatures": [] }
+{ "desiredState": "running", "secretsVersion": "sv_…", "repositoriesVersion": "rv_…", "gitTokensVersion": "gt_…", "protectorKeyId": "wk_v1_0f4e7d1c", "aiSettingsVersion": 3, "disabledFeatures": ["cloud.tasks.start"], "enabledFeatures": [] }
 ```
 
 - `desiredState: 'stopped'` tells the runner to drain (RUN-08 finishes or saves its work, then exits) before the
@@ -216,6 +216,10 @@ answer:
   `repositoriesVersion` as above; `protectorKeyId` is the workspace's current protector key. The runner refetches only
   when one changes (RUN-03, RUN-04). A workspace without a protector key answers 503 `unavailable`
   (`details.reason: protector_key_missing`) and logs `runner_protector_key_missing`.
+- `gitTokensVersion` changes when a Git connection of one of the workspace's repositories gets another token, or stops or starts working; it is
+  absent when all of them are GitHub's. The runner then asks for its Git tokens again with the next Git command or call, so
+  a token that somebody replaced counts within half a minute. When a host refuses a token before that, the runner asks at once, and the
+  command works when it is given again.
 - `aiSettingsVersion` is the organisation's AI settings version (WEB-17, `org_ai_settings.version`; 0 before the
   organisation's first change). It moves with every change to a shared AI connection or the AI policy, and the runner
   fetches `ai-settings` again when it differs from the version it applied ([organisation-ai.md](organisation-ai.md)).

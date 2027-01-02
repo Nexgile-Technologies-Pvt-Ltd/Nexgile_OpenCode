@@ -340,6 +340,11 @@ another row does not decrypt), the scopes, `can_push`, `token_expires_at`, `stat
 `validated_at`, `last_error` and `rotated_at`. It is decrypted only to validate it, to list repositories and branches,
 and (PLT-15) to hand it to a runner. Log lines redact `glpat-` and `gldt-` tokens like GitHub's.
 
+**A token that is replaced while agents work.** A runner keeps the tokens of its repositories for up to 15 minutes. Its next heartbeat
+says that one was replaced (`gitTokensVersion`, [runner-control-channel.md](runner-control-channel.md)), so after half a minute at most each Git command and each call to the server has the new one, without a
+restart. When the server refuses the old token before that, this one command fails, and the same command works when it is given again.
+Pushes in the name of a person go through the platform, which reads that person's sign-in for each push.
+
 A connection is a `git_installations` row with `provider` `gitlab` or `generic`, `external_id` set to the row's own
 id (so two organisations can connect the same GitLab project without either learning of the other),
 `account_login` the GitLab namespace or the host, and `account_type` `project`, `group` or `server`. Its repositories

@@ -11,7 +11,7 @@ import type { GitCredentialsResponse, GitTokenCredential } from '@nexgile/platfo
 import type { PlainHttp } from '../../github/plain-http.ts'
 import { clearSecretValues, setLogWriters } from '../../log.ts'
 import { PlatformApiError, type PlatformApi } from '../../platform-api.ts'
-import { GitHostTokens, HOST_TOKENS_UNAVAILABLE_MESSAGE, hostTokenOf, isHostTokenCredential, MAX_BACKOFF_MS, pathSegments, webPortsOf, type HostToken } from '../host-tokens.ts'
+import { GitHostTokens, HOST_TOKENS_UNAVAILABLE_MESSAGE, hostTokenOf, isHostTokenCredential, MAX_BACKOFF_MS, pathSegments, REFUSED_AGAIN_MS, webPortsOf, type HostToken } from '../host-tokens.ts'
 
 const lines: string[] = []
 let restore: () => void
@@ -155,6 +155,26 @@ describe('pathSegments and hostTokenOf', () => {
   test("RPO-4: Bitbucket Cloud's API has a host of its own, and a server's is below its address", () => {
     expect(hostTokenOf(bitbucket(), false)).toMatchObject({ webBase: 'https://bitbucket.org/contoso', pathPrefix: 'contoso', apiBase: 'https://api.bitbucket.org/2.0', authScheme: 'bearer' })
     expect(hostTokenOf(bitbucketServer(), false)).toMatchObject({ webBase: 'https://code.example.com:8443/bitbucket', pathPrefix: 'bitbucket', apiBase: 'https://code.example.com:8443/bitbucket/rest' })
+  })
+})
+
+describe('a token that its host refused (LST)', () => {
+  test('is asked for again once, when it is still the one in use; another token is not ours to ask about', async () => {
+    const { t, calls, advance } = tokens(n => ({ credentials: [gitlab({ token: n < 3 ? GL_TOKEN : GL_TOKEN_2, repositories: ['acme/one'] })] }))
+    const given = async () => { const at = await t.forGit('https', 'gitlab.example.com', 'acme/one.git'); return at.kind === 'ok' ? at.entry.token : at.kind }
+    expect([await given(), calls()]).toEqual([GL_TOKEN, 1])
+    expect(t.refused('somebody-elses')).toBe(false)
+    expect([await given(), calls()]).toEqual([GL_TOKEN, 1])
+    // nobody has replaced it yet
+    expect(t.refused(GL_TOKEN)).toBe(true)
+    expect([await given(), calls()]).toEqual([GL_TOKEN, 2])
+    expect(t.refused(GL_TOKEN)).toBe(false)
+    expect([await given(), calls()]).toEqual([GL_TOKEN, 2])
+    advance(REFUSED_AGAIN_MS)
+    expect(t.refused(GL_TOKEN)).toBe(true)
+    expect([await given(), calls()]).toEqual([GL_TOKEN_2, 3])
+    expect(t.refused(GL_TOKEN)).toBe(false)
+    expect(lines.join('\n')).not.toContain(GL_TOKEN)
   })
 })
 

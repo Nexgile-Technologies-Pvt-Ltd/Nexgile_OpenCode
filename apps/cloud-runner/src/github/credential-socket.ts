@@ -13,7 +13,7 @@
  * - The same request for a GitLab or generic host (RUN-19) answers `{ "username": <the connection's, `nexgile` for
  *   GitLab>, "password": "<token>" }` only from the entry whose host and sub-path match and whose repositories name
  *   the repository (`GitHostTokens.forGit`); `http` only in development and test.
- * - `{ "op": "refused", "password": "<token>" }`, what Git says when the host refused a password, answers `{}`: the broker
+ * - `{ "op": "refused", "password": "<token>" }`, what Git says when the host refused a password, answers `{}`: whoever gave it
  *   then asks for a new token before it gives one again (`refused`). The caller has the token already.
  * - `{ "op": "gh" }` answers `{ "token": "<token>", "host": "<host>" }`.
  * - The socket of one session whose commits stand in a person's name (PRQ-6, `person-git/`) answers both from what holds for
@@ -57,7 +57,7 @@ export interface CredentialSocketOptions {
   /** Where `protocol=http` gets a token. */
   allowHttp: PlainHttp
   /** RUN-19: the GitLab and generic connections' tokens, for any host other than GitHub's. */
-  hostTokens?: Pick<GitHostTokens, 'forGit'>
+  hostTokens?: Pick<GitHostTokens, 'forGit'> & Partial<Pick<GitHostTokens, 'refused'>>
   /** PRQ-6: what holds for the session whose socket this is. Null: as without it. */
   person?: SessionCredentials
   maxRequestBytes?: number
@@ -118,7 +118,7 @@ export async function startCredentialSocket(opts: CredentialSocketOptions): Prom
     }
     const req = parsed.data
     if (req.op === 'refused') {
-      opts.broker.refused(req.password)
+      if (!opts.broker.refused(req.password)) opts.hostTokens?.refused?.(req.password)
       return {}
     }
     if (req.op === 'commit') {
