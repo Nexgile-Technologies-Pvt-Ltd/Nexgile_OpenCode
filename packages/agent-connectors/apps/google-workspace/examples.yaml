@@ -69,6 +69,7 @@ actions:
           mimeType: multipart/mixed
           filename: ""
           headers:
+            - {name: Authentication-Results, value: "mx.google.com; dkim=pass header.i=@northwind.test header.s=s1 header.b=Zr2Qm1Xb; spf=pass (google.com: domain of otto@northwind.test designates 192.0.2.25 as permitted sender) smtp.mailfrom=otto@northwind.test; dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=northwind.test"}
             - {name: From, value: '"Otto Outside" <otto@northwind.test>'}
             - {name: To, value: '"Mia Member" <member@acme.test>'}
             - {name: Subject, value: Invoice 4711}
@@ -99,6 +100,8 @@ actions:
         conversation: 19e3cf780f998098
         from: otto@northwind.test
         fromName: Otto Outside
+        sender: proven
+        answersTo: []
         to: [member@acme.test]
         cc: []
         subject: Invoice 4711
@@ -158,6 +161,8 @@ actions:
           conversation: 19e3cf780f998098
           from: otto@northwind.test
           fromName: Otto Outside
+          sender: not_proven
+          answersTo: []
           to: [member@acme.test]
           cc: []
           subject: Invoice 4711
@@ -7142,6 +7147,8 @@ starts:
         conversation: 19ca26e6c5071598
         from: otto@northwind.test
         fromName: Otto Outside
+        sender: not_proven
+        answersTo: []
         to: [member@acme.test]
         cc: []
         subject: Order 4712
