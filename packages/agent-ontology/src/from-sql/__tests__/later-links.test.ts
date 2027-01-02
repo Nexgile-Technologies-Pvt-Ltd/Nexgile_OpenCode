@@ -280,3 +280,33 @@ describe('names in several languages', () => {
     expect(linksOf(map).filter((link) => link.startsWith('mara.') && link.includes('t-023-t'))).toEqual([])
   })
 })
+
+describe('a number beside the key of a warehouse', () => {
+  const day = (n: number) => `2026-${String((n % 12) + 1).padStart(2, '0')}-01`
+  // three versions of each of fifteen carriers, and both numbers are whole ones from 1 on
+  const versions = (more: Record<string, string> = { valid_from: 'date', valid_to: 'date?', is_current: 'boolean' }, name = 's.carriers') => table(name, { carrier_key: 'integer', carrier_no: 'integer', region: 'text', ...more }, {
+    primaryKey: ['carrier_key'], data: rows(45, (n) => ({ carrier_key: n + 1, carrier_no: (n % 15) + 1, region: ['north', 'south'][n % 2], valid_from: day(n), valid_to: n < 30 ? day(n + 1) : null, is_current: n >= 30 })),
+  })
+  const bills = table('s.freight_bills', { bill_no: 'integer', carrier_no: 'integer', amount: 'decimal' }, { primaryKey: ['bill_no'], data: rows(60, (n) => ({ bill_no: n, carrier_no: (n % 15) + 1, amount: n })) })
+
+  test('leads to the same number, of which there are several versions, and not to the key', async () => {
+    const { map } = await draft([versions(), bills])
+    expect(linksOf(map)).toEqual(['freight-bill.carrier_no → carrier.carrier_no (both)'])
+    expect(linkAt(map, 'carrier_no')).toMatchObject({
+      content: { description: 'There is one row for each version. Choose the one of today, or the one of a day.' },
+      open: [{ code: 'guessed_link', risk: 'middle', reason: expect.stringContaining('The other table has a row for each version, and "carrier_no" is the number of what they are versions of.') }],
+    })
+  })
+  test('leads to none where nobody knows why the number stands there more than once, rather than to the key', async () => {
+    expect(linksOf((await draft([versions({}), bills])).map)).toEqual([])
+  })
+  test('leads to the number where each carrier stands there once, and to the key where that is the name of the column', async () => {
+    const once = table('s.carriers', { carrier_key: 'integer', carrier_no: 'integer', region: 'text' }, { primaryKey: ['carrier_key'], data: rows(15, (n) => ({ carrier_key: n + 1, carrier_no: 15 - n, region: 'north' })) })
+    expect(linksOf((await draft([once, bills])).map)).toEqual(['freight-bill.carrier_no → carrier.carrier_no (from)'])
+    const trips = table('s.trips', { trip_no: 'integer', carrier_key: 'integer' }, { primaryKey: ['trip_no'], data: rows(60, (n) => ({ trip_no: n, carrier_key: (n % 45) + 1 })) })
+    expect(linksOf((await draft([versions(), trips])).map)).toEqual(['trip.carrier_key → carrier.carrier_key (from)'])
+  })
+  test('is no link between two tables that both hold versions of it', async () => {
+    expect(linksOf((await draft([versions(), versions(undefined, 's.carriers_archive')])).map).filter((one) => one.includes('carrier_no'))).toEqual([])
+  })
+})

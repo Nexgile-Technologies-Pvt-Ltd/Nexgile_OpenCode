@@ -24,6 +24,8 @@ export interface NumbersAsked {
    */
   run(question: CheckedQuestion, tables: readonly AskableTable[], fits?: ReadonlyMap<string, number>): Promise<{ rows: readonly Row[]; more: boolean }>
   limit?: number
+  /** What the questions say of themselves, for whoever reads the answer. */
+  notes?: Set<string>
 }
 
 /**
@@ -52,9 +54,10 @@ export async function answerNumbers(question: AcrossQuestion, { tables, overThin
   mayAsk(asked.map(({ number }) => number), known, titles.number)
   // what a split needs on its way is asked too
   if (objects.some((object) => !known.get(object)?.seen)) throw new NoNumber('This question goes over a source that you may not ask. So there is no number for you.')
-  const worked = await workOut(asked.map(({ number }) => number), asked.map(({ wanted }) => wanted), asking({ map, tables, today: question.today, run, ...(limit !== undefined && { limit }) }), titles.number)
+  const notes = new Set(question.notes)
+  const worked = await workOut(asked.map(({ number }) => number), asked.map(({ wanted }) => wanted), asking({ map, tables, today: question.today, run, notes, ...(limit !== undefined && { limit }) }), titles.number)
   const answer = answerOf(question, worked, titles, letters)
-  return { ...answer, notes: [...question.notes, ...answer.notes] }
+  return { ...answer, notes: [...notes, ...answer.notes] }
 }
 
 /**
@@ -67,7 +70,7 @@ export async function firstQuestions(question: AcrossQuestion, askable: Pick<Ask
   return [...all.values()]
 }
 
-export function asking({ map, tables, today, run, limit = MOST_GROUPS }: NumbersAsked): Ask {
+export function asking({ map, tables, today, run, notes, limit = MOST_GROUPS }: NumbersAsked): Ask {
   const around: Around = { map, tables: objectsOf(tables), today, limit }
   const named = tablesOfSums(tables)
   const all = async (question: CheckedQuestion, what: string, fits?: ReadonlyMap<string, number>): Promise<readonly Row[]> => {
@@ -90,7 +93,9 @@ export function asking({ map, tables, today, run, limit = MOST_GROUPS }: Numbers
   return {
     today,
     async part(question) {
-      const rows = await groupsOf(questionOf(question, around))
+      const part = questionOf(question, around)
+      for (const note of part.notes) notes?.add(note)
+      const rows = await groupsOf(part)
       return rows.map((row) => ({ keys: row.slice(0, question.keys.length), values: row.slice(question.keys.length) }))
     },
     async rates(question) {

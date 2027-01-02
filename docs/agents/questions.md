@@ -668,6 +668,36 @@ This was tried with a program that works the days out on its own, for each month
 Questions belong to the part `questions` of the Runtime. An administrator [turns it on on the page **New parts**](new-parts.md#turn-a-part-on-and-off), or whoever runs the Runtime writes `features: [questions]` in the [settings of the area](runtime.md#new-parts-of-an-area). Until then, a
 release with such a read is not active there.
 
+### The stock of each day, and the versions of a customer
+
+Two kinds of tables hold the same thing several times, and a sum over them looks right and is wrong. Nobody has to say in the map that a table is one of them: its key and the names of its columns say it.
+
+**How it stood on each day.** A table of the stock has a row for each product on each day, and one of the balances has a row for each account at the end of each month. Whoever adds them up counts the same
+pallet once for each day on which it stood there. So a sum takes the last day:
+
+| Question | What counts |
+|---|---|
+| `SELECT sum(pieces) FROM stock` | the last day up to today. What is planned for later does not stand there yet |
+| `… WHERE during(day, '2026-11')` | the last day of November that there is, also when it is the 27th |
+| `… GROUP BY date_trunc('month', day)` | the last day of each month |
+| `… WHERE day = '2026-11-03'` or `GROUP BY day` | each day by itself, as it is written |
+| `average(pieces)`, `max(pieces)`, `sum(pieces) / count(DISTINCT day)` | all days: an average or the highest stock |
+| `SELECT product FROM stock WHERE pieces = 0` | the last day too, so "what has run out?" is about today |
+
+It is the last day among the rows that the person may see. The answer says so, with the day: "Each row of "Stock" says how it stood on one day, so the days are not added up. The last day that there is counts:
+2026-12-14." A number of the map counts the same way, in an answer, on its page, and beside its known answer, also when it is made of several sources.
+
+- **How it is known.** The key has one day, or the table has one that is called "snapshot", "month end" or "Stichtag". And a name says that the amount stands there: stock, level, balance, backlog, headcount and
+  their like, in the nine languages of the product. What came in or went out on a day is added up as before: "sales", "pieces received", "change of the stock". So is every amount of which no name says anything.
+- **What is not known.** A table with the year and the month as two numbers in place of a day, and one with a time of day for each reading.
+- **MongoDB and apps** cannot find the last day by themselves. The model is told to name one day, or to ask for a line for each day.
+
+**From when until when something held.** The customers of a data warehouse have a new row each time that one moves, with a key of its own, and the number of the customer stands beside it. The model reads
+which columns say from when until when a row held, and how it is today: `carrier.is_current`, or the two days. When nothing in the question chooses a time, the answer says that every row counts.
+A join to such a table counts each amount once when its condition leaves one version: the one of today, the one without an end, or the one of a day (`c.valid_from <= b.billed_on AND (c.valid_to IS NULL OR c.valid_to > b.billed_on)`).
+
+A model that writes SQL itself, for a database that no map describes, reads the same beside the comment of the table.
+
 ### Up to when a table goes
 
 A warehouse or a copy is often filled at 02:00, once a week, or when the month is closed, and some nights the filling fails. "How much did we sell today?" then gets a 0 that is right for the database and
@@ -681,8 +711,8 @@ wrong for the person. So when a question asks for days up to today, or for days 
   days, such as those of an invoice run, up to two more questions look at the days before. In an answer with a line for each month or
   week, the last line counts as such a time. "This month" and "the month before" in one question are two of them.
 - **Which day counts** is the field by which the question chooses its rows or makes its lines, such as the day of the order. Of a field for which there are rows behind today, such as a day of delivery, nothing is
-- **A list that keeps a row for each time** says nothing of it: the addresses of partners, each from a day until another one. The newest "valid from" is the day on which somebody moved last, and no day up to which the table goes.
   said: people plan with it. What another table of the question lacks is not said either, unless the question names a day of it.
+- **A list that keeps a row for each time** says nothing of it: the addresses of partners, each from a day until another one. The newest "valid from" is the day on which somebody moved last, and no day up to which the table goes.
 - **Whose rows.** They are those that the person may see, and the sentence says so when that is not all of them.
 - **What it costs.** One more small question, for the newest 100 values of one column within a year. An index on the day answers it at once. Its answer is kept, so a table that is up to date is asked again
   after an hour at the earliest, or when the newest row is too old for a question. It has two seconds (ten in a warehouse) and the limits of the connection. When it does not get through, the

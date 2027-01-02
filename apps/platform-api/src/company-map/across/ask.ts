@@ -16,7 +16,7 @@
  */
 import { KNOWN_SINCE, NoNumber } from '@nexgile/agent-ontology/numbers'
 import { NotWritten } from '@nexgile/agent-ontology/questions'
-import { type AskableTable, asItStandsIn, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, forgottenCodes, fromNothing, inTitles, looksPast, matchesAmong, mayStandForNothing, objectsOf as everyObjectOf, objectsOfNumber, type OverLines, tablesOfSums, timesWithoutLine, TooManyLines, withValues, workOnLines } from '@nexgile/agent-spec/asked'
+import { type AskableTable, asItStandsIn, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, forgottenCodes, fromNothing, inTitles, lastDaysToSay, looksPast, matchesAmong, mayStandForNothing, objectsOf as everyObjectOf, objectsOfNumber, type OverLines, tablesOfSums, timesWithoutLine, TooManyLines, withValues, workOnLines } from '@nexgile/agent-spec/asked'
 import { lookBeside, sayBeside } from '@nexgile/data-across/differ'
 import type { Row } from '@nexgile/data-across/join'
 import { answerNumbers, firstQuestions, isAcross, MOST_GROUPS } from '@nexgile/data-across/numbers'
@@ -425,7 +425,7 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     if (asking.map) return { told: new Map(), nothings: [] }
     const until = AbortSignal.any([signal, AbortSignal.timeout(QUICK_MS)])
     const rowsOf = (one: CheckedQuestion | null, among: AmongKeys | null = null) => (one === null ? null : askBeside(one, until, among).catch(() => null))
-    const [amounts, explained, nothings] = await Promise.all([
+    const [amounts, explained, nothings, days] = await Promise.all([
       Promise.all(asItStandsIn(asking.question, question, ready.askable).map(async ({ note, saidIn }) => {
         const which = saidIn === null ? null : checkQuestion(`SELECT "${saidIn.column}" AS said, count(*) AS n FROM "${saidIn.table}" GROUP BY "${saidIn.column}"`, ready.askable, { today: question.today, limit: MOST_CURRENCIES })
         const rows = await rowsOf(which?.ok ? which.question : null)
@@ -434,8 +434,10 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
       Promise.all([...looksPast(asking.question, question, ready.askable), ...forgottenCodes(asking.question, question, ready.askable)].map(async (one) => { const rows = await rowsOf(one.values); return [one.note, rows === null ? one.note : withValues(one, rows)] as const })),
       // 9999-12-31 for "no end" and "n/a" for a phone number: only the source knows whether they stand there, and when it does not say so nobody guesses
       Promise.all(mayStandForNothing(asking.question, question, ready.askable).map(async ({ asks, among, note }) => note((await rowsOf(asks, among && { columns: [among.column], rule: null, keys: among.texts })) ?? []) ?? [])),
+      // "how it stood on the last day that there is": without the day nobody sees that it is one of two weeks ago
+      Promise.all(lastDaysToSay(question, (id) => ready.askable.tables.find((table) => table.id === id)).map(async ({ note, asks, withDay }) => { const day = (await rowsOf(asks))?.[0]?.[0]; return [note, day ? withDay(day) : note] as const })),
     ])
-    return { told: new Map([...amounts, ...explained]), nothings: nothings.flat() }
+    return { told: new Map<string, string | null>([...amounts, ...explained, ...days]), nothings: nothings.flat() }
   }
   /** What is said of fields over many records, out of the numbers of the last count, and a total with the other value where nobody has decided. Nothing of it takes the answer away. */
   async function sayMany(question: CheckedQuestion, { columns, rows }: Pick<Lines, 'columns' | 'rows'>, { isSaid = false, ...kept }: Further & { isSaid?: boolean }): Promise<Further> {

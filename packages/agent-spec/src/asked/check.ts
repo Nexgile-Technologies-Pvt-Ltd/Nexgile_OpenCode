@@ -22,6 +22,8 @@ import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
 import { both, call, compare, day, not, onlyOneIn, Rows, typeOf, wordsUsed, type Money, type PeriodUsed } from './rows.ts'
 import type { CommonKey } from './things.ts'
 import { listOf, outOfEach, refTo, Scope, wordOf, type JoinedBy, type UsedColumn, type UsedTable } from './scope.ts'
+import { historyOf, isOfOneTime } from './histories.ts'
+import { atLastDays, sayLastDay } from './standings.ts'
 import { byAllDays, changedIn, chosenBy, chosenByNothing, oneCurrency, ofAllDays, ONE_CURRENCY, slipsIn, sortedAlone } from './slips.ts'
 import { sumOfCases } from './sum-of-cases.ts'
 import { withNamesInHaving, withOneMeaning, withoutDoubleSums, withOwnCounts } from './sums.ts'
@@ -73,6 +75,8 @@ export interface CheckedColumn {
   from: { key: number } | { formula: Expr }
   /** What people call its values, where the map has a word for one value alone: `web` for 10. For whoever reads the answer, and never for whoever works on with it. */
   words?: Readonly<Record<string, string>>
+  /** It says how something stood on the last day of the time that was asked for, or of the one that each line stands for (`standings.ts`). Then nobody adds the lines up. */
+  isLast?: 'of all' | 'of each'
 }
 export interface CheckedTable {
   /** `t0`, `t1`, … */
@@ -242,8 +246,11 @@ function checkLines(text: string, parsed: ParsedQuery, askable: Askable, options
   const along = asItStands.ok ? [] : withWays(query, askable).map((one) => checkParsed(text, one, askable, options))
   // when nothing but tables or their links was missing, what is wrong with those brought along helps more
   const isTable = (one: QuestionCheck): boolean => !one.ok && one.problems.some(({ code }) => code === 'unknown_table' || code === 'unknown_link')
-  const checked = along.find(({ ok }) => ok) ?? (isTable(asItStands) ? along.find((one) => !isTable(one)) : undefined) ?? asItStands
-  if (!checked.ok) return checked
+  const held = along.find(({ ok }) => ok) ?? (isTable(asItStands) ? along.find((one) => !isTable(one)) : undefined) ?? asItStands
+  if (!held.ok) return held
+  const last = orProblem(() => atLastDays(held.question, (id) => askable.tables.find((table) => table.id === id)))
+  if ('problems' in last) return last
+  const checked = { ok: true as const, question: { ...last.question, notes: [...held.question.notes, ...last.said.map(sayLastDay)] } }
   const sorted = sortedAlone(query, checked.question, askable, options.overLines !== undefined)
   if (sorted !== null) return { ok: false, problems: [sorted] }
   const misread = misreadIn(text, query, askable, options.overLines !== undefined)
@@ -401,13 +408,18 @@ class Check {
   /** The tables of which one row stands in several lines when all are brought together. */
   private countSeveral(tables: readonly CheckedTable[], where: Expr | null): void {
     const { used, joins } = this.scope
-    const always = new Set([where, this.pushed, ...tables.map(({ on, isOptional }) => (on && !isOptional ? on.only : null))].flatMap(onlyOneIn))
+    const everywhere = [where, this.pushed, ...tables.map(({ on, isOptional }) => (on && !isOptional ? on.only : null))]
+    const always = new Set(everywhere.flatMap(onlyOneIn))
     // `product_name` has a row for each language. With `language = 'E'` a product has one name
     const isMany = (to: UsedTable, own: UsedTable, by: JoinedBy): boolean => {
       const names = new Set([...(by.keys ? [] : by.pairs.map(([mine, theirs]) => (to === own ? mine : theirs))), ...[...always, ...onlyOneIn(tables.find(({ as }) => as === own.as)?.on?.only ?? null)].filter((path) => path.startsWith(`${to.as}.`)).map((path) => path.slice(to.as.length + 1))])
+      const open = to.table.key.filter((name) => !names.has(name))
+      // a customer that has moved has two rows, and one of them on each day
+      const history = open.length > 0 || to.table.key.length === 0 ? historyOf(to.table) : null
+      if (history?.of.every((name) => names.has(name)) && isOfOneTime(history, to.as, [...everywhere, tables.find(({ as }) => as === own.as)?.on?.only ?? null].filter((one) => one !== null))) return false
       const each = oneOfEach(to.table, [...names])
       if (each) this.splitBy.set(to, each)
-      return to.table.key.length === 0 || to.table.key.some((name) => !names.has(name))
+      return to.table.key.length === 0 || open.length > 0
     }
     const next = (from: UsedTable): Array<{ to: UsedTable; isMany: boolean }> => [...joins].flatMap(([own, by]) => [
       ...(own === from ? [{ to: by.other, isMany: by.isManyOther && isMany(by.other, own, by) }] : []),

@@ -14,12 +14,12 @@ import type { Rates } from '@nexgile/agent-spec/schema'
 /** By what the rows of a table are put into groups. */
 export type PartKey =
   /** A field, as a text. Null: the row leads to nothing, or nothing stands there. */
-  | { by: 'field'; field: FieldAt }
+  | { by: 'field'; field: FieldAt; isOfRate?: undefined }
   /** The year, the month or another span in which the day of the row lies, in the words of an answer: `2026`, `2026-Q4`, `2026-10`, `2026-W41`, `2026-10-05`. */
-  | { by: DaySplit; field: FieldAt }
+  | { by: DaySplit; field: FieldAt; /** Only so that each amount finds the rate of its day. Nobody has asked for lines of these days. */ isOfRate?: true }
 
 /** `sum`, `count`, `count_different`, `min` or `max`. An average is asked as a sum and a count, so that it can be put together again. */
-export interface PartCall { name: 'sum' | 'count' | 'count_different' | 'min' | 'max'; args: readonly Expr[] }
+export interface PartCall { name: 'sum' | 'count' | 'count_different' | 'min' | 'max'; args: readonly Expr[]; /** One half of an average. */ isOfAverage?: true }
 
 export interface PartQuestion {
   /** The object through whose rows it goes. In its expressions a column is `[object, field]`. */
@@ -113,7 +113,7 @@ export function callsFor(part: NumberPart): { calls: PartCall[]; of: Array<{ cal
   const of = part.calls.map(({ name, args }, index) => {
     const call = calls.length
     const [value, only] = args
-    if (name === 'average') calls.push({ name: 'sum', args }, { name: 'count', args: [and([only, ...hasValue(value!)])!] })
+    if (name === 'average') calls.push({ name: 'sum', args, isOfAverage: true }, { name: 'count', args: [and([only, ...hasValue(value!)])!], isOfAverage: true })
     else calls.push({ name: name as PartCall['name'], args })
     return { call, is: name === 'average' ? ('average' as const) : ('value' as const), currency: part.changed[index]! }
   })

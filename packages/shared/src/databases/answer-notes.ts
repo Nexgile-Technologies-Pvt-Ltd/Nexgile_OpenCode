@@ -107,6 +107,11 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     read: ([, of, from, until]) => ({ of: of!, from: from!, until: until! }),
   },
   {
+    key: ([, , each, day]) => (each !== undefined ? 'dataAnswer.says.lastDayOfEach' : day === undefined ? 'dataAnswer.says.lastDay' : 'dataAnswer.says.lastDayAt'), isBeside: true,
+    is: /^Each row of "(.+?)" says how it stood on one day, so the days are not added up\. (?:(In each line its last day counts)|The last day that there is counts(?:: (\d{4}-\d\d-\d\d))?)\.$/,
+    read: ([, of, , day], language) => ({ of: of!, ...(day !== undefined && { day: dayOf(day, language) }) }),
+  },
+  {
     key: 'dataAnswer.says.ownNames', isBeside: true, is: /^"(.+?)" comes from "(.+?)"\. "(.+?)" of "(.+?)" has names of its own for the same ones, such as (".+")\.$/,
     read: ([, field, of, other, where, names], language) => ({ field: field!, of: of!, other: other!, where: where!, names: quotedList(names!, language) }),
   },

@@ -8,6 +8,7 @@ import { isMoneyField, rightsOf, splitsOf, type TaxSaid } from '../meanings/inde
 import type { ObjectField } from '../schema/objects.ts'
 import { openColumns, type Askable, type AskableAcross, type AskableLink, type AskableNumber, type AskableTable } from './askable.ts'
 import { sayHistory } from './histories.ts'
+import { sayStanding } from './standings.ts'
 import { columnsIn, type Meaning, type Meant } from './meant.ts'
 import { namesElsewhere, sayNames } from './names.ts'
 import { examplesText, fittingExamples, namedIn, type FittingExample } from './patterns.ts'
@@ -170,7 +171,7 @@ function tellTable(askable: Askable, table: AskableTable, question: Question | n
   const usual = usualOf(askable, table.id)
   return [
     `## ${table.name}: ${table.title}`,
-    `${sentence(table.description).trim()}${also(table.also)}${table.key.length > 0 ? ` One row for each ${table.key.join(', ')}.` : ' Its rows have no key.'}${sayHistory(table)}${hasTime(table) ? ` A day begins by the clock of ${table.zone ?? 'UTC'}.` : ''}${table.thing && table.thing.parts.length > 1 ? ` It brings together what ${andOf(table.thing.parts.map(({ name }) => name))} say about it.` : ''}`.trim(),
+    `${sentence(table.description).trim()}${also(table.also)}${table.key.length > 0 ? ` One row for each ${table.key.join(', ')}.` : ' Its rows have no key.'}${sayHistory(table)}${sayStanding(table)}${hasTime(table) ? ` A day begins by the clock of ${table.zone ?? 'UTC'}.` : ''}${table.thing && table.thing.parts.length > 1 ? ` It brings together what ${andOf(table.thing.parts.map(({ name }) => name))} say about it.` : ''}`.trim(),
     ...lines.filter((_, index) => full.includes(names[index]!)),
     ...(short.length > 0 ? [`More columns: ${short.slice(0, MOST_NAMES).join(', ')}${short.length > MOST_NAMES ? `, and ${short.length - MOST_NAMES} others` : ''}.`] : []),
     ...(numbers.length > 0 ? ['Numbers of the company:', ...numbers.map(numberLine)] : []),

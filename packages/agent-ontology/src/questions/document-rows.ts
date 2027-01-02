@@ -5,7 +5,7 @@
  * It looks at rows that `documents.ts` has read already: a field that is asked for stands in them once, with a value of its sort or with nothing. So a condition is
  * true or not true. What is empty fits no comparison, and "not" is everything else.
  */
-import { FIRST_MONDAY, type DayPart } from '@nexgile/agent-spec/asked'
+import { FIRST_MONDAY, type DayPart, ON_LAST_DAY } from '@nexgile/agent-spec/asked'
 import { parseDay, type Expr } from '@nexgile/agent-spec/expr'
 import { columnOf, type Columns } from '@nexgile/agent-spec/meanings'
 import { columnOf as columnIn } from '../from-sql/describe.ts'
@@ -173,6 +173,11 @@ export class DocumentRows {
       case 'same_word': return this.anyCase(this.field(nameOf(first!), own), textOf(others[0]!), 'whole')
       case 'begins_word': return this.anyCase(this.field(nameOf(first!), own), textOf(others[0]!), 'begin')
       case 'holds_word': return this.anyCase(this.field(nameOf(first!), own), textOf(others[0]!), 'inside')
+      // a collection would have to be read twice
+      case ON_LAST_DAY: {
+        const day = nameOf(first!).split('.').at(-1)!
+        throw new NotWritten(`Each row says how it stood on one day, so the days are not added up, and this source cannot look for the last day by itself. Name one day, as in ${day} = '2026-12-31', or make a line for each day with GROUP BY ${day}.`)
+      }
       default: throw new NotWritten(`"${expr.name}" is not possible in a condition over rows.`)
     }
   }

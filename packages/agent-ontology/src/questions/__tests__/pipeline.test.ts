@@ -51,6 +51,37 @@ const write = (text: string, { roles = ['all'], tables = {}, among = null, isPar
 }
 const words = ({ collection, stages }: WrittenPipeline): string => pipelineText(collection, stages)
 
+describe('the stock of each day', () => {
+  // a collection would have to be read twice for its last day, so the model hears how to ask (#2481)
+  const stock = askableOf({
+    objects: {
+      stock: {
+        title: 'Stock', table: 'stock', key: ['product', 'day'],
+        fields: { product: field('string', 'product'), day: field('string', 'day', { format: 'date' }), pieces: field('integer', 'pieces', { agents_may: ['show', 'add_up'] }) },
+        questions: { connection: 'orders-db', rows: [{ who: 'all', all: true }] },
+      },
+    }, links: {}, numbers: {}, examples: {},
+  } as never, ['stock'], () => true)
+  const asked = (text: string) => () => {
+    const found = checkQuestion(text, stock, { today: TODAY, limit: 10 })
+    if (!found.ok) throw new Error(found.problems[0]!.message)
+    const { as, id } = found.question.tables[0]!
+    const { fields } = stock.tables.find((one) => one.id === id) as unknown as { fields: Columns }
+    const table: TableDescription = { schema: 'shop', name: 'stock', kind: 'table', columns: ['product', 'day', 'pieces'].map((name) => ({ name, kind: 'text', type: 'string', nullable: true })), primaryKey: ['_id'], uniqueKeys: [], foreignKeys: [], rows: { count: 500, how: 'statistics' }, readable: true, indexes: [['_id']] }
+    const columns = Object.fromEntries(Object.entries(fields).map(([name, of]) => [name, { ...of, column: name }])) as unknown as Columns
+    return words(writePipeline(found.question, new Map([[as, { alias: as, fields: columns, table, clocks: { from: 'UTC', to: 'UTC' }, seen: null }]]), { today: TODAY, most: 10 }))
+  }
+  test('is asked for one day, or for each of them, and the refusal says so', () => {
+    for (const text of ['select sum(pieces) from stock', "select product, sum(pieces) from stock where during(day, '2027-04') group by product"]) {
+      expect(asked(text)).toThrow(NotWritten)
+      expect(asked(text)).toThrow("Name one day, as in day = '2026-12-31', or make a line for each day with GROUP BY day.")
+    }
+    expect(asked("select sum(pieces) from stock where day = '2027-05-31'")()).toContain('$sum')
+    expect(asked('select day, sum(pieces) from stock group by day')()).toContain('$sum')
+    expect(asked('select average(pieces) from stock')()).toContain('$sum')
+  })
+})
+
 describe('rows of another collection that only choose', () => {
   test('are asked in a question of their own, so nobody writes them here', () => {
     const found = checkQuestion('select o.no from order o where exists (select 1 from customer c where c.no = o.customer)', { ...ASKABLE, isAcross: true }, { today: TODAY, limit: 10 })

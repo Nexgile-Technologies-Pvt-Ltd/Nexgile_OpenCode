@@ -1,6 +1,7 @@
 /** What stands in a query for a condition and a formula. Which rows come out of it: packages/agent-runtime/src/ontology-checks, on real servers. */
 import { describe, expect, test } from 'bun:test'
 import { parseDay, parseExpression, type Expr, writeDay } from '@nexgile/agent-spec/expr'
+import { numberAtLastDays } from '@nexgile/agent-spec/asked'
 import { checkNumber, type Columns } from '@nexgile/agent-spec/meanings'
 import { table } from '../../from-sql/__tests__/memory-database.ts'
 import { beginOf, minuteInYear, shiftsOf, shiftsWithin, summersOf } from '../clock.ts'
@@ -198,4 +199,25 @@ describe('the clock of the company', () => {
       }
     }
   })
+})
+
+test('the stock of each day is a number of the last day, also on the page of the number', () => {
+  const may = ['show', 'group', 'add_up', 'join']
+  const own = { day: { type: 'string', format: 'date', title: 'Day', agents_may: may }, site: { type: 'string', agents_may: may }, pieces: { type: 'integer', title: 'Pieces in stock', agents_may: may } } as unknown as typeof fields
+  const rows = { ...ROWS, fields: own, table: { ...ROWS.table, name: 'stock', columns: [{ name: 'day', kind: 'date' }, { name: 'site', kind: 'text' }, { name: 'pieces', kind: 'integer' }].map((one) => ({ ...one, type: one.kind, nullable: true })) } } as unknown as typeof ROWS
+  const textOf = (number: { formula: string; where?: string }, days?: { of: string; from: string; to: string }, known = false) => {
+    const checked = checkNumber({ ...number, day: 'day', known: { where: 'site == "A"', is: '1' } } as never, { fields: own })
+    expect(checked.problems).toEqual([])
+    const which = { ...(days && { days }), known }
+    return writeNumber(QUESTION_SQL.postgresql, rows, numberAtLastDays(checked, { key: ['day', 'site'], fields: own, title: 'Stock' }, { today: '2027-03-31', ...which }), ASKING, which).text.replace(/ from "sales"\."stock" f/, ' from stock f')
+  }
+  const last = (when: string) => `f."day" = (select max(f."day") from "sales"."stock" f where ${when})`
+  expect(textOf({ formula: 'sum(pieces)' })).toBe(`select (coalesce(sum(f."pieces"::numeric), 0))::text as "n0" from stock f where ${last(`f."day" <= date '2027-03-31'`)}`)
+  const march = { of: 'day', from: '2027-03-01', to: '2027-03-31' }
+  expect(textOf({ formula: 'sum(pieces)', where: 'site != "B"' }, march)).toContain(last(`(f."day" >= date '2027-03-01' and f."day" <= date '2027-03-31')`))
+  // an average goes over all days, and beside it only the sum takes the last one
+  expect(textOf({ formula: 'average(pieces)' })).not.toContain('max(')
+  expect(textOf({ formula: 'sum(pieces) / average(pieces)' })).toContain('sum(case when f."day" = (select max(')
+  expect(textOf({ formula: 'sum(pieces)' }, { ...march, from: '2027-03-31' })).not.toContain('max(')
+  expect(textOf({ formula: 'sum(pieces)' }, undefined, true)).toContain('f."site" = $')
 })

@@ -47,7 +47,8 @@ interface Numbered {
 }
 /** Amounts in several currencies, or something worked out of several sums for which nobody has a unit. */
 const isUnclear = ({ how, unit }: CheckedColumn): boolean => how === null && unit === null
-const isAdded = ({ how, unit }: CheckedColumn): boolean => (how === 'sum' || how === 'count') && unit !== '%'
+/** How much there was at the end of each month is nothing to add up. */
+const isAdded = ({ how, unit, isLast }: CheckedColumn): boolean => (how === 'sum' || how === 'count') && unit !== '%' && isLast !== 'of each'
 const valueOf = (line: AnswerLine, at: number): Exact | null => { const cell = line[at]; return cell == null ? null : parseExact(cell) }
 const sumOf = (values: ReadonlyArray<Exact | null>): Exact => values.reduce<Exact>((sum, one) => (one ? add(sum, one) : sum), ZERO)
 

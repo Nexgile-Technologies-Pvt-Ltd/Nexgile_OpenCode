@@ -6,7 +6,7 @@
  * A part of a condition is true or not true. A column that is empty fits no comparison, except for "!=" and "not", also where a database would say
  * that it does not know.
  */
-import { FIRST_MONDAY, type CheckedKey, type DayPart } from '@nexgile/agent-spec/asked'
+import { FIRST_MONDAY, type CheckedKey, type DayPart, ON_LAST_DAY } from '@nexgile/agent-spec/asked'
 import { parseDay, type Expr } from '@nexgile/agent-spec/expr'
 import type { KeyReading, WrittenDay } from '@nexgile/agent-spec/schema'
 import { columnOf, type Columns } from '@nexgile/agent-spec/meanings'
@@ -280,6 +280,19 @@ export class RowsWriter {
         // a blank text is nothing, and nothing holds it. Not every system sees it so
         const part = this.side(others[0]!)
         return this.wanted(wanted, names, () => (part.is === 'text column' ? `(${this.sql.hasValue(part.column.name, part.column.sort)} and ${written})` : written))
+      }
+      // how something stood: the last day among these rows, and with a part of a day the last one of each
+      case ON_LAST_DAY: {
+        const name = this.nameOf(first!)
+        const [of, as] = [this.column(name), name.includes('.') ? name.slice(0, name.indexOf('.')) : '']
+        const day = of.digits ? (of.digits.isInOrder ? of.digits.name : this.dayIn(of)) : of.name
+        return this.wanted(wanted, [day], () => {
+          // the name of the table means the inner one in there, so the conditions are written as everywhere else
+          const rows: AskedRows & { seen?: Expr | null } = this.tables.get(as)!
+          const only = [...(rows.seen ? [new RowsWriter(this.sql, rows, this.asking, this.values).condition(rows.seen)] : []), this.condition(others[1]!)]
+          const parts = textOf(others[0]!).split(' ').filter(Boolean)
+          return `${day} ${parts.length === 0 ? '=' : 'in'} (select max(${day}) from ${this.from(as)} where ${only.join(' and ')}${parts.length === 0 ? '' : ` group by ${parts.map((part) => this.part(name, part as DayPart)).join(', ')}`})`
+        })
       }
       // of a question: big and small letters are the same for whoever asks
       case 'same_word': {

@@ -17,7 +17,7 @@ const TABLE: EngineTable = {
   rows: [['Müller', 'a', '0.10', '99999999999999999999', '0.1', 'true', '2026-07-01', '08:30:00', '2026-06-30T22:30:00.000+0000', '2026-07-01 08:30:00'], ['MÜLLER', 'A', '0.20', null, null, 'false', null, null, null, null]],
 }
 
-test('25 of 25 questions of this folder have the same answer in the closed process', async () => {
+test('27 of 27 questions of this folder have the same answer in the closed process', async () => {
   const tables = company(3, 120)
   const connection = await whole(tables, ZONE, false)
   const wrong: string[] = []
