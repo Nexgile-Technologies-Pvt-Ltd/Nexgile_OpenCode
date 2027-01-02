@@ -2,7 +2,7 @@
  * "How many repairs did the workshop open?" counted every job, because nobody had written down that a job can be an inspection too, and "What did we charge for transport?" added francs to euros
  * (#2519). Which columns a query did not look at, the map says. What stands there, only the sources say. They are asked like by any other question, with the rights of whoever asks.
  */
-import { asItStandsIn, checkQuestion, type KindColumn, kindsIn, valueSaid, wordsLeft } from '@nexgile/agent-spec/asked'
+import { asItStandsIn, checkQuestion, type KindColumn, kindsIn, valueSaid, wordsApart, wordsLeft } from '@nexgile/agent-spec/asked'
 import { ofItsKind } from '@nexgile/shared/databases/answer-notes'
 import { memberNow } from '../../authz/own-roles.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
@@ -26,8 +26,6 @@ const ASKING = new Set((
 ).split(' '))
 
 export interface StandsThere {
-  /** The notes of amounts that are all in one currency after all. */
-  needless: string[]
   /** What the amounts are in that are added up as they stand, for a model. */
   currencies: string[]
   /** Kinds that the question names and the query does not. `says` is for whoever reads the answer. */
@@ -44,7 +42,7 @@ const text = (value: string): string => `'${value.replaceAll("'", "''")}'`
 const areWords = (values: readonly string[]): boolean => values.length > 1 && values.every((value) => /\p{L}{3}/u.test(value))
 
 /** `asking`: what the person wrote. `ask` puts one small question. */
-export async function whatStandsThere(env: DataEnv, { orgId, userId, mapAt }: AskingMap, { query, asking, seen }: { query: string; asking: string; seen: SeenThere }, ask: (query: string) => Promise<{ answer: AcrossAnswer | null }>): Promise<StandsThere> {
+export async function whatStandsThere(env: DataEnv, { orgId, userId, mapAt }: AskingMap, { query, asking, notes, seen }: { query: string; asking: string; /** What the answer says already. That some amounts are added up as they stand is in it only when they are in several currencies. */ notes: readonly string[]; seen: SeenThere }, ask: (query: string) => Promise<{ answer: AcrossAnswer | null }>): Promise<StandsThere> {
   const found = await env.db.withOrg(orgId, async (tx) => {
     const standing = await memberNow(tx, userId)
     if (!standing) return null
@@ -52,9 +50,10 @@ export async function whatStandsThere(env: DataEnv, { orgId, userId, mapAt }: As
     const checked = checkQuestion(query, askable, { today: new Date(env.now()).toISOString().slice(0, 10), limit: 1 })
     if (!checked.ok) return null
     const left = wordsLeft(asking, query, checked.question, askable)
-    return { amounts: asItStandsIn(query, checked.question, askable), left, kinds: left.length === 0 ? [] : kindsIn(query, checked.question, askable) }
+    const apart = wordsApart(asking, query, checked.question, askable)
+    return { amounts: asItStandsIn(query, checked.question, askable).filter(({ note }) => notes.includes(note)), left, apart, kinds: left.length + apart.length === 0 ? [] : kindsIn(query, checked.question, askable) }
   }, { name: 'map_ask.what_stands_there' })
-  const all: StandsThere = { needless: [], currencies: [], named: [], open: [] }
+  const all: StandsThere = { currencies: [], named: [], open: [] }
   if (found === null) return all
 
   const valuesOf = async ({ table, column }: { table: string; column: string }): Promise<readonly string[] | null> => {
@@ -70,13 +69,11 @@ export async function whatStandsThere(env: DataEnv, { orgId, userId, mapAt }: As
     Promise.all(found.amounts.map(async (one) => ({ ...one, values: one.currency && await valuesOf(one.currency) }))),
     Promise.all([...found.kinds.filter(({ known }) => known !== null), ...toAsk].map(async (kind) => ({ kind, values: kind.known ?? (await valuesOf(kind))?.map((value) => ({ value, word: value })) ?? [] }))),
   ])
-  for (const { note, currency, values } of ofAmounts) {
-    if (values === null) continue
-    if (values.length < 2) all.needless.push(note)
-    else all.currencies.push(`${currency!.column} of ${currency!.table} has ${values.slice(0, MOST_TOLD).map(text).join(', ')}.`)
+  for (const { currency, values } of ofAmounts) {
+    if (values !== null) all.currencies.push(`${currency!.column} of ${currency!.table} has ${values.slice(0, MOST_TOLD).map(text).join(', ')}.`)
   }
   for (const { kind, values } of ofKinds) {
-    const said = valueSaid(asking, found.left, values)
+    const said = valueSaid(asking, [...found.left, ...found.apart], values)
     if (said !== null) all.named.push({ says: ofItsKind(kind.title, kind.of, said.word), tell: tellOf(kind, values.filter(({ word }) => word === said.word).map(({ value }) => value)) })
     // what the map says of the values, a model has read there
     else if (kind.known === null && values.length <= MOST_TOLD && areWords(values.map(({ value }) => value)) && found.left.some((word) => word.length > 3 && !ASKING.has(word))) {

@@ -54,7 +54,26 @@ export function wordsLeft(asking: string, text: string, question: CheckedQuestio
   return [...new Set(wordsOf(asking))].filter((word) => word.length > 2 && !said.some((one) => isSame(one, word)))
 }
 
-/** The value for which a question has a word, such as "repair" for "How many repairs …": all words of it stand in the question, and one of them is said nowhere else. `left`: `wordsLeft`. */
+/** What a query calls a column of its answer, or a table. */
+const AS = /\bas\s+("[^"]*"|[\p{L}_][\p{L}\p{N}_]*)/giu
+const NAME = /[\p{L}_][\p{L}\p{N}_]*/gu
+/**
+ * The words of a question that stand in a name which says more than they do: a "Repair job" is every job, and a question for "repairs" can mean those that are repairs alone. So can the name that the
+ * query itself gives a number, such as `sum(cost) AS repair_cost`. Whoever asks for "repair jobs" has said the whole name, and means what it is.
+ */
+export function wordsApart(asking: string, text: string, question: CheckedQuestion, { tables, numbers, overThings }: Askable): string[] {
+  const asked = [...new Set(wordsOf(asking))]
+  const used = new Set([...question.tables, ...(question.chosen ?? []).flatMap((one) => one.tables)].map(({ id }) => id))
+  const ofNumbers = new Set(question.used.numbers)
+  const named = [...tables.filter(({ id }) => used.has(id)), ...[...numbers, ...(overThings?.numbers ?? [])].filter(({ id }) => ofNumbers.has(id))]
+  const names = named.flatMap(({ name, title, also }) => [name, title, ...also])
+  const { whole = [], part = [] } = Object.groupBy(names.map(wordsOf), (words) => (words.every((word) => asked.some((one) => isSame(one, word))) ? 'whole' : 'part'))
+  const called: string[] = []
+  const rest = text.replace(AS, (_, name: string) => { called.push(name); return ' ' }).replace(NAME, (name) => (names.some((one) => one.toLowerCase() === name.toLowerCase()) ? ' ' : name))
+  const [said, open] = [[...wordsOf(rest), ...whole.flat()], [...part.flat(), ...called.flatMap(wordsOf)]]
+  return asked.filter((word) => word.length > 2 && open.some((one) => isSame(one, word)) && !said.some((one) => isSame(one, word)))
+}
+/** The value for which a question has a word, such as "repair" for "How many repairs …": all words of it stand in the question, and one of them is said nowhere else. `left`: `wordsLeft` and `wordsApart`. */
 export function valueSaid(asking: string, left: readonly string[], values: ReadonlyArray<{ value: string; word: string }>): { value: string; word: string } | null {
   const said = wordsOf(asking)
   return values.find(({ word }) => {

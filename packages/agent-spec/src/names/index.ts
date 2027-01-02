@@ -25,6 +25,8 @@ export function isCurrency(name: string): boolean {
 
 /** The codes of currencies that stand in names, such as `UMSATZ_EUR`. */
 export const CURRENCIES = new Set('aed ars aud brl cad chf clp cny cop czk dkk egp eur gbp hkd huf idr ils inr jpy krw mxn myr ngn nok nzd pen php pln qar ron rub sar sek sgd thb try twd uah usd vnd zar'.split(' '))
+/** The unit of an amount of money: `EUR`, `€`, `Euro`. */
+export const isInCurrency = (unit: string): boolean => { const word = unit.trim().toLowerCase(); return /^(?:\p{Sc}|euros?|dollars?|franken|francs?|pounds?|pfund)$/u.test(word) || CURRENCIES.has(word) }
 const QUANTITIES = new Set('qty quantity menge anzahl count cnt number pieces stueck stück stk units weight gewicht brgew ntgew kg gross_weight volume volumen hours stunden days tage minutes minuten points punkte score rating percent pct prozent rate'.split(' '))
 /** What is added up in this column is no money. */
 export const isQuantity = (column: string): boolean => nameWords(column).some((word) => QUANTITIES.has(word))

@@ -5,6 +5,7 @@
  */
 import { createHash } from 'node:crypto'
 import { type CheckedColumn, type ChosenWords, COUNTED_ALWAYS, COUNTED_MORE, COUNTED_NUMBERS, COUNTS_FEWER, GONE_SINCE, inWords, LOOKED_IN_MORE, ONE_CURRENCY, OWN_NAMES, OWN_NUMBER, parseQuery, queryName, UNEXPLAINED } from '@nexgile/agent-spec/asked'
+import { isInCurrency } from '@nexgile/agent-spec/names'
 import type { OrgTx } from '@nexgile/db'
 import { DATA_LIMITS, DATA_REASONS, type DataAnswerCard, type DataAnswerLook, type DataNoAnswer, type DataReason } from '@nexgile/platform-client'
 import { bytesOf, sourcesOf, usdOf } from '@nexgile/shared/databases'
@@ -95,24 +96,22 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   const [once, twice] = await Promise.allSettled([lookInMap(env, asking, { title, ...own, id: ids?.asked }, signal), second && lookInMap(env, asking, { title: wayTitle(title), ...second, id: ids?.checked }, signal)])
   if (once.status === 'rejected') throw once.reason
   if (twice.status === 'rejected') throw twice.reason
-  const first = once.value
-  const isCount = own.isCount && !isOneLine(first)
+  const asked = once.value
+  const isCount = own.isCount && !isOneLine(asked)
   const other = second && { ...second, isCount: second.isCount && !(twice.value && isOneLine(twice.value)) }
   // what people approved is used as it is: what a model counts beside it says nothing about it, and can only take a right number away
-  const isNeedless = first.answer !== null && !isCount && isApproved(first.answer, query, look)
+  const isNeedless = asked.answer !== null && !isCount && isApproved(asked.answer, query, look)
   // as many rows as the query itself lets through, or as it makes up, are counted by nobody
   const isNoCount = (answered: AskedAcross, isOfLines: boolean | undefined): boolean => isOfLines === true && answered.answer !== null && (answered.answer.isCut || isWhole(answered) || makesUpRows(answered.question.question))
   const isWrong = twice.value !== null && (twice.value.question.state === 'ok' ? isNoCount(twice.value, other?.isCount) : noNumber(twice.value).isForModel)
   const hasNoCheck = leavesOutCheck && isWrong
   const checked = isNeedless || hasNoCheck ? null : twice.value
-  for (const one of [first, checked]) if (one && one.question.state !== 'ok') return { ...noNumber(one), ...(one === checked && { isOfCheck: true as const }) }
-  if (first.answer === null || (checked && checked.answer === null)) return { no: { why: 'away', message: LOST }, isForModel: false }
+  for (const one of [asked, checked]) if (one && one.question.state !== 'ok') return { ...noNumber(one), ...(one === checked && { isOfCheck: true as const }) }
+  if (asked.answer === null || (checked && checked.answer === null)) return { no: { why: 'away', message: LOST }, isForModel: false }
 
-  if (isNoCount(first, isCount)) return { no: { why: 'other', message: TOO_MANY }, isForModel: true }
+  if (isNoCount(asked, isCount)) return { no: { why: 'other', message: TOO_MANY }, isForModel: true }
   if (checked && isNoCount(checked, other?.isCount)) return { no: { why: 'other', message: TOO_MANY }, isForModel: true, isOfCheck: true }
-  const stands = await whatStandsThere(env, asking, { query: first.question.question, asking: look.question, seen }, (small) => lookInMap(env, asking, { title: `${title} (what stands there)`, query: small }, signal))
-  // all of them are in one currency: nobody has to hear of it
-  const asked = { ...first, answer: { ...first.answer, notes: first.answer.notes.filter((note) => !stands.needless.includes(note)) } }
+  const stands = await whatStandsThere(env, asking, { query: asked.question.question, asking: look.question, notes: asked.answer.notes, seen }, (small) => lookInMap(env, asking, { title: `${title} (what stands there)`, query: small }, signal))
   const beside = isCount ? null : numbersBeside(asked.answer, look, query, isAgain)
   const byName = withNames(look, asked, checked)
   const named = { ...(isCount ? { ...look, valueColumn: HOW_MANY, labelColumn: null, seriesColumn: null, row: 'last' as const } : byName), checkColumn: checked && (other?.isCount ? HOW_MANY : byName.checkColumn) }
@@ -307,7 +306,10 @@ function withNames(look: DataAnswerLook, { answer: given, question: { question }
   const isEachOnce = (name: string): boolean => answer.rows.length > 1 && values(name).size === answer.rows.length
   const isBeside = label !== null && series !== null && series !== label && values(label).size > 1 && values(series).size > 1 && (isEachOnce(label) || isEachOnce(series))
   const names = isBeside ? { labelColumn: isEachOnce(label) ? label : series, seriesColumn: null } : { labelColumn: label, seriesColumn: series === label ? null : series }
-  return { ...look, ...names, valueColumn: value, checkColumn: check && nameIn(check.answer!, look.checkColumn, check.question.question) }
+  // "how many, and of what amount": the model wrote the currency of the one beside the other, and 54 credit notes are no 54 euros
+  const how = answer.columns.find(({ title }) => title === value)?.how
+  const unit = look.unit !== null && (how === 'count' || how === 'count_different') && isInCurrency(look.unit) ? null : look.unit
+  return { ...look, ...names, unit, valueColumn: value, checkColumn: check && nameIn(check.answer!, look.checkColumn, check.question.question) }
 }
 /** What was asked for beside the name of a row, such as the city of each customer, stands there with it: a card shows one name and one number for each row. A chart over time stays one. */
 function withTheRest(all: AnswerCard, columns: readonly CheckedColumn[], rows: AnswerSource['rows']['rows']): AnswerCard {

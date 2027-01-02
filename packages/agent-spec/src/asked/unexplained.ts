@@ -146,7 +146,9 @@ export function unexplainedIn(text: string, question: CheckedQuestion, askable: 
   // the lines of a credit note are added up like those of an invoice
   const ofMoney = new Set(added.filter(({ of, name }) => { const field = tableAt(of, askable)?.fields[name]; return field !== undefined && isNamed(namesMoney, name, field) }).map(({ of }) => of))
   const wholes = rows.filter(({ id }) => ofMoney.has(id)).flatMap((table) => wholesOf(table, askable))
-  return [...new Map([...rows, ...wholes].map((table) => [table.id, table])).values()].flatMap((table) => {
+  // whoever has an open job is on the list for a cancelled one too
+  const looksFor = (question.chosen ?? []).flatMap(({ tables }) => tables.flatMap(({ id }) => tableAt(id, askable) ?? []))
+  return [...new Map([...rows, ...wholes, ...looksFor].map((table) => [table.id, table])).values()].flatMap((table) => {
     const open = Object.entries(table.fields).filter(([name, field]) => !named.has(name.toLowerCase()) && !joined.has(`${table.id}.${name}`) && isUnexplained(name, field, table))
     if (open.length === 0) return []
     const titles = [...new Set(open.map(([name, field]) => titleOf(name, field)))].slice(0, MOST_COLUMNS).map((title) => `"${title}"`)

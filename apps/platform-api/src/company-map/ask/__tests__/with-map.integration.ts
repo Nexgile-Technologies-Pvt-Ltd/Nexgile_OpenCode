@@ -1513,6 +1513,17 @@ test('of several names that a question lists, the one without a line is named be
   expect(await says(states("state NOT IN ('closed', 'lost')"), of)).toEqual([1, []])
 })
 
+test('how many there are, and of what amount: the currency of the one is not the unit of the other', async () => {
+  const query = 'SELECT count(*) AS bills, count(DISTINCT customer_no) AS payers, sum(amount) AS total, max(no) AS highest FROM invoice'
+  for (const [value_column, unit, shown] of [['bills', 'EUR', null], ['bills', '€', null], ['payers', 'Euro', null], ['bills', 'pieces', 'pieces'], ['total', 'EUR', 'EUR'], ['highest', 'EUR', 'EUR']] as const) {
+    const both = withMap({ query, no_check: 'One way.', value_column, unit })
+    model.reset(first([both], [both]))
+    // a question that was asked before is counted in the way of then
+    const got = await ask(`How many invoices are there, and of what amount, as ${value_column} in ${unit}?`)
+    expect([value_column, unit, got.answer!.card!.unit]).toEqual([value_column, unit, shown])
+  }
+})
+
 test('amounts of one currency: the model hears once what has all of them, and the card says what is left out', async () => {
   await w.erpShop.admin.query("update sales.invoices set money = 'USD' where no = 1")
   const { fields } = ENTRIES['object/invoice'] as unknown as { fields: Record<string, { currency?: string }> }
