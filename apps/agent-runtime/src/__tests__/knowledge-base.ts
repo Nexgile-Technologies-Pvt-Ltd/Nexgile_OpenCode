@@ -19,16 +19,21 @@ export interface MadeBase {
 const forOneCall = new WeakMap<Program, string[]>()
 const KEPT = 20
 
+type Change = Parameters<Program['runtime']['bases']['whenRead']>[3]
+/** Where the part is switched off, nobody reads anything, so this does it. */
+async function readNow({ runtime: { bases, settings, store, clock, files } }: Program, id: string, change: Change): Promise<Change> {
+  if (!hasFeature(settings, 'finance', 'knowledge')) await new BaseKeeper({ store, clock, files, areas: () => ['finance'], isStopped: async () => false, log: { info() {}, warn() {} } }).round('finance', new AbortController().signal)
+  return await bases.whenRead('finance', OWNER, id, change, 20_000)
+}
+
 /** With one document and one version, unless `isEmpty`. `needsApproval`: that version waits. It is for one call and goes some calls later, unless it `stays`. */
 export async function newBase(program: Program, { isEmpty = false, needsApproval = false, stays = false }: { isEmpty?: boolean; needsApproval?: boolean; stays?: boolean } = {}): Promise<MadeBase> {
-  const { bases, settings, store, clock, files } = program.runtime
+  const { bases } = program.runtime
   const id = `rules-${crypto.randomUUID().replaceAll('-', '-n')}`
   await bases.make('finance', OWNER, { id, title: 'Refund rules', about: '', owner: 'administrator', editors: [], searchers: ['approver'], agents: ['*'], needsApproval, forTests: false, keepDays: 365 })
   const put = async (...documents: GivenDocument[]): Promise<number> => {
     const change = await bases.change('finance', OWNER, id, { put: documents })
-    // where the part is switched off, nobody reads anything
-    if (!hasFeature(settings, 'finance', 'knowledge')) await new BaseKeeper({ store, clock, files, areas: () => ['finance'], isStopped: async () => false, log: { info() {}, warn() {} } }).round('finance', new AbortController().signal)
-    const { endedAt, number } = await bases.whenRead('finance', OWNER, id, change, 20_000)
+    const { endedAt, number } = await readNow(program, id, change)
     if (!endedAt) throw new Error('Nobody has read the documents.')
     return number
   }
@@ -66,7 +71,7 @@ export function printedBase(program: Program): Promise<MadeBase> {
     const base = await newBase(program, { stays: true })
     const bytes = pdfFile([{ lines: ['We refund 80 euros for a night.'] }])
     const change = await program.runtime.bases.put('finance', OWNER, base.id, { key: 'letter' }, { name: 'letter.pdf', size: bytes.length, bytes: (async function* () { yield bytes })() })
-    await program.runtime.bases.whenRead('finance', OWNER, base.id, change, 20_000)
+    await readNow(program, base.id, change)
     return base
   })()
   printed.set(program, made)
