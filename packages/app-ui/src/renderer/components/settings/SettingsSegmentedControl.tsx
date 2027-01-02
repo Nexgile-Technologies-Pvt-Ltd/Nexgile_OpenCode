@@ -45,7 +45,7 @@ export interface SettingsSegmentedControlProps<T extends string = string> {
  *
  * @example
  * <SettingsSegmentedControl
- *   aria-label={t('…')}
+ *   aria-label={name}
  *   value={theme}
  *   onValueChange={setTheme}
  *   options={[
