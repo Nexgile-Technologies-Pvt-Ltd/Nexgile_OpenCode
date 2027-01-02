@@ -160,6 +160,15 @@ export function tableStatements(engine: SqlEngine, fields: BusinessObject['field
   }
   return [`create table ${place} (${names.map((name, at) => `${columns[at]} ${typeOf(name)}`).join(', ')})`, ...fill]
 }
+/** PostgreSQL has a day for "without an end" and one for "before all others", which count as the last day and the first one there is. After these statements they stand in their places. */
+export function endlessStatements(fields: BusinessObject['fields'], place: string, quoted: (name: string) => string): string[] {
+  return Object.entries(fields).flatMap(([name, field]) => {
+    const { format, column = name } = field as { format?: string; column?: string }
+    const own = quoted(columnIn('postgresql', column))
+    const ends = format === 'date' ? ['9999-12-31', '0001-01-01'] : format === 'date-time' ? ['9999-12-31 23:59:59', '0001-01-01 00:00:00'] : []
+    return ends.map((end, at) => `update ${place} set ${own} = '${at === 0 ? '' : '-'}infinity' where ${own} = '${end}${LOCAL.has(name) || format === 'date' ? '' : '+00'}'`)
+  })
+}
 /** Oracle and Snowflake keep a name in big letters when nobody puts it in quotes, and so do the people who make tables there. */
 export const columnIn = (engine: SqlEngine, column: string): string => (engine === 'oracle' || engine === 'snowflake' ? column.toUpperCase() : column)
 

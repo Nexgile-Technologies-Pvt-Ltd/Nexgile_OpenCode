@@ -9,7 +9,7 @@ import { QUESTION_SQL } from '@nexgile/agent-ontology/questions'
 import { type Askable, askableOf, checkQuestion, type CheckedQuestion, type MapEntries } from '@nexgile/agent-spec/asked'
 import { answersOfOne, askThree, dice, namingMap, type OddKind, oddQuestion, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, threeSources, withMoves, withOddValues } from '@nexgile/data-across/bench'
 import type { DataConnection, DataConnectionBody, DataRowsTable, DataShown, DataSystem } from '@nexgile/platform-client'
-import { columnIn, tableStatements } from '../../../../../../packages/agent-runtime/src/testing/figures.ts'
+import { columnIn, endlessStatements, tableStatements } from '../../../../../../packages/agent-runtime/src/testing/figures.ts'
 import { openShop } from '../../../data-connections/__tests__/data-world.ts'
 import { type AnyShop, bodyOf } from '../../../data-connections/__tests__/systems-tests.ts'
 import { sourcesEnv } from '../../sources/env.ts'
@@ -58,7 +58,8 @@ const ofSql = (shop: SqlShop): ChanceShop => ({
   async make(id, fields, rows) {
     const names = Object.entries(fields)
     const all = rows.map((row) => Object.fromEntries(names.map(([name, { type }], at) => [name, type === 'boolean' && row[at] !== null ? row[at] === 'true' : row[at]!])))
-    for (const statement of tableStatements(shop.system, fields, all, placeIn(shop.system, placeOf(id)), QUESTION_SQL[shop.system].quoted)) await shop.run(statement)
+    const [place, quoted] = [placeIn(shop.system, placeOf(id)), QUESTION_SQL[shop.system].quoted]
+    for (const statement of [...tableStatements(shop.system, fields, all, place, quoted), ...(shop.system === 'postgresql' ? endlessStatements(fields, place, quoted) : [])]) await shop.run(statement)
     await shop.grant(placeOf(id))
   },
   lies: (id, field) => (field === undefined ? placeOf(id) : undefined),
